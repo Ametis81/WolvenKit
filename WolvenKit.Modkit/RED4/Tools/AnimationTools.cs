@@ -295,6 +295,8 @@ namespace WolvenKit.Modkit.RED4
                         SimdQuantizationBits = bufferData.SimdQuantizationBits,
                     },
                     AnimEvents = SerializeAnimEvents(anim.Chunk),
+                    AdditionalTracks = AdditionalData.ToSerializable(animAnimDes.AdditionalTracks),
+                    AdditionalTransforms = AdditionalData.ToSerializable(animAnimDes.AdditionalTransforms),
                 };
 
                 // -.-
@@ -609,6 +611,16 @@ namespace WolvenKit.Modkit.RED4
                     newAnimDesc.AdditionalTracks = (animAdditionalFloatTrackContainer)oldAnimDesc.AdditionalTracks.DeepCopy();
                     newAnimDesc.AdditionalTransforms = (animAdditionalTransformContainer)oldAnimDesc.AdditionalTransforms.DeepCopy();
                     newAnimDesc.Tags = (redTagList)oldAnimDesc.Tags.DeepCopy();
+                }
+
+                // Schema 6 carries them in the glTF: always take those (also when empty). Older schemas keep the above.
+                if (extras.AdditionalTracks is { } additionalTracks)
+                {
+                    newAnimDesc.AdditionalTracks = AdditionalData.FromSerializable(additionalTracks);
+                }
+                if (extras.AdditionalTransforms is { } additionalTransforms)
+                {
+                    newAnimDesc.AdditionalTransforms = AdditionalData.FromSerializable(additionalTransforms);
                 }
 
                 var newAnim = new animAnimSetEntry()
