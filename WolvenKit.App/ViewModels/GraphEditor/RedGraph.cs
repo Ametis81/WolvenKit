@@ -356,6 +356,8 @@ public partial class RedGraph : IDisposable
         }
     }
 
+    private const double MinLayoutNodeSize = 10;
+
     public System.Windows.Rect ArrangeNodes(double xOffset = 0, double yOffset = 0)
     {
         var graph = new GeometryGraph();
@@ -386,8 +388,10 @@ public partial class RedGraph : IDisposable
 
         foreach (var node in Nodes.Where(node => !clusteredNodes.Contains(node)))
         {
-            var layoutHeight = node.Size.Height + nodeIdExtraHeight;
-            var msaglNode = new Node(CurveFactory.CreateRectangle(node.Size.Width, layoutHeight, new Microsoft.Msagl.Core.Geometry.Point()))
+            // a node not measured yet has no size; MSAGL can't lay out an empty box
+            var layoutWidth = Math.Max(node.Size.Width, MinLayoutNodeSize);
+            var layoutHeight = Math.Max(node.Size.Height, MinLayoutNodeSize) + nodeIdExtraHeight;
+            var msaglNode = new Node(CurveFactory.CreateRectangle(layoutWidth, layoutHeight, new Microsoft.Msagl.Core.Geometry.Point()))
             {
                 UserData = node
             };
@@ -917,20 +921,26 @@ public partial class RedGraph : IDisposable
     /// </summary>
     public void GraphStateLoadFinish(bool loaded)
     {
-        if (!loaded)
+        try
         {
-            var rect = ArrangeNodes();
-            Editor?.FitToScreen(rect);
+            if (!loaded)
+            {
+                var rect = ArrangeNodes();
+                Editor?.FitToScreen(rect);
+            }
         }
-
-        foreach (var node in Nodes)
+        finally
         {
-            node.IsInitialLoad = false;
-        }
+            // also when the auto-arrange fails: the graph is usable, just not arranged
+            foreach (var node in Nodes)
+            {
+                node.IsInitialLoad = false;
+            }
 
-        ClearComments();
-        GraphCommentStateLoad();
-        _allowGraphSave = true;
+            ClearComments();
+            GraphCommentStateLoad();
+            _allowGraphSave = true;
+        }
     }
 
     private void ItemsDragCompleted()

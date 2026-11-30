@@ -195,7 +195,8 @@ public partial class GraphEditorView : UserControl
         {
             // Nothing awaits this task, so an escaping exception would be swallowed and leave the
             // status bar stuck at whatever fraction it reached.
-            if (ReferenceEquals(_canvasRealizationCts, cts))
+            var current = ReferenceEquals(_canvasRealizationCts, cts);
+            if (current)
             {
                 _canvasRealizationCts = null;
                 cts.Dispose();
@@ -203,6 +204,14 @@ public partial class GraphEditorView : UserControl
             }
 
             _loggerService?.Error($"Failed to display graph '{graph.Title}': {ex.Message}");
+            _loggerService?.Debug(ex.ToString());
+
+            // The nodes are on the canvas (only arranging them failed, e.g. a file opened outside the project):
+            // drop the loading overlay instead of leaving the editor on it for good.
+            if (current && !cts.IsCancellationRequested)
+            {
+                CanvasRealized?.Invoke(this, graph);
+            }
         }
     }
 
