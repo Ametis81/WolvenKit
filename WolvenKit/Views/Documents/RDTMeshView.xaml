@@ -173,11 +173,23 @@
             <hx:DirectionalLight3D Tag="FollowRim" IsRendering="{Binding UseFollowLighting}" Direction="0, -0.5, -1" Color="#8C8C8C" />
             <hx:DirectionalLight3D Tag="FollowTop" IsRendering="{Binding UseFollowLighting}" Direction="0, -1, 0" Color="#2E2E2E" />
             <!-- Flat: ambient only -->
+            <!--  Inventory: placed relative to the camera (RDTMeshView.xaml.cs) - a bright key from above, a weak fill from the camera, rim from behind  -->
+            <hx:AmbientLight3D IsRendering="{Binding UseInventoryLighting}" Color="#101010" />
+            <!--  key from above, and a second one from above the camera that puts the sheen on the faces turned to the viewer  -->
+            <hx:DirectionalLight3D Tag="InventoryKey" IsRendering="{Binding UseInventoryLighting}" Direction="0, -1, 0" Color="#FFFFFF" />
+            <hx:DirectionalLight3D Tag="InventorySheen" IsRendering="{Binding UseInventoryLighting}" Direction="0, -1, 0" Color="#606060" />
+            <hx:DirectionalLight3D Tag="InventoryFill" IsRendering="{Binding UseInventoryLighting}" Direction="0, 0, 1" Color="#262626" />
+            <hx:DirectionalLight3D Tag="InventoryRim" IsRendering="{Binding UseInventoryLighting}" Direction="0, -0.5, -1" Color="#808080" />
+
             <hx:AmbientLight3D IsRendering="{Binding UseFlatLighting}" Color="#707070" />
 
             <!-- hx:ShadowMap3D / -->
-            <hx:DynamicReflectionMap3D x:Name="hxReflection" IsDynamicScene="True">
-                <!-- hx:EnvironmentMap3D Texture="{Binding EnvironmentMap}" / -->
+            <!--  "Studio reflections": a studio generated in code for metal and glossy surfaces to reflect, not drawn as background  -->
+            <hx:EnvironmentMap3D
+                IsRendering="{Binding UseStudioEnvironment}"
+                SkipRendering="True"
+                Texture="{Binding StudioEnvironmentMap}" />
+            <hx:DynamicReflectionMap3D x:Name="hxReflection" EnableReflector="{Binding UseDynamicReflection}" IsDynamicScene="True">
                 <hx:ItemsModel3D x:Name="hxContentVisual" />
             </hx:DynamicReflectionMap3D>
 
@@ -758,7 +770,7 @@
                             <ComboBox Grid.Column="1" Margin="{DynamicResource WolvenKitMarginTiny}"
                                       ItemsSource="{Binding PreviewLightingPresets}" SelectedItem="{Binding PreviewLighting}"
                                       SelectionChanged="Lighting_OnSelectionChanged"
-                                      ToolTip="Default: the usual work lights. Icon: a strong key light from the front upper left with dark shadows. Icon (soft): softer, with more fill. Icon (follow camera): the Icon set turning with the camera. Flat: ambient only, no highlights. Kept separately from the lighting of mesh and entity previews." />
+                                      ToolTip="Default: the usual work lights. Icon: a strong key light from the front upper left with dark shadows. Icon (soft): softer, with more fill. Icon (follow camera): the Icon set turning with the camera. Inventory: a bright light from above the item with a weak fill and a rim, turning with the camera, like the game's inventory icons. Flat: ambient only, no highlights. Kept separately from the lighting of mesh and entity previews." />
                         </Grid>
 
                         <!-- Adding the sectors to the project (block previews) -->
@@ -968,8 +980,13 @@
                             <ComboBox Grid.Column="1" Margin="{DynamicResource WolvenKitMarginTiny}"
                                       ItemsSource="{Binding PreviewLightingPresets}" SelectedItem="{Binding PreviewLighting}"
                                       SelectionChanged="Lighting_OnSelectionChanged"
-                                      ToolTip="Default: the usual work lights. Icon: like the game's inventory icons - a strong key light from the front upper left, dark shadows, a rim light for edge highlights. Icon (soft): softer, with more fill. Icon (follow camera): the Icon set turning with the camera. Flat: ambient only, no highlights. Applies to the preview and to saved images." />
+                                      ToolTip="Default: the usual work lights. Icon: like the game's inventory icons - a strong key light from the front upper left, dark shadows, a rim light for edge highlights. Icon (soft): softer, with more fill. Icon (follow camera): the Icon set turning with the camera. Inventory: a bright light from above the item with a weak fill and a rim, turning with the camera, like the game's inventory icons. Flat: ambient only, no highlights. Applies to the preview and to saved images." />
                         </Grid>
+                        <CheckBox
+                            Margin="{DynamicResource WolvenKitMarginTiny}"
+                            Content="Studio reflections"
+                            IsChecked="{Binding UseStudioEnvironment}"
+                            ToolTip="Metal and glossy surfaces reflect a photo studio (soft box overhead, strip lights at the sides) instead of the dark scene, as in the game's inventory icons. The background stays as it is. Applies to the preview and to saved images." />
                         <!-- one row, the buttons share the width -->
                         <UniformGrid Margin="{DynamicResource WolvenKitMarginTiny}" Rows="1">
                             <Button

@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using WolvenKit.App.Services;
+using WolvenKit.App.ViewModels.Documents.Multilayer;
 
 namespace WolvenKit.App.ViewModels.Documents;
 
@@ -161,10 +162,11 @@ public partial class RDTMeshViewModel
     /// Light presets of the preview (also used for saved images), shared by all preview tabs:
     /// Default = the usual work lights; Icon (soft) = key from the front upper left, weaker fill,
     /// rim and ambient, fixed in the scene; Icon (follow camera) = the same set turning with
-    /// the camera, so back and side views are lit like the front; Flat = ambient only, for
-    /// checking colors and textures without highlights.
+    /// the camera, so back and side views are lit like the front; Inventory = a bright light from
+    /// above the item with a weak fill and a rim, turning with the camera, as the game's inventory icons;
+    /// Flat = ambient only, for checking colors and textures without highlights.
     /// </summary>
-    public IReadOnlyList<string> PreviewLightingPresets { get; } = ["Default", "Icon", "Icon (soft)", "Icon (follow camera)", "Flat"];
+    public IReadOnlyList<string> PreviewLightingPresets { get; } = ["Default", "Icon", "Icon (soft)", "Icon (follow camera)", "Inventory", "Flat"];
 
     private static string s_previewLighting = "Default";
 
@@ -185,6 +187,7 @@ public partial class RDTMeshViewModel
                 OnPropertyChanged(nameof(UseIconContrastLighting));
                 OnPropertyChanged(nameof(UseIconLighting));
                 OnPropertyChanged(nameof(UseFollowLighting));
+                OnPropertyChanged(nameof(UseInventoryLighting));
                 OnPropertyChanged(nameof(UseFlatLighting));
             }
         }
@@ -195,7 +198,65 @@ public partial class RDTMeshViewModel
     public bool UseIconContrastLighting => PreviewLighting == "Icon";
     public bool UseIconLighting => PreviewLighting == "Icon (soft)";
     public bool UseFollowLighting => PreviewLighting == "Icon (follow camera)";
+    public bool UseInventoryLighting => PreviewLighting == "Inventory";
     public bool UseFlatLighting => PreviewLighting == "Flat";
+
+    private static bool s_useStudioEnvironment;
+    private static HelixToolkit.SharpDX.Core.TextureModel? s_studioEnvironmentMap;
+
+    /// <summary>
+    /// Glossy and metal surfaces reflect a studio (see <see cref="WolvenKit.App.Helpers.StudioEnvironment"/>) instead
+    /// of the dark scene around them. Shared by all preview tabs; off by default.
+    /// </summary>
+    public bool UseStudioEnvironment
+    {
+        get => s_useStudioEnvironment;
+        set
+        {
+            if (s_useStudioEnvironment == value)
+            {
+                return;
+            }
+
+            s_useStudioEnvironment = value;
+            RegisterWireframeTab();
+            foreach (var reference in s_wireframeTabs.ToArray())
+            {
+                if (reference.TryGetTarget(out var tab))
+                {
+                    tab.OnPropertyChanged(nameof(UseStudioEnvironment));
+                    tab.OnPropertyChanged(nameof(UseDynamicReflection));
+                    tab.OnPropertyChanged(nameof(StudioEnvironmentMap));
+                    tab.ApplyStudioEnvironment();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Multilayer materials sample the environment only while the studio is on: the scene's own
+    /// reflection is dark around a single item, and without any map Helix's shader would lose
+    /// the ambient specular it uses in its place.
+    /// </summary>
+    private void ApplyStudioEnvironment()
+    {
+        foreach (var material in Materials.Values.Concat(_decalOverlayMaterials.Values))
+        {
+            if (material is MultilayerPBRMaterial multilayer)
+            {
+                multilayer.RenderEnvironmentMap = UseStudioEnvironment;
+                multilayer.RequestRedraw();
+            }
+        }
+    }
+
+    /// <summary>The reflection of the scene itself, used while the studio is off.</summary>
+    public bool UseDynamicReflection => !UseStudioEnvironment;
+
+    public HelixToolkit.SharpDX.Core.TextureModel? StudioEnvironmentMap => UseStudioEnvironment
+        ? s_studioEnvironmentMap ??= new HelixToolkit.SharpDX.Core.TextureModel(
+            new System.IO.MemoryStream(WolvenKit.App.Helpers.StudioEnvironment.GetDds()))
+        : null;
 
     /// <summary>
     /// Mesh and entity previews. The Camera, Image &amp; Icons and Shader Debug sections are made
