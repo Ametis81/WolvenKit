@@ -64,11 +64,13 @@ public partial class RDTAnimationPreviewViewModel
                 PlayerMan + @"arms_hq\a0_000_pma_base_hq__r.mesh",
                 @"base\characters\head\player_base_heads\player_man_average\h0_000_pma_c__basehead\h0_000_pma_c__basehead.mesh",
             ]),
+            // the male player has no first person torso or arms of his own: only the neck, with the third person
+            // body and arms (fpp\ holds just n0_000_pma_fpp__neck.mesh)
             new("First person (FPP)", [
                 PlayerMan + @"fpp\n0_000_pma_fpp__neck.mesh",
-                PlayerMan + @"fpp\t0_000_pma_fpp__torso.mesh",
-                PlayerMan + @"fpp\a0_000_pma_fpp__full_l.mesh",
-                PlayerMan + @"fpp\a0_000_pma_fpp__full_r.mesh",
+                PlayerMan + @"t0_000_pma_base__full.mesh",
+                PlayerMan + @"arms_hq\a0_000_pma_base_hq__l.mesh",
+                PlayerMan + @"arms_hq\a0_000_pma_base_hq__r.mesh",
             ]),
         ]),
     ];
