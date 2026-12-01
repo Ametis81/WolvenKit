@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -177,6 +177,12 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     /// <summary>The selected animation: how many bones it moves, or why it could not be read.</summary>
     [ObservableProperty] private string _clipStatus = "";
 
+    /// <summary>The status in full (the rig's path, its bone counts), shown as the status's tooltip.</summary>
+    [ObservableProperty] private string? _statusDetails;
+
+    // a long message (a missing rig's path) is cut in the panel: in full in the tooltip, until details replace it
+    partial void OnStatusChanged(string value) => StatusDetails = value;
+
     public IReadOnlyList<double> Speeds { get; } = [0.1, 0.25, 0.5, 1, 1.5, 2];
 
     private static bool? s_showShortcuts;
@@ -336,7 +342,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             UpdatePose();
             SetDefaultBody(rigPath.GetResolvedText());
 
-            Status = $"{Clips.Count} animations · {_joints.Length} bones ({_helpers.Count(h => h)} helpers) · rig {rigPath.GetResolvedText()}";
+            Status = $"{Clips.Count} animations · {System.IO.Path.GetFileName(rigPath.GetResolvedText())}";
+            StatusDetails = $"{Clips.Count} animations · {_joints.Length} bones ({_helpers.Count(h => h)} helpers) · rig {rigPath.GetResolvedText()}";
 
             SelectedClip = Clips.FirstOrDefault(c => c.Name == keepClip) ?? FilteredClips.FirstOrDefault();
             if (SelectedClip is not null && SelectedClip.Name == keepClip)
@@ -439,7 +446,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             _samplers = value is null ? [] : _joints.Select(j => new JointSampler(j, value.Animation)).ToArray();
             if (value is not null)
             {
-                ClipStatus = $"{value.Name}: {_samplers.Count(j => j.IsAnimated)} of {_joints.Length} bones animated";
+                ClipStatus = $"{_samplers.Count(j => j.IsAnimated)} of {_joints.Length} bones animated";
             }
         }
         catch (Exception ex)

@@ -28,8 +28,8 @@ public partial class RDTAnimationPreviewViewModel
     private const string PlayerWoman = @"base\characters\common\player_base_bodies\player_female_average\";
     private const string PlayerMan = @"base\characters\common\player_base_bodies\player_man_average\";
 
-    // The female player's body has its feet shaped for heels. The flat feet are a separate mesh (l0_..cs_flat); with
-    // it, the body's own feet are hidden (see SkinnedBody.Build).
+    // The female player's body has its feet shaped for heels. The flat feet are a separate mesh (l0_..cs_flat); while
+    // it is shown, the body's own feet are hidden (see SkinnedBody.Build), so switching it off shows the heels' feet.
     private static readonly string[] s_playerWomanTpp =
     [
         PlayerWoman + @"t0_000_pwa_base__full.mesh",
@@ -54,10 +54,8 @@ public partial class RDTAnimationPreviewViewModel
     private static readonly (string RigName, BodyPreset[] Presets)[] s_defaultBodies =
     [
         ("player_woman", [
-            new("Third person (TPP), flat feet", [.. s_playerWomanTpp, PlayerWoman + @"l0_000_pwa_base__cs_flat.mesh"]),
-            new("Third person (TPP), feet for heels", s_playerWomanTpp),
-            new("First person (FPP), flat feet", [.. s_playerWomanFpp, PlayerWoman + @"fpp\l0_000_pwa_fpp__cs_flat.mesh"]),
-            new("First person (FPP), feet for heels", s_playerWomanFpp),
+            new("Third person (TPP)", [.. s_playerWomanTpp, PlayerWoman + @"l0_000_pwa_base__cs_flat.mesh"]),
+            new("First person (FPP)", [.. s_playerWomanFpp, PlayerWoman + @"fpp\l0_000_pwa_fpp__cs_flat.mesh"]),
         ]),
         ("player_man", [
             new("Third person (TPP)", [
@@ -105,6 +103,20 @@ public partial class RDTAnimationPreviewViewModel
     ];
 
     /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
+    /// <summary>One mesh of the body, shown or hidden.</summary>
+    public sealed partial class BodyPart(string path, CMesh? mesh) : ObservableObject
+    {
+        public string Path { get; } = path;
+
+        public string Name { get; } = System.IO.Path.GetFileNameWithoutExtension(path);
+
+        public CMesh? Mesh { get; } = mesh;
+
+        public bool IsFound => Mesh is not null;
+
+        [ObservableProperty] private bool _isVisible = true;
+    }
+
     public sealed record BodyPreset(string Name, string[] Meshes)
     {
         public string Paths => string.Join("; ", Meshes);
@@ -143,6 +155,14 @@ public partial class RDTAnimationPreviewViewModel
     [ObservableProperty] private string _bodyMeshPaths = "";
 
     [ObservableProperty] private string _bodyStatus = "";
+
+    /// <summary>The body's status in full (meshes, vertices, bones), shown as its tooltip.</summary>
+    [ObservableProperty] private string? _bodyDetails;
+
+    /// <summary>The body's meshes, each one can be hidden.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<BodyPart> BodyParts { get; } = [];
+
+    private int _bodyBuild;
 
     /// <summary>See-through while the skeleton is shown too, so the bones inside stay visible.</summary>
     public HelixToolkit.Wpf.SharpDX.PhongMaterial BodyMaterial => ShowSkeleton ? _bodySeeThrough : _bodyOpaque;
@@ -245,30 +265,48 @@ public partial class RDTAnimationPreviewViewModel
     {
         _body = null;
         BodyGeometry = null;
+        foreach (var part in BodyParts)
+        {
+            part.PropertyChanged -= OnBodyPartChanged;
+        }
+
+        BodyParts.Clear();
 
         var paths = BodyMeshPaths
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
         if (paths.Count == 0)
         {
-            BodyStatus = "No body for this rig: enter a mesh below.";
+            BodyStatus = "No body for this rig: add meshes under Parts.";
+            BodyDetails = null;
             return;
         }
 
         // the files on this thread (the document's lookup), the vertices in the background
-        var files = new List<(string Path, CMesh Mesh)>();
-        var missing = new List<string>();
         foreach (var path in paths)
         {
-            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is CMesh mesh)
-            {
-                files.Add((path, mesh));
-            }
-            else
-            {
-                missing.Add(Path.GetFileName(path));
-            }
+            var part = new BodyPart(path, Parent.GetFileFromDepotPathOrCache(path)?.RootChunk as CMesh);
+            part.PropertyChanged += OnBodyPartChanged;
+            BodyParts.Add(part);
         }
+
+        await BuildBodyAsync();
+    }
+
+    private void OnBodyPartChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(BodyPart.IsVisible))
+        {
+            _ = BuildBodyAsync();
+        }
+    }
+
+    /// <summary>Skins the shown parts to the rig.</summary>
+    private async Task BuildBodyAsync()
+    {
+        var build = ++_bodyBuild;
+        var shownParts = BodyParts.Where(p => p.IsVisible && p.Mesh is not null).ToList();
+        var missing = BodyParts.Where(p => p.Mesh is null).Select(p => p.Name).ToList();
 
         var jointIndices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < _joints.Length; i++)
@@ -284,11 +322,11 @@ public partial class RDTAnimationPreviewViewModel
             var parents = _parents;
             var deformParents = DeformationParents();
             // a separate feet or shoes mesh (l0_.., l1_..) replaces the feet of the other meshes
-            var feetMesh = files.Select(f => IsFeetMesh(f.Path)).ToArray();
-            var meshes = files.Select((f, i) => (f.Mesh, HideFeet: !feetMesh[i] && feetMesh.Any(x => x))).ToList();
+            var feetMesh = shownParts.Select(p => IsFeetMesh(p.Path)).ToArray();
+            var meshes = shownParts.Select((p, i) => (p.Mesh!, HideFeet: !feetMesh[i] && feetMesh.Any(x => x))).ToList();
             var body = await Task.Run(() =>
                 SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformParents));
-            if (_disposed)
+            if (_disposed || build != _bodyBuild)
             {
                 return;
             }
@@ -296,30 +334,40 @@ public partial class RDTAnimationPreviewViewModel
             _body = body.VertexCount > 0 ? body : null;
             BodyGeometry = _body?.CreateGeometry();
 
-            var shown = files.Count == 0
-                ? "no mesh found"
-                : $"{string.Join(", ", files.Select(f => Path.GetFileName(f.Path)))} · {body.VertexCount} vertices";
-            BodyStatus = missing.Count == 0 ? $"Body: {shown}" : $"Body: {shown} · not found: {string.Join(", ", missing)}";
-            if (deformParents.Count > 0)
+            // short in the panel, the rest in the tooltip
+            BodyStatus = missing.Count > 0
+                ? $"Not found: {string.Join(", ", missing)}"
+                : shownParts.Count == 0 ? "All parts hidden" : $"{body.VertexCount} vertices";
+            var details = new List<string>
             {
-                BodyStatus += " · deformation rig used";
+                shownParts.Count == 0
+                    ? "No part shown"
+                    : $"{string.Join(", ", shownParts.Select(p => p.Name))} · {body.VertexCount} vertices",
+            };
+            if (missing.Count > 0)
+            {
+                details.Add($"Not found: {string.Join(", ", missing)}");
             }
 
+            details.Add(deformParents.Count > 0 ? "Deformation rig used" : "No deformation rig found");
             if (body.HiddenFeetParts > 0)
             {
-                BodyStatus += $" · {body.HiddenFeetParts} feet submeshes hidden (separate feet mesh)";
+                details.Add($"{body.HiddenFeetParts} feet submeshes hidden (a separate feet mesh is shown)");
             }
 
             if (body.UnmappedBones.Count > 0)
             {
-                BodyStatus += $" · {body.UnmappedBones.Count} mesh bones not in the rig follow the nearest joint";
+                details.Add($"{body.UnmappedBones.Count} mesh bones not in the rig follow the nearest joint");
             }
+
+            BodyDetails = string.Join("\n", details);
 
             UpdatePose();
         }
         catch (Exception ex)
         {
-            BodyStatus = $"Body could not be read: {ex.Message}";
+            BodyStatus = "Body could not be read (see the log)";
+            BodyDetails = ex.Message;
             _loggerService.Error(ex);
         }
     }
