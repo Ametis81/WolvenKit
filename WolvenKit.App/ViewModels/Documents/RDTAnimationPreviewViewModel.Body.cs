@@ -63,8 +63,14 @@ public partial class RDTAnimationPreviewViewModel
                 PlayerMan + @"fpp\a0_000_pma_fpp__full_r.mesh",
             ]),
         ]),
-        ("woman_base", [new("NPC body", [@"base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"])]),
-        ("man_base", [new("NPC body", [@"base\characters\common\base_bodies\man_average\t0_000_ma_base__full.mesh"])]),
+        ("woman_base", [new("NPC woman (wa)", [
+            @"base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh",
+            @"base\characters\head\wa\h0_000_wa_c__basehead\h0_000_wa__basehead.mesh",
+        ])]),
+        ("man_base", [new("NPC man (ma)", [
+            @"base\characters\common\base_bodies\man_average\t0_000_ma_base__full.mesh",
+            @"base\characters\head\ma\h0_000_ma_c__basehead\h0_000_ma__basehead.mesh",
+        ])]),
     ];
 
     /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
@@ -318,8 +324,8 @@ public partial class RDTAnimationPreviewViewModel
 
                 // the mesh's bones. One the rig has follows its joint, from the mesh's own bind pose. One it does not have
                 // (roll / twist and corrective bones of the deformation rig, face bones of a head) moves rigidly with a
-                // joint: the one its name starts with (LeftForeArmRoll -> LeftForeArm), else the bone (joint -> child)
-                // it lies along at rest. It uses that joint's bind pose from the same mesh when the mesh has the joint,
+                // joint: the one its name starts with before Roll / Twist / _ (LeftForeArmRoll -> LeftForeArm), else the
+                // bone (joint -> child) it lies along at rest, or the last joint of a chain it ends (a finger tip). It uses that joint's bind pose from the same mesh when the mesh has the joint,
                 // so both kinds of bones agree on where the body is at rest (else the rig's rest pose).
                 var rig = MeshTools.GetOrphanRig(mesh);
                 var boneOffset = body._bones.Count;
@@ -367,11 +373,22 @@ public partial class RDTAnimationPreviewViewModel
             return body;
         }
 
-        /// <summary>The rig joint whose name begins the bone's (the longest one, at least 4 characters).</summary>
+        /// <summary>
+        /// The rig joint whose name begins the bone's, followed by Roll, Twist or _ (LeftForeArmRoll -> LeftForeArm).
+        /// Only those: LeftHandIndex4 must not fall back to LeftHand.
+        /// </summary>
         private static int? JointByName(string bone, IReadOnlyDictionary<string, int> joints)
         {
             for (var length = bone.Length - 1; length >= 4; length--)
             {
+                var rest = bone[length..];
+                if (!rest.StartsWith("Roll", StringComparison.OrdinalIgnoreCase) &&
+                    !rest.StartsWith("Twist", StringComparison.OrdinalIgnoreCase) &&
+                    !rest.StartsWith('_'))
+                {
+                    continue;
+                }
+
                 if (joints.TryGetValue(bone[..length], out var joint))
                 {
                     return joint;
@@ -405,6 +422,31 @@ public partial class RDTAnimationPreviewViewModel
                 if (distance < bestDistance)
                 {
                     best = joint;
+                    bestDistance = distance;
+                }
+            }
+
+            // the last joint of a chain (a finger, the head): a bone past it, such as a finger tip, follows it
+            var hasChild = new bool[restWorld.Length];
+            for (var child = 0; child < parents.Length && child < restWorld.Length; child++)
+            {
+                if (parents[child] >= 0 && bodyJoint[child])
+                {
+                    hasChild[parents[child]] = true;
+                }
+            }
+
+            for (var j = 0; j < restWorld.Length; j++)
+            {
+                if (!bodyJoint[j] || hasChild[j])
+                {
+                    continue;
+                }
+
+                var distance = NVector3.DistanceSquared(restWorld[j].Translation, position);
+                if (distance <= bestDistance)
+                {
+                    best = j;
                     bestDistance = distance;
                 }
             }
