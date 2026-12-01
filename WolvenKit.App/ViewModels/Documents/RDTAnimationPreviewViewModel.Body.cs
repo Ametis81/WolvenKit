@@ -187,6 +187,13 @@ public partial class RDTAnimationPreviewViewModel
 
     [ObservableProperty] private bool _showSkeleton = true;
 
+    /// <summary>The muscle, roll and corrective bones moved by the deformation graph; off: they follow their joint.</summary>
+    [ObservableProperty] private bool _showMuscles = true;
+
+    private DeformationEvaluator? _deformEvaluator;
+
+    partial void OnShowMusclesChanged(bool value) => UpdatePose();
+
     /// <summary>The body's meshes (depot or project paths), separated by ";".</summary>
     [ObservableProperty] private string _bodyMeshPaths = "";
 
@@ -359,10 +366,24 @@ public partial class RDTAnimationPreviewViewModel
             var parents = _parents;
             var deformRig = DeformationRigs();
             var deformGraph = LoadDeformationGraph(deformRig);
+            _deformEvaluator = null;
+            if (deformGraph is not null && deformRig.Locals.Count > 0)
+            {
+                try
+                {
+                    _deformEvaluator = DeformationEvaluator.Create(deformGraph, deformRig, jointIndices, restWorld);
+                }
+                catch (Exception ex)
+                {
+                    _loggerService.Error(ex);
+                }
+            }
+
+            var deformBones = _deformEvaluator?.Index;
             // a separate legs / feet or shoes mesh (l0_.., l1_..) replaces what it covers of the other meshes
             var meshes = shownParts.Select(p => (p.Mesh!, IsFeet: IsFeetMesh(p.Path))).ToList();
             var body = await Task.Run(() =>
-                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig));
+                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones));
             if (_disposed || build != _bodyBuild)
             {
                 return;
@@ -388,6 +409,13 @@ public partial class RDTAnimationPreviewViewModel
 
             details.Add(deformRig.Parents.Count > 0 ? "Deformation rig used" : "No deformation rig found");
             details.Add(deformGraph?.Summary ?? "No deformation graph found");
+            if (_deformEvaluator is not null && body.GraphBones > 0)
+            {
+                details.Add($"Muscles: {body.GraphBones} mesh bones moved by the graph" +
+                            (_deformEvaluator.SkippedNodeTypes.Count > 0
+                                ? $" · not evaluated yet: {string.Join(", ", _deformEvaluator.SkippedNodeTypes.Order())}"
+                                : ""));
+            }
             if (body.ScaledBones > 0)
             {
                 details.Add($"{body.ScaledBones} mesh bones scaled by the deformation rig (its own scale, e.g. the elbows', or a body mod's)");
@@ -546,7 +574,22 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        _body.Skin(_world, out var positions, out var normals);
+        NMatrix[]? deformed = null;
+        if (ShowMuscles && _deformEvaluator is not null)
+        {
+            try
+            {
+                deformed = _deformEvaluator.Evaluate(_world);
+            }
+            catch (Exception ex)
+            {
+                // once: without the graph from here on
+                _deformEvaluator = null;
+                _loggerService.Error(ex);
+            }
+        }
+
+        _body.Skin(_world, deformed, out var positions, out var normals);
         geometry.Positions = positions;
         geometry.Normals = normals;
     }
@@ -565,7 +608,12 @@ public partial class RDTAnimationPreviewViewModel
         private float[] _vertexWeights = [];
 
         // the body's bones: the rig joint they follow and the inverse of their bind pose
-        private readonly List<(int Joint, NMatrix InverseBind)> _bones = [];
+        // the body's bones: the rig joint they follow and the inverse of their bind pose; with the deformation graph
+        // the graph's transform (-1: none) and the inverse of the mesh's bind pose for it
+        private readonly List<(int Joint, NMatrix InverseBind, int DeformBone, NMatrix DeformInverseBind)> _bones = [];
+
+        /// <summary>Mesh bones the deformation graph moves.</summary>
+        public int GraphBones { get; private set; }
 
         public int VertexCount => _positions.Length;
 
@@ -580,7 +628,8 @@ public partial class RDTAnimationPreviewViewModel
         public int ScaledBones { get; private set; }
 
         public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet)> meshes, IReadOnlyDictionary<string, int> joints,
-            NMatrix[] restWorld, bool[] bodyJoint, int[] parents, DeformationRig deformRig)
+            NMatrix[] restWorld, bool[] bodyJoint, int[] parents, DeformationRig deformRig,
+            IReadOnlyDictionary<string, int>? deformBones)
         {
             var body = new SkinnedBody();
             var positions = new List<NVector3>();
@@ -633,7 +682,8 @@ public partial class RDTAnimationPreviewViewModel
                 {
                     if (joints.TryGetValue(names[b], out var joint))
                     {
-                        body._bones.Add((joint, meshJointInverse.TryGetValue(joint, out var own) ? own : NMatrix.Identity));
+                        body._bones.Add((joint, meshJointInverse.TryGetValue(joint, out var own) ? own : NMatrix.Identity,
+                            -1, NMatrix.Identity));
                         continue;
                     }
 
@@ -654,7 +704,18 @@ public partial class RDTAnimationPreviewViewModel
                         body.ScaledBones++;
                     }
 
-                    body._bones.Add((joint, inverseBind));
+                    // with the deformation graph: the bone where the graph puts it, from the mesh's own bind pose
+                    var deformBone = -1;
+                    var deformInverse = NMatrix.Identity;
+                    if (deformBones is not null && deformBones.TryGetValue(names[b], out var graphBone) &&
+                        NMatrix.Invert(binds[b], out var bindInverse))
+                    {
+                        deformBone = graphBone;
+                        deformInverse = bindInverse;
+                        body.GraphBones++;
+                    }
+
+                    body._bones.Add((joint, inverseBind, deformBone, deformInverse));
                 }
 
                 using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
@@ -1048,13 +1109,15 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         /// <summary>Linear blend skinning with the joints' world matrices of the current pose.</summary>
-        public void Skin(NMatrix[] world, out Vector3Collection positions, out Vector3Collection normals)
+        public void Skin(NMatrix[] world, NMatrix[]? deformed, out Vector3Collection positions, out Vector3Collection normals)
         {
             var skin = new NMatrix[_bones.Count];
             for (var b = 0; b < _bones.Count; b++)
             {
-                var (joint, inverseBind) = _bones[b];
-                skin[b] = joint < world.Length ? inverseBind * world[joint] : NMatrix.Identity;
+                var (joint, inverseBind, deformBone, deformInverseBind) = _bones[b];
+                skin[b] = deformed is not null && deformBone >= 0 && deformBone < deformed.Length
+                    ? deformInverseBind * deformed[deformBone]
+                    : joint < world.Length ? inverseBind * world[joint] : NMatrix.Identity;
             }
 
             var posed = new NVector3[_positions.Length];

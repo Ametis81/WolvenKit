@@ -179,6 +179,12 @@
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
+                            Content="Muscles"
+                            IsChecked="{Binding ShowMuscles}"
+                            ToolTip="Move the muscle, roll and corrective bones with the game's deformation graph (work in progress); off: they follow their joint" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
                             Content="Skeleton"
                             IsChecked="{Binding ShowSkeleton}" />
                         <CheckBox

@@ -8,6 +8,14 @@ using animAnimNode_OnePoseInput = WolvenKit.RED4.Types.animAnimNode_OnePoseInput
 using animAnimNode_Output = WolvenKit.RED4.Types.animAnimNode_Output;
 using animAnimNode_StackTransformsExtender = WolvenKit.RED4.Types.animAnimNode_StackTransformsExtender;
 using animPoseLink = WolvenKit.RED4.Types.animPoseLink;
+using animAnimNode_OrientConstraint = WolvenKit.RED4.Types.animAnimNode_OrientConstraint;
+using animAnimNode_PointConstraint = WolvenKit.RED4.Types.animAnimNode_PointConstraint;
+using animAnimNode_SetBoneTransform = WolvenKit.RED4.Types.animAnimNode_SetBoneTransform;
+using animAnimNode_TranslationLimit = WolvenKit.RED4.Types.animAnimNode_TranslationLimit;
+using animAnimNode_TwistConstraint = WolvenKit.RED4.Types.animAnimNode_TwistConstraint;
+using NMatrix = System.Numerics.Matrix4x4;
+using NQuaternion = System.Numerics.Quaternion;
+using NVector3 = System.Numerics.Vector3;
 using QsTransform = WolvenKit.RED4.Types.QsTransform;
 
 namespace WolvenKit.App.ViewModels.Documents;
@@ -91,15 +99,16 @@ public partial class RDTAnimationPreviewViewModel
                 var counts = Nodes
                     .GroupBy(n => n.GetType().Name.Replace("animAnimNode_", ""))
                     .OrderByDescending(g => g.Count())
-                    .Select(g => $"{g.Key} {g.Count()}");
-                var summary = $"Deformation graph: {Nodes.Count} nodes ({string.Join(", ", counts)}), " +
-                              $"{AddedTransforms.Count} added transforms";
+                    .Select(g => $"{g.Key} {g.Count()}")
+                    .ToList();
+                var summary = $"Deformation graph: {Nodes.Count} nodes, {AddedTransforms.Count} added transforms";
                 if (UnresolvedParents.Count > 0)
                 {
                     summary += $", {UnresolvedParents.Count} without a known parent";
                 }
 
-                return IsComplete ? summary : summary + " · the chain of nodes breaks off";
+                summary = IsComplete ? summary : summary + " · the chain of nodes breaks off";
+                return summary + "\n  " + string.Join(", ", counts.Take(10)) + (counts.Count > 10 ? ", ..." : "");
             }
         }
 
@@ -156,5 +165,413 @@ public partial class RDTAnimationPreviewViewModel
 
             return result;
         }
+    }
+}
+
+public partial class RDTAnimationPreviewViewModel
+{
+    /// <summary>
+    /// Runs the deformation graph on the skeleton: the deformation rig's bones and the graph's added transforms,
+    /// placed from the animated joints, then moved by the graph's nodes in order, in model space (the graph works
+    /// between PoseLsToMs and PoseMsToLs). A node sets the transforms it names; their children do not follow, the
+    /// graph sets them itself where they should. Evaluated so far: StackTransformsExtender, TwistConstraint,
+    /// OrientConstraint, PointConstraint, SetBoneTransform, TranslationLimit. The others are skipped.
+    /// </summary>
+    private sealed class DeformationEvaluator
+    {
+        private readonly List<string> _names = [];
+        private readonly List<int> _parents = [];
+        private readonly List<NMatrix> _locals = [];
+        private readonly List<int> _animJoints = [];
+        private readonly Dictionary<string, int> _index = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<animAnimNode_Base> _nodes;
+        private readonly int[] _rigOrder;
+        private readonly Dictionary<animAnimNode_TwistConstraint, float> _referenceTwist = new(ReferenceEqualityComparer.Instance);
+        private NMatrix[] _model = [];
+        private bool _isReference;
+
+        /// <summary>The bones and added transforms, by name.</summary>
+        public IReadOnlyDictionary<string, int> Index => _index;
+
+        public HashSet<string> SkippedNodeTypes { get; } = [];
+
+        private DeformationEvaluator(DeformationGraph graph, DeformationRig rig, IReadOnlyDictionary<string, int> joints)
+        {
+            _nodes = graph.Nodes;
+
+            // the rig's bones, parents before children
+            var depth = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int Depth(string name)
+            {
+                if (depth.TryGetValue(name, out var d))
+                {
+                    return d;
+                }
+
+                depth[name] = 0; // a loop stops here
+                d = rig.Parents.TryGetValue(name, out var parent) && rig.Locals.ContainsKey(parent) ? Depth(parent) + 1 : 0;
+                depth[name] = d;
+                return d;
+            }
+
+            foreach (var name in rig.Locals.Keys.OrderBy(Depth))
+            {
+                Add(name, -1, rig.Locals[name].Scaled, joints.TryGetValue(name, out var joint) ? joint : -1);
+            }
+
+            for (var i = 0; i < _names.Count; i++)
+            {
+                if (rig.Parents.TryGetValue(_names[i], out var parent) && _index.TryGetValue(parent, out var p))
+                {
+                    _parents[i] = p;
+                }
+            }
+
+            _rigOrder = Enumerable.Range(0, _names.Count).ToArray();
+
+            // the graph's added transforms, placed when their extender runs
+            foreach (var (name, parent, local) in graph.AddedTransforms)
+            {
+                if (!_index.ContainsKey(name))
+                {
+                    Add(name, _index.TryGetValue(parent, out var p) ? p : -1, LocalTransforms(local).Scaled, -1);
+                }
+            }
+        }
+
+        private void Add(string name, int parent, NMatrix local, int animJoint)
+        {
+            _index[name] = _names.Count;
+            _names.Add(name);
+            _parents.Add(parent);
+            _locals.Add(local);
+            _animJoints.Add(animJoint);
+        }
+
+        /// <summary>The evaluator, with the graph's reference values (twist angles) from the rest pose.</summary>
+        public static DeformationEvaluator Create(DeformationGraph graph, DeformationRig rig,
+            IReadOnlyDictionary<string, int> joints, NMatrix[] restWorld)
+        {
+            var evaluator = new DeformationEvaluator(graph, rig, joints);
+            evaluator._isReference = true;
+            evaluator.Evaluate(restWorld);
+            evaluator._isReference = false;
+            return evaluator;
+        }
+
+        /// <summary>The model space transforms of all bones and added transforms for the animated joints' pose.</summary>
+        public NMatrix[] Evaluate(NMatrix[] animWorld)
+        {
+            if (_model.Length != _names.Count)
+            {
+                _model = new NMatrix[_names.Count];
+            }
+
+            for (var i = 0; i < _names.Count; i++)
+            {
+                _model[i] = NMatrix.Identity;
+            }
+
+            foreach (var i in _rigOrder)
+            {
+                var joint = _animJoints[i];
+                _model[i] = joint >= 0 && joint < animWorld.Length
+                    ? animWorld[joint]
+                    : _locals[i] * (_parents[i] >= 0 ? _model[_parents[i]] : NMatrix.Identity);
+            }
+
+            foreach (var node in _nodes)
+            {
+                Apply(node);
+            }
+
+            return _model;
+        }
+
+        private int Find(WolvenKit.RED4.Types.animTransformIndex? transform) =>
+            transform?.Name.GetResolvedText() is { } name && _index.TryGetValue(name, out var i) ? i : -1;
+
+        private void Apply(animAnimNode_Base node)
+        {
+            switch (node)
+            {
+                case animAnimNode_StackTransformsExtender extender:
+                    foreach (var info in extender.TransformInfos)
+                    {
+                        if (info.Name.GetResolvedText() is { } name && _index.TryGetValue(name, out var i) && i >= _rigOrder.Length)
+                        {
+                            _model[i] = _locals[i] * (_parents[i] >= 0 ? _model[_parents[i]] : NMatrix.Identity);
+                        }
+                    }
+
+                    break;
+
+                case animAnimNode_PointConstraint point:
+                    ApplyPoint(point);
+                    break;
+
+                case animAnimNode_OrientConstraint orient:
+                    ApplyOrient(orient);
+                    break;
+
+                case animAnimNode_SetBoneTransform set:
+                    ApplySetBoneTransform(set);
+                    break;
+
+                case animAnimNode_TranslationLimit limit:
+                    ApplyTranslationLimit(limit);
+                    break;
+
+                case animAnimNode_TwistConstraint twist:
+                    ApplyTwist(twist);
+                    break;
+
+                case WolvenKit.RED4.Types.animAnimNode_PoseLsToMs:
+                case WolvenKit.RED4.Types.animAnimNode_PoseMsToLs:
+                case animAnimNode_Output:
+                    break;
+
+                default:
+                    SkippedNodeTypes.Add(node.GetType().Name.Replace("animAnimNode_", ""));
+                    break;
+            }
+        }
+
+        private void ApplyPoint(animAnimNode_PointConstraint node)
+        {
+            var target = Find(node.TransformIndex);
+            if (target < 0)
+            {
+                return;
+            }
+
+            var sum = NVector3.Zero;
+            var total = 0f;
+            foreach (var handle in node.InputTransforms)
+            {
+                if (handle.Chunk is not { } weighted ||
+                    weighted.Channel.Chunk is not WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector channel)
+                {
+                    continue;
+                }
+
+                var source = Find(channel.TransformIndex);
+                if (source >= 0)
+                {
+                    float w = weighted.Weight;
+                    sum += _model[source].Translation * w;
+                    total += w;
+                }
+            }
+
+            if (total <= 0f)
+            {
+                return;
+            }
+
+            var m = _model[target];
+            m.Translation = NVector3.Lerp(m.Translation, sum / total, Math.Clamp((float)node.Weight, 0f, 1f));
+            _model[target] = m;
+        }
+
+        private void ApplyOrient(animAnimNode_OrientConstraint node)
+        {
+            var target = Find(node.TransformIndex);
+            if (target < 0)
+            {
+                return;
+            }
+
+            var sum = new NQuaternion(0, 0, 0, 0);
+            NQuaternion? first = null;
+            var total = 0f;
+            foreach (var handle in node.InputTransforms)
+            {
+                if (handle.Chunk is not { } weighted ||
+                    weighted.Channel.Chunk is not WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformQuat channel)
+                {
+                    continue;
+                }
+
+                var source = Find(channel.TransformIndex);
+                if (source >= 0)
+                {
+                    var q = RotationOf(_model[source]);
+                    first ??= q;
+                    if (NQuaternion.Dot(first.Value, q) < 0f)
+                    {
+                        q = NQuaternion.Negate(q);
+                    }
+
+                    float w = weighted.Weight;
+                    sum += new NQuaternion(q.X * w, q.Y * w, q.Z * w, q.W * w);
+                    total += w;
+                }
+            }
+
+            if (total <= 0f || sum.LengthSquared() < 1e-12f)
+            {
+                return;
+            }
+
+            NMatrix.Decompose(_model[target], out var scale, out var rotation, out var translation);
+            var result = NQuaternion.Slerp(rotation, NQuaternion.Normalize(sum), Math.Clamp((float)node.Weight, 0f, 1f));
+            _model[target] = Compose(scale, result, translation);
+        }
+
+        private void ApplySetBoneTransform(animAnimNode_SetBoneTransform node)
+        {
+            foreach (var entry in node.Entries)
+            {
+                var target = Find(entry.TransformToChange);
+                var source = Find(entry.SourceBone);
+                var space = Find(entry.OffsetSpaceBone);
+                var from = space >= 0 ? space : source;
+                if (target < 0 || from < 0)
+                {
+                    continue;
+                }
+
+                // the offset is relative to the offset space bone (here always the source bone)
+                var set = LocalTransforms(entry.Offset).Scaled * _model[from];
+                switch ((WolvenKit.RED4.Types.Enums.animSetBoneTransformEntry_SetMethod)entry.SetMethod)
+                {
+                    case WolvenKit.RED4.Types.Enums.animSetBoneTransformEntry_SetMethod.RotationOnly:
+                    {
+                        NMatrix.Decompose(_model[target], out var scale, out _, out var translation);
+                        _model[target] = Compose(scale, RotationOf(set), translation);
+                        break;
+                    }
+
+                    case WolvenKit.RED4.Types.Enums.animSetBoneTransformEntry_SetMethod.TranslationOnly:
+                    {
+                        var m = _model[target];
+                        m.Translation = set.Translation;
+                        _model[target] = m;
+                        break;
+                    }
+
+                    default:
+                        _model[target] = set;
+                        break;
+                }
+            }
+        }
+
+        private void ApplyTranslationLimit(animAnimNode_TranslationLimit node)
+        {
+            var target = Find(node.ConstrainedTransform);
+            if (target < 0)
+            {
+                return;
+            }
+
+            var parent = Find(node.ParentTransform);
+            if (parent < 0)
+            {
+                parent = _parents[target];
+            }
+
+            var parentModel = parent >= 0 ? _model[parent] : NMatrix.Identity;
+            if (!NMatrix.Invert(parentModel, out var parentInverse))
+            {
+                return;
+            }
+
+            // the limits are in the game's axes: X, Y, Z = the preview's X, -Z, Y
+            var local = _model[target] * parentInverse;
+            var t = local.Translation;
+            var x = Clamp(t.X, node.LimitOnXAxis);
+            var y = Clamp(-t.Z, node.LimitOnYAxis);
+            var z = Clamp(t.Y, node.LimitOnZAxis);
+            local.Translation = new NVector3(x, z, -y);
+            _model[target] = local * parentModel;
+        }
+
+        private static float Clamp(float value, WolvenKit.RED4.Types.animFloatClamp clamp)
+        {
+            float min = clamp.Min, max = clamp.Max;
+            if ((bool)clamp.UseMin && value < min)
+            {
+                value = min;
+            }
+
+            if ((bool)clamp.UseMax && value > max)
+            {
+                value = max;
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// The twist of B relative to A around A's front axis (its change from the rest pose), passed on, scaled, to
+        /// each output transform around its own twist axis.
+        /// </summary>
+        private void ApplyTwist(animAnimNode_TwistConstraint node)
+        {
+            var a = Find(node.TransformA);
+            var b = Find(node.TransformB);
+            if (a < 0 || b < 0 || !NMatrix.Invert(_model[a], out var aInverse))
+            {
+                return;
+            }
+
+            var relative = RotationOf(_model[b] * aInverse);
+            var axis = AxisOf(node.FrontAxis);
+            var along = NVector3.Dot(new NVector3(relative.X, relative.Y, relative.Z), axis);
+            var angle = WrapAngle(2f * MathF.Atan2(along, relative.W));
+            if (_isReference)
+            {
+                _referenceTwist[node] = angle;
+                return;
+            }
+
+            angle = WrapAngle(angle - _referenceTwist.GetValueOrDefault(node));
+            foreach (var output in node.Outputs)
+            {
+                var target = Find(output.TwistedTransform);
+                if (target < 0)
+                {
+                    continue;
+                }
+
+                var amount = angle * (angle >= 0f ? (float)output.PositiveScale : (float)output.NegativeScale);
+                _model[target] = NMatrix.CreateFromAxisAngle(AxisOf(output.TwistAxis), amount) * _model[target];
+            }
+        }
+
+        private static float WrapAngle(float angle)
+        {
+            while (angle > MathF.PI)
+            {
+                angle -= 2f * MathF.PI;
+            }
+
+            while (angle < -MathF.PI)
+            {
+                angle += 2f * MathF.PI;
+            }
+
+            return angle;
+        }
+
+        /// <summary>A graph axis in the preview's axes (the game's Y is the preview's -Z, its Z the preview's Y).</summary>
+        private static NVector3 AxisOf(WolvenKit.RED4.Types.Enums.animAxis axis) => axis switch
+        {
+            WolvenKit.RED4.Types.Enums.animAxis.X => NVector3.UnitX,
+            WolvenKit.RED4.Types.Enums.animAxis.Y => -NVector3.UnitZ,
+            WolvenKit.RED4.Types.Enums.animAxis.Z => NVector3.UnitY,
+            WolvenKit.RED4.Types.Enums.animAxis.NegativeX => -NVector3.UnitX,
+            WolvenKit.RED4.Types.Enums.animAxis.NegativeY => NVector3.UnitZ,
+            WolvenKit.RED4.Types.Enums.animAxis.NegativeZ => -NVector3.UnitY,
+            _ => NVector3.UnitX,
+        };
+
+        private static NQuaternion RotationOf(NMatrix m) =>
+            NMatrix.Decompose(m, out _, out var rotation, out _) ? NQuaternion.Normalize(rotation) : NQuaternion.Identity;
+
+        private static NMatrix Compose(NVector3 scale, NQuaternion rotation, NVector3 translation) =>
+            NMatrix.CreateScale(scale) * NMatrix.CreateFromQuaternion(rotation) * NMatrix.CreateTranslation(translation);
     }
 }
