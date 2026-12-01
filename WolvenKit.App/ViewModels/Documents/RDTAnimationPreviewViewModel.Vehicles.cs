@@ -4,15 +4,16 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
-using appearanceAppearanceResource = WolvenKit.RED4.Types.appearanceAppearanceResource;
 using ArchiveManagerScope = WolvenKit.Common.ArchiveManagerScope;
-using appearanceAppearanceDefinition = WolvenKit.RED4.Types.appearanceAppearanceDefinition;
-using entEntityTemplate = WolvenKit.RED4.Types.entEntityTemplate;
-using IRedMeshComponent = WolvenKit.RED4.Types.IRedMeshComponent;
-using RedBaseClass = WolvenKit.RED4.Types.RedBaseClass;
+using NMatrix = System.Numerics.Matrix4x4;
+using NQuaternion = System.Numerics.Quaternion;
 using RedPackage = WolvenKit.RED4.Archive.Buffer.RedPackage;
+using Types = WolvenKit.RED4.Types;
 
 namespace WolvenKit.App.ViewModels.Documents;
+
+/// <summary>Where a rigid component's mesh sits: on a rig bone (null: the root), at a transform relative to it.</summary>
+public sealed record MeshPlacement(string? Bone, NMatrix Local);
 
 /// <summary>
 /// Vehicles' animations (doors, engines, guns, wheels...): their meshes are skinned to the vehicle's rig like a body, so
@@ -149,12 +150,13 @@ public partial class RDTAnimationPreviewViewModel
     /// </summary>
     private BodyPreset[] VehiclePresets(IReadOnlyList<string> appPaths)
     {
+        var bones = _joints.Select(j => j.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var presets = new List<BodyPreset>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var partMeshes = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        var partComponents = new Dictionary<string, List<Types.entIComponent>>(StringComparer.OrdinalIgnoreCase);
         foreach (var appPath in appPaths)
         {
-            if (Parent.GetFileFromDepotPathOrCache(appPath)?.RootChunk is not appearanceAppearanceResource app)
+            if (Parent.GetFileFromDepotPathOrCache(appPath)?.RootChunk is not Types.appearanceAppearanceResource app)
             {
                 continue;
             }
@@ -166,7 +168,7 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                var meshes = AppearanceMeshes(definition, partMeshes);
+                var (meshes, placements) = AppearanceMeshes(AppearanceComponents(definition, partComponents), bones);
                 if (meshes.Length == 0)
                 {
                     continue;
@@ -176,7 +178,10 @@ public partial class RDTAnimationPreviewViewModel
                     appPaths.Count > 1
                         ? $"{Path.GetFileNameWithoutExtension(appPath)}: {definition.Name.GetResolvedText()}"
                         : definition.Name.GetResolvedText() ?? "?",
-                    meshes);
+                    meshes)
+                {
+                    Placements = placements,
+                };
 
                 // the same meshes as another appearance: one entry is enough
                 if (seen.Add(preset.Paths))
@@ -193,13 +198,14 @@ public partial class RDTAnimationPreviewViewModel
         ];
     }
 
-    /// <summary>The meshes of an appearance's components, then of its parts' (read once per part).</summary>
-    private string[] AppearanceMeshes(appearanceAppearanceDefinition definition, Dictionary<string, string[]> partMeshes)
+    /// <summary>An appearance's components, then its parts' (each part read once).</summary>
+    private List<Types.entIComponent> AppearanceComponents(Types.appearanceAppearanceDefinition definition,
+        Dictionary<string, List<Types.entIComponent>> partComponents)
     {
-        var meshes = new List<string>();
+        var components = new List<Types.entIComponent>();
         if (definition.CompiledData?.Data is RedPackage package)
         {
-            meshes.AddRange(MeshesOf(package.Chunks));
+            components.AddRange(package.Chunks.OfType<Types.entIComponent>());
         }
 
         foreach (var part in definition.PartsValues)
@@ -209,20 +215,18 @@ public partial class RDTAnimationPreviewViewModel
                 continue;
             }
 
-            if (!partMeshes.TryGetValue(partPath, out var ofPart))
+            if (!partComponents.TryGetValue(partPath, out var ofPart))
             {
                 ofPart = [];
                 try
                 {
-                    if (Parent.GetFileFromDepotPathOrCache(partPath)?.RootChunk is entEntityTemplate template)
+                    if (Parent.GetFileFromDepotPathOrCache(partPath)?.RootChunk is Types.entEntityTemplate template)
                     {
-                        var components = template.Components.Cast<RedBaseClass>().ToList();
+                        ofPart.AddRange(template.Components);
                         if (template.CompiledData.Data is RedPackage partPackage)
                         {
-                            components.AddRange(partPackage.Chunks);
+                            ofPart.AddRange(partPackage.Chunks.OfType<Types.entIComponent>().Where(c => !ofPart.Contains(c)).ToList());
                         }
-
-                        ofPart = [.. MeshesOf(components)];
                     }
                 }
                 catch (Exception ex)
@@ -230,21 +234,125 @@ public partial class RDTAnimationPreviewViewModel
                     _loggerService.Warning($"Animation preview: the part {partPath} could not be read ({ex.Message})");
                 }
 
-                partMeshes[partPath] = ofPart;
+                partComponents[partPath] = ofPart;
             }
 
-            meshes.AddRange(ofPart);
+            components.AddRange(ofPart);
         }
 
-        return [.. meshes.Distinct(StringComparer.OrdinalIgnoreCase)];
+        return components;
     }
 
-    /// <summary>The meshes of the mesh components among these (skinned or not: a vehicle's meshes are skinned to its bones).</summary>
-    private static IEnumerable<string> MeshesOf(IEnumerable<RedBaseClass> chunks) =>
-        chunks
-            .OfType<IRedMeshComponent>()
-            .Select(c => c.Mesh.DepotPath.GetResolvedText())
-            .OfType<string>()
-            .Where(p => p.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// The meshes of the mesh components, without the appearance's proxy (a low detail copy of the whole vehicle).
+    /// A skinned component's mesh follows the rig's bones; a rigid one's sits where its parent puts it.
+    /// </summary>
+    private static (string[] Meshes, Dictionary<string, MeshPlacement[]> Placements) AppearanceMeshes(
+        List<Types.entIComponent> components, HashSet<string> bones)
+    {
+        var byName = new Dictionary<string, Types.entIComponent>(StringComparer.OrdinalIgnoreCase);
+        foreach (var component in components)
+        {
+            if (component.Name.GetResolvedText() is { Length: > 0 } name)
+            {
+                byName.TryAdd(name, component);
+            }
+        }
+
+        var meshes = new List<string>();
+        var placements = new Dictionary<string, List<MeshPlacement>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var component in components)
+        {
+            if (component is not Types.IRedMeshComponent meshComponent ||
+                component is Types.entAppearanceProxyMeshComponent ||
+                meshComponent.Mesh.DepotPath.GetResolvedText() is not { } path ||
+                !path.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase) ||
+                path.Contains(@"\proxy\", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!meshes.Contains(path, StringComparer.OrdinalIgnoreCase))
+            {
+                meshes.Add(path);
+            }
+
+            if (component is Types.entSkinnedMeshComponent)
+            {
+                continue;
+            }
+
+            if (!placements.TryGetValue(path, out var at))
+            {
+                placements[path] = at = [];
+            }
+
+            at.Add(PlacementOf(component, byName, bones, 0));
+        }
+
+        return ([.. meshes], placements.ToDictionary(p => p.Key, p => p.Value.ToArray(), StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Where a component sits: its local transform, on what its parent transform binds it to: a slot (a bone of the
+    /// rig, at the slot's offset), a bone of the rig by name, or another component (a door's window, stickers and
+    /// shadow follow the door). A parent that is not among the appearance's components (the vehicle's own vehicle_slots,
+    /// in its .ent) is taken as a slot named like the bone.
+    /// </summary>
+    private static MeshPlacement PlacementOf(Types.entIComponent component,
+        Dictionary<string, Types.entIComponent> byName, HashSet<string> bones, int depth)
+    {
+        var local = component is Types.entIPlacedComponent placed ? MatrixOf(placed.LocalTransform) : NMatrix.Identity;
+        if (depth > 16 || component is not Types.entIPlacedComponent { ParentTransform.Chunk: Types.entHardTransformBinding binding })
+        {
+            return new MeshPlacement(null, local);
+        }
+
+        var slot = binding.SlotName.GetResolvedText();
+        if (slot is null or "" or "None")
+        {
+            slot = null;
+        }
+
+        var parentName = binding.BindName.GetResolvedText() ?? "";
+        if (!byName.TryGetValue(parentName, out var parent))
+        {
+            return new MeshPlacement(slot is not null && bones.Contains(slot) ? slot : null, local);
+        }
+
+        if (parent is Types.entSlotComponent slots && slot is not null &&
+            slots.Slots.FirstOrDefault(s => s.SlotName.GetResolvedText() == slot) is { } entSlot)
+        {
+            var offset = MatrixOf(entSlot.RelativeRotation, entSlot.RelativePosition.X, entSlot.RelativePosition.Y,
+                entSlot.RelativePosition.Z);
+            var bone = entSlot.BoneName.GetResolvedText();
+            if (bone is not null && bones.Contains(bone))
+            {
+                return new MeshPlacement(bone, local * offset);
+            }
+
+            var onSlots = PlacementOf(slots, byName, bones, depth + 1);
+            return onSlots with { Local = local * offset * onSlots.Local };
+        }
+
+        // an animated component: a bone of the vehicle's rig by name, else where the component itself sits
+        if (parent is Types.entAnimatedComponent && slot is not null && bones.Contains(slot))
+        {
+            return new MeshPlacement(slot, local);
+        }
+
+        var onParent = PlacementOf(parent, byName, bones, depth + 1);
+        return onParent with { Local = local * onParent.Local };
+    }
+
+    /// <summary>A transform in the game's axes (Z up) as a matrix in the preview's (Y up), as the rig export converts it.</summary>
+    private static NMatrix MatrixOf(Types.WorldTransform transform) =>
+        MatrixOf(transform.Orientation, transform.Position.X, transform.Position.Y, transform.Position.Z);
+
+    private static NMatrix MatrixOf(Types.Quaternion rotation, float x, float y, float z)
+    {
+        var q = new NQuaternion(rotation.I, rotation.K, -rotation.J, rotation.R);
+        q = q.LengthSquared() > 1e-8f ? NQuaternion.Normalize(q) : NQuaternion.Identity;
+        return NMatrix.CreateFromQuaternion(q) * NMatrix.CreateTranslation(x, z, -y);
+    }
 }
