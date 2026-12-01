@@ -175,7 +175,8 @@ public partial class RDTAnimationPreviewViewModel
     /// placed from the animated joints, then moved by the graph's nodes in order, in model space (the graph works
     /// between PoseLsToMs and PoseMsToLs). A node sets the transforms it names; their children do not follow, the
     /// graph sets them itself where they should. Evaluated so far: StackTransformsExtender, TwistConstraint,
-    /// OrientConstraint, PointConstraint, SetBoneTransform, TranslationLimit. The others are skipped.
+    /// OrientConstraint, PointConstraint, SetBoneTransform, TranslationLimit, AimConstraint_ObjectUp /
+    /// _ObjectRotationUp, SimpleSpline. The others (SimpleBounce) are skipped.
     /// </summary>
     private sealed class DeformationEvaluator
     {
@@ -326,6 +327,38 @@ public partial class RDTAnimationPreviewViewModel
                     ApplyTwist(twist);
                     break;
 
+                case WolvenKit.RED4.Types.animAnimNode_AimConstraint_ObjectUp aim:
+                {
+                    // the up axis toward the up transform's position
+                    var up = Find(aim.UpTransform);
+                    var target = Find(aim.TransformIndex);
+                    if (up >= 0 && target >= 0)
+                    {
+                        ApplyAim(target, Find(aim.TargetTransform), _model[up].Translation - _model[target].Translation,
+                            aim.ForwardAxisLS, aim.UpAxisLS, aim.Weight);
+                    }
+
+                    break;
+                }
+
+                case WolvenKit.RED4.Types.animAnimNode_AimConstraint_ObjectRotationUp aim:
+                {
+                    // the up axis along a vector of the up transform's rotation
+                    var up = Find(aim.UpTransform);
+                    if (up >= 0)
+                    {
+                        ApplyAim(Find(aim.TransformIndex), Find(aim.TargetTransform),
+                            NVector3.TransformNormal(ToPreview(aim.UpTransformVector), _model[up]),
+                            aim.ForwardAxisLS, aim.UpAxisLS, aim.Weight);
+                    }
+
+                    break;
+                }
+
+                case WolvenKit.RED4.Types.animAnimNode_SimpleSpline spline:
+                    ApplySpline(spline);
+                    break;
+
                 // bookkeeping: pose spaces, segments, the reference pose and the stack's bounds change nothing here
                 case WolvenKit.RED4.Types.animAnimNode_PoseLsToMs:
                 case WolvenKit.RED4.Types.animAnimNode_PoseMsToLs:
@@ -467,6 +500,78 @@ public partial class RDTAnimationPreviewViewModel
                 }
             }
         }
+
+        /// <summary>
+        /// Turns the transform (where it is) so that its forward axis points at the target and its up axis is as
+        /// close as it can be to the up direction; the axes are in its own space, as the game gives them.
+        /// </summary>
+        private void ApplyAim(int transform, int target, NVector3 upDirection,
+            WolvenKit.RED4.Types.Vector3 forwardAxis, WolvenKit.RED4.Types.Vector3 upAxis, float weight)
+        {
+            if (transform < 0 || target < 0)
+            {
+                return;
+            }
+
+            NMatrix.Decompose(_model[transform], out var scale, out var rotation, out var position);
+            var forward = _model[target].Translation - position;
+            var localForward = ToPreview(forwardAxis);
+            if (forward.LengthSquared() < 1e-12f || localForward.LengthSquared() < 1e-12f)
+            {
+                return;
+            }
+
+            forward = NVector3.Normalize(forward);
+            localForward = NVector3.Normalize(localForward);
+            var up = upDirection - (forward * NVector3.Dot(upDirection, forward));
+            var localUp = ToPreview(upAxis);
+            localUp -= localForward * NVector3.Dot(localUp, localForward);
+            if (up.LengthSquared() < 1e-12f || localUp.LengthSquared() < 1e-12f)
+            {
+                return;
+            }
+
+            up = NVector3.Normalize(up);
+            localUp = NVector3.Normalize(localUp);
+
+            // the rotation that takes the local axes (forward, up, side) to the world ones: local^T * world
+            var local = Basis(localForward, localUp, NVector3.Cross(localForward, localUp));
+            var world = Basis(forward, up, NVector3.Cross(forward, up));
+            var aimed = NQuaternion.Normalize(NQuaternion.CreateFromRotationMatrix(NMatrix.Transpose(local) * world));
+            _model[transform] = Compose(scale, NQuaternion.Slerp(rotation, aimed, Math.Clamp(weight, 0f, 1f)), position);
+        }
+
+        private static NMatrix Basis(NVector3 x, NVector3 y, NVector3 z) => new(
+            x.X, x.Y, x.Z, 0,
+            y.X, y.Y, y.Z, 0,
+            z.X, z.Y, z.Z, 0,
+            0, 0, 0, 1);
+
+        /// <summary>
+        /// Puts the transform on the curve from start to end bent toward the middle point (a quadratic Bezier, the
+        /// middle its control point: at the rest pose the constrained bones lie on it) at the default progress.
+        /// </summary>
+        private void ApplySpline(WolvenKit.RED4.Types.animAnimNode_SimpleSpline node)
+        {
+            var target = Find(node.ConstrainedTransform);
+            var start = Find(node.StartTransform);
+            var middle = Find(node.MiddleTransform);
+            var end = Find(node.EndTransform);
+            if (target < 0 || start < 0 || middle < 0 || end < 0)
+            {
+                return;
+            }
+
+            float t = node.DefaultProgress;
+            var u = 1f - t;
+            var m = _model[target];
+            m.Translation = (_model[start].Translation * (u * u)) + (_model[middle].Translation * (2f * u * t)) +
+                            (_model[end].Translation * (t * t));
+            _model[target] = m;
+        }
+
+        /// <summary>A vector of the graph in the preview's axes: the game's (x, y, z) is the preview's (x, z, -y).</summary>
+        private static NVector3 ToPreview(WolvenKit.RED4.Types.Vector3 v) => new(v.X, v.Z, -v.Y);
 
         private void ApplyTranslationLimit(animAnimNode_TranslationLimit node)
         {
