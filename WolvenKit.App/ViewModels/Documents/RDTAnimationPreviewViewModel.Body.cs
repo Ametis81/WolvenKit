@@ -86,6 +86,8 @@ public partial class RDTAnimationPreviewViewModel
     [
         (["woman_base", "woman_average"], new("NPC woman average (wa)",
             [NpcBodies + @"woman_average\t0_000_wa_base__full.mesh", NpcHead("wa"), NpcWomanFlatFeet])),
+        // its meshes are in woman_average's _old_to_delete folder: left out where a game version no longer has them
+        (["woman_fat"], new("NPC woman fat (waf)", [NpcWomanFatBody, NpcWomanFatLegs, NpcHead("waf")])),
         (["woman_small"], new("NPC woman small (ws)",
             [NpcBodies + @"woman_small\t0_000_ws_base__full.mesh", NpcHead("ws")])),
         (["woman_big"], new("NPC woman big (wba)",
@@ -114,7 +116,18 @@ public partial class RDTAnimationPreviewViewModel
     /// </summary>
     private const string NpcWomanFlatFeet = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_flat.mesh";
 
+    private const string NpcWomanFatBody = NpcBodies + @"woman_average\_old_to_delete\t0_000_waf_base__full.mesh";
+    private const string NpcWomanFatLegs = NpcBodies + @"woman_average\_old_to_delete\l0_000_waf_base__full.mesh";
+
+    /// <summary>Parts off at first (left out where missing).</summary>
     private static readonly HashSet<string> s_optionalParts = new(StringComparer.OrdinalIgnoreCase) { NpcWomanFlatFeet };
+
+    /// <summary>Parts left out where a game version no longer has them (shown otherwise).</summary>
+    private static readonly HashSet<string> s_partsIfPresent = new(StringComparer.OrdinalIgnoreCase)
+    {
+        NpcWomanFatBody,
+        NpcWomanFatLegs,
+    };
 
     /// <summary>
     /// An NPC body type's base head: head\&lt;type&gt;\h0_000_&lt;type&gt;_c__basehead\h0_000_&lt;type&gt;_c__basehead.mesh. Some
@@ -339,7 +352,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             var (found, mesh) = FindMesh(path);
             var optional = s_optionalParts.Contains(path);
-            if (optional && mesh is null)
+            if (mesh is null && (optional || s_partsIfPresent.Contains(path)))
             {
                 continue;
             }
