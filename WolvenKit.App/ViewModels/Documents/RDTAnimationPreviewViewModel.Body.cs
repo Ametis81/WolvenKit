@@ -421,7 +421,7 @@ public partial class RDTAnimationPreviewViewModel
     private DeformationRig DeformationRigs()
     {
         var parents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var locals = new Dictionary<string, (NMatrix Rest, NMatrix Scaled)>(StringComparer.OrdinalIgnoreCase);
+        var locals = new Dictionary<string, (NMatrix Unscaled, NMatrix Scaled)>(StringComparer.OrdinalIgnoreCase);
         var result = new DeformationRig(parents, locals);
         if (string.IsNullOrEmpty(_rigPath))
         {
@@ -495,13 +495,13 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The deformation rigs' bones: parent names, local transforms without and with their scale.</summary>
     private sealed record DeformationRig(
         Dictionary<string, string> Parents,
-        Dictionary<string, (NMatrix Rest, NMatrix Scaled)> Locals);
+        Dictionary<string, (NMatrix Unscaled, NMatrix Scaled)> Locals);
 
     /// <summary>
     /// A rig bone's local transform in the preview's (glTF) axes, as the rig export converts it (Z-up -> Y-up), without
     /// and with its scale.
     /// </summary>
-    private static (NMatrix Rest, NMatrix Scaled) LocalTransforms(WolvenKit.RED4.Types.QsTransform t)
+    private static (NMatrix Unscaled, NMatrix Scaled) LocalTransforms(WolvenKit.RED4.Types.QsTransform t)
     {
         var rotation = NQuaternion.Normalize(new NQuaternion(t.Rotation.I, t.Rotation.K, -t.Rotation.J, t.Rotation.R));
         var rest = NMatrix.CreateFromQuaternion(rotation) *
@@ -683,9 +683,9 @@ public partial class RDTAnimationPreviewViewModel
                     return null;
                 }
 
-                chain *= local.Rest;
+                chain *= local.Unscaled;
                 scaled *= local.Scaled;
-                isScaled |= !IsNearlyEqual(local.Rest, local.Scaled);
+                isScaled |= !IsNearlyEqual(local.Unscaled, local.Scaled);
                 name = parent;
             }
 
