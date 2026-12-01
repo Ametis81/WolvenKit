@@ -167,7 +167,10 @@ public partial class RDTAnimationPreviewViewModel
 
         try
         {
-            var body = await Task.Run(() => SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices));
+            // where the rig's joints are at rest, for the mesh bones the rig does not have
+            var restWorld = _joints.Select(j => j.WorldMatrix).ToArray();
+            var bodyJoint = Enumerable.Range(0, _joints.Length).Select(i => !_helpers[i] && !_roots[i]).ToArray();
+            var body = await Task.Run(() => SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices, restWorld, bodyJoint));
             if (_disposed)
             {
                 return;
@@ -182,7 +185,7 @@ public partial class RDTAnimationPreviewViewModel
             BodyStatus = missing.Count == 0 ? $"Body: {shown}" : $"Body: {shown} · not found: {string.Join(", ", missing)}";
             if (body.UnmappedBones.Count > 0)
             {
-                BodyStatus += $" · {body.UnmappedBones.Count} bones not in the rig (follow the nearest one)";
+                BodyStatus += $" · {body.UnmappedBones.Count} mesh bones not in the rig follow the nearest joint";
             }
 
             UpdatePose();
@@ -227,7 +230,8 @@ public partial class RDTAnimationPreviewViewModel
 
         public List<string> UnmappedBones { get; } = [];
 
-        public static SkinnedBody Build(IEnumerable<CMesh> meshes, IReadOnlyDictionary<string, int> joints)
+        public static SkinnedBody Build(IEnumerable<CMesh> meshes, IReadOnlyDictionary<string, int> joints,
+            NMatrix[] restWorld, bool[] bodyJoint)
         {
             var body = new SkinnedBody();
             var positions = new List<NVector3>();
@@ -243,22 +247,26 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                // the mesh's bones: the rig joint of the same name (a bone the rig does not have, such as a face bone,
-                // follows Head if there is one, else the rig's first joint) and the bind pose from the mesh
+                // the mesh's bones. One the rig has follows its joint, from the mesh's own bind pose. One it does not have
+                // (roll / twist and corrective bones of the deformation rig, face bones of a head) moves rigidly with a
+                // joint: the one its name starts with (LeftForeArmRoll -> LeftForeArm), else the nearest one at rest.
                 var rig = MeshTools.GetOrphanRig(mesh);
                 var boneOffset = body._bones.Count;
                 var names = rig?.Names ?? [];
                 for (var b = 0; b < names.Length; b++)
                 {
-                    if (!joints.TryGetValue(names[b], out var joint))
-                    {
-                        body.UnmappedBones.Add(names[b]);
-                        joint = joints.TryGetValue("Head", out var head) ? head : 0;
-                    }
-
                     var bind = NMatrix.CreateFromQuaternion(NQuaternion.Normalize(rig!.LocalRot![b])) *
                                NMatrix.CreateTranslation(rig.LocalPosn![b]);
-                    body._bones.Add((joint, NMatrix.Invert(bind, out var inverse) ? inverse : NMatrix.Identity));
+
+                    if (joints.TryGetValue(names[b], out var joint))
+                    {
+                        body._bones.Add((joint, NMatrix.Invert(bind, out var inverse) ? inverse : NMatrix.Identity));
+                        continue;
+                    }
+
+                    body.UnmappedBones.Add(names[b]);
+                    joint = JointByName(names[b], joints) ?? NearestJoint(rig.LocalPosn[b], restWorld, bodyJoint);
+                    body._bones.Add((joint, NMatrix.Invert(restWorld[joint], out var restInverse) ? restInverse : NMatrix.Identity));
                 }
 
                 using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
@@ -275,6 +283,42 @@ public partial class RDTAnimationPreviewViewModel
             body._vertexBones = [.. vertexBones];
             body._vertexWeights = [.. vertexWeights];
             return body;
+        }
+
+        /// <summary>The rig joint whose name begins the bone's (the longest one, at least 4 characters).</summary>
+        private static int? JointByName(string bone, IReadOnlyDictionary<string, int> joints)
+        {
+            for (var length = bone.Length - 1; length >= 4; length--)
+            {
+                if (joints.TryGetValue(bone[..length], out var joint))
+                {
+                    return joint;
+                }
+            }
+
+            return null;
+        }
+
+        private static int NearestJoint(NVector3 position, NMatrix[] restWorld, bool[] bodyJoint)
+        {
+            var best = 0;
+            var bestDistance = float.MaxValue;
+            for (var j = 0; j < restWorld.Length; j++)
+            {
+                if (!bodyJoint[j])
+                {
+                    continue;
+                }
+
+                var distance = NVector3.DistanceSquared(restWorld[j].Translation, position);
+                if (distance < bestDistance)
+                {
+                    best = j;
+                    bestDistance = distance;
+                }
+            }
+
+            return best;
         }
 
         private static void AddPart(RawMeshContainer part, int boneOffset, int boneCount, List<NVector3> positions,
