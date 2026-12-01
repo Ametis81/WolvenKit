@@ -1203,6 +1203,17 @@ public partial class RDTAnimationPreviewViewModel
 
                 posed[i] = total > 0f ? p / total : _positions[i];
                 posedNormals[i] = total > 0f && n.LengthSquared() > 0f ? NVector3.Normalize(n) : _normals[i];
+
+                // a broken pose (a bad decode, a zero scale) must not reach the renderer, it rejects NaN / infinity
+                if (!float.IsFinite(posed[i].X + posed[i].Y + posed[i].Z))
+                {
+                    posed[i] = _positions[i];
+                }
+
+                if (!float.IsFinite(posedNormals[i].X + posedNormals[i].Y + posedNormals[i].Z))
+                {
+                    posedNormals[i] = _normals[i];
+                }
             });
 
             positions = new Vector3Collection(posed.Length);
