@@ -87,7 +87,7 @@
                             Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                             Padding="8,2"
                             Content="&lt;"
-                            ToolTip="Previous frame (A), previous animation (Shift+A)"
+                            ToolTip="Previous frame (A). First frame: Shift+A. Previous animation: W"
                             Command="{Binding PreviousFrameCommand}" />
                         <ToggleButton
                             Margin="{DynamicResource WolvenKitMarginTinyLeft}"
@@ -112,7 +112,7 @@
                             Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                             Padding="8,2"
                             Content="&gt;"
-                            ToolTip="Next frame (D), next animation (Shift+D)"
+                            ToolTip="Next frame (D). Last frame: Shift+D. Next animation: S"
                             Command="{Binding NextFrameCommand}" />
                         <CheckBox
                             Margin="12,0,0,0"

@@ -471,23 +471,13 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
     /// <summary>
     /// One step back or forward (the A / D keys, as in Blender): a frame of an animation, or the previous / next
-    /// entry of the list for a static pose or with <paramref name="wholeEntry"/> (Shift + A / D).
+    /// entry of the list for a static pose.
     /// </summary>
-    public void Step(int direction, bool wholeEntry = false)
+    public void Step(int direction)
     {
-        if (wholeEntry || SelectedClip is { IsPose: true } || SelectedClip is null)
+        if (SelectedClip is { IsPose: true } || SelectedClip is null)
         {
-            var wasPlaying = IsPlaying;
-            var clips = FilteredClips;
-            if (clips.Count == 0)
-            {
-                return;
-            }
-
-            var index = SelectedClip is null ? -1 : IndexOf(clips, SelectedClip);
-            index = Math.Clamp(index + direction, 0, clips.Count - 1);
-            SelectedClip = clips[index];
-            IsPlaying = wasPlaying && SelectedClip is { IsPose: false };
+            SwitchClip(direction);
             return;
         }
 
@@ -499,6 +489,39 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         {
             NextFrame();
         }
+    }
+
+    /// <summary>
+    /// The previous / next entry of the list (W / S): paused, at the same time as the one before where it fits, so
+    /// two takes of a move can be compared frame by frame.
+    /// </summary>
+    public void SwitchClip(int direction)
+    {
+        var clips = FilteredClips;
+        if (clips.Count == 0)
+        {
+            return;
+        }
+
+        var time = Time;
+        var index = SelectedClip is null ? -1 : IndexOf(clips, SelectedClip);
+        index = Math.Clamp(index + direction, 0, clips.Count - 1);
+
+        IsPlaying = false;
+        SelectedClip = clips[index];
+        Time = Math.Min(time, Duration);
+    }
+
+    /// <summary>The first / last frame (Shift + A / D); nothing for a static pose.</summary>
+    public void JumpToEnd(int direction)
+    {
+        if (SelectedClip is null or { IsPose: true })
+        {
+            return;
+        }
+
+        IsPlaying = false;
+        Time = direction < 0 ? 0 : Duration;
     }
 
     private static int IndexOf(IReadOnlyList<AnimationPreviewClip> clips, AnimationPreviewClip clip)
