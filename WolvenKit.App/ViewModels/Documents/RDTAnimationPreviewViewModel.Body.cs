@@ -308,8 +308,10 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// The parents of the deformation rig's bones (the muscle, roll and corrective bones a body is skinned to), from
-    /// the rig next to the animation rig: man_base.rig -> man_base_deformations.rig. Empty without one.
+    /// The parents of the deformation rigs' bones (the muscle, roll and corrective bones a body is skinned to): the
+    /// rig's &lt;name&gt;_deformations.rig and &lt;name&gt;_breasts.rig, next to it or in its deformations_rigs /
+    /// deformations_rig folder (man_base.rig -> deformations_rigs\man_base_deformations.rig). The player rigs have
+    /// none: they use man_base's / woman_base's, whose muscle bones the player's body has too. Empty without any.
     /// </summary>
     private Dictionary<string, string> DeformationParents()
     {
@@ -319,30 +321,55 @@ public partial class RDTAnimationPreviewViewModel
             return parents;
         }
 
-        var path = Path.Combine(Path.GetDirectoryName(_rigPath) ?? "",
-            Path.GetFileNameWithoutExtension(_rigPath) + "_deformations.rig");
-        try
+        var rigName = Path.GetFileNameWithoutExtension(_rigPath);
+        var folder = Path.GetDirectoryName(_rigPath) ?? "";
+        if (rigName.Contains("player_woman", StringComparison.OrdinalIgnoreCase))
         {
-            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is animRig rig)
+            (rigName, folder) = ("woman_base", @"base\characters\base_entities\woman_base");
+        }
+        else if (rigName.Contains("player_man", StringComparison.OrdinalIgnoreCase))
+        {
+            (rigName, folder) = ("man_base", @"base\characters\base_entities\man_base");
+        }
+
+        foreach (var suffix in s_deformationRigSuffixes)
+        {
+            foreach (var subfolder in s_deformationRigFolders)
             {
-                for (var i = 0; i < rig.BoneNames.Count && i < rig.BoneParentIndexes.Count; i++)
+                var path = Path.Combine(folder, subfolder, rigName + suffix + ".rig");
+                try
                 {
-                    var parent = (int)rig.BoneParentIndexes[i];
-                    if (parent >= 0 && parent < rig.BoneNames.Count &&
-                        rig.BoneNames[i].GetResolvedText() is { } name && rig.BoneNames[parent].GetResolvedText() is { } parentName)
+                    if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not animRig rig)
                     {
-                        parents.TryAdd(name, parentName);
+                        continue;
                     }
+
+                    for (var i = 0; i < rig.BoneNames.Count && i < rig.BoneParentIndexes.Count; i++)
+                    {
+                        var parent = (int)rig.BoneParentIndexes[i];
+                        if (parent >= 0 && parent < rig.BoneNames.Count &&
+                            rig.BoneNames[i].GetResolvedText() is { } name &&
+                            rig.BoneNames[parent].GetResolvedText() is { } parentName)
+                        {
+                            parents.TryAdd(name, parentName);
+                        }
+                    }
+
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _loggerService.Error(ex);
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            _loggerService.Error(ex);
         }
 
         return parents;
     }
+
+    private static readonly string[] s_deformationRigSuffixes = ["_deformations", "_breasts"];
+
+    private static readonly string[] s_deformationRigFolders = ["deformations_rigs", "deformations_rig", ""];
 
     /// <summary>Moves the body's vertices to the current pose of the skeleton.</summary>
     private void SkinBody()
