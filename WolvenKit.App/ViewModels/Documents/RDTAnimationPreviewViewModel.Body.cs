@@ -85,7 +85,7 @@ public partial class RDTAnimationPreviewViewModel
     private static readonly (string[] RigNames, BodyPreset Preset)[] s_npcBodies =
     [
         (["woman_base", "woman_average"], new("NPC woman average (wa)",
-            [NpcBodies + @"woman_average\t0_000_wa_base__full.mesh", NpcHead("wa")])),
+            [NpcBodies + @"woman_average\t0_000_wa_base__full.mesh", NpcHead("wa"), NpcWomanFlatFeet])),
         (["woman_small"], new("NPC woman small (ws)",
             [NpcBodies + @"woman_small\t0_000_ws_base__full.mesh", NpcHead("ws")])),
         (["woman_big"], new("NPC woman big (wba)",
@@ -106,6 +106,15 @@ public partial class RDTAnimationPreviewViewModel
         (["man_child", "child"], new("NPC child (mc)",
             [NpcBodies + @"man_child\t0_000_mc_base__full.mesh", NpcHead("mc")])),
     ];
+
+    /// <summary>
+    /// The average NPC woman's flat feet: the body's feet are shaped for heels like V's, this mesh replaces its
+    /// calves and feet submeshes (the same 260 / 396 / 848 vertices). The game keeps it in an _old_to_delete folder,
+    /// so it is an optional part: off at first, left out where a game version no longer has it.
+    /// </summary>
+    private const string NpcWomanFlatFeet = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_flat.mesh";
+
+    private static readonly HashSet<string> s_optionalParts = new(StringComparer.OrdinalIgnoreCase) { NpcWomanFlatFeet };
 
     /// <summary>
     /// An NPC body type's base head: head\&lt;type&gt;\h0_000_&lt;type&gt;_c__basehead\h0_000_&lt;type&gt;_c__basehead.mesh. Some
@@ -329,7 +338,13 @@ public partial class RDTAnimationPreviewViewModel
         foreach (var path in paths)
         {
             var (found, mesh) = FindMesh(path);
-            var part = new BodyPart(found, mesh);
+            var optional = s_optionalParts.Contains(path);
+            if (optional && mesh is null)
+            {
+                continue;
+            }
+
+            var part = new BodyPart(found, mesh) { IsVisible = !optional };
             part.PropertyChanged += OnBodyPartChanged;
             BodyParts.Add(part);
         }
