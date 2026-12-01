@@ -230,6 +230,12 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The muscle, roll and corrective bones moved by the deformation graph; off: they follow their joint.</summary>
     [ObservableProperty] private bool _showMuscles = true;
 
+    /// <summary>
+    /// The body has bones the deformation graph moves (humans with their deformation rig); without (vehicles, animals,
+    /// rigs without a graph) the Muscles option is hidden.
+    /// </summary>
+    [ObservableProperty] private bool _hasMuscles;
+
     private DeformationEvaluator? _deformEvaluator;
 
     partial void OnShowMusclesChanged(bool value) => UpdatePose();
@@ -448,6 +454,7 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             _body = body.VertexCount > 0 ? body : null;
+            HasMuscles = _deformEvaluator is not null && body.GraphBones > 0;
             BodyGeometry = _body?.CreateGeometry();
 
             // short in the panel, the rest in the tooltip
@@ -704,6 +711,7 @@ public partial class RDTAnimationPreviewViewModel
             {
                 // once: without the graph from here on
                 _deformEvaluator = null;
+                HasMuscles = false;
                 _loggerService.Error(ex);
             }
         }
