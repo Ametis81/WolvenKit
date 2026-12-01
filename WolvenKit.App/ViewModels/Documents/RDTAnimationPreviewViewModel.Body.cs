@@ -181,7 +181,17 @@ public partial class RDTAnimationPreviewViewModel
 
         public bool IsFound => Mesh is not null;
 
+        /// <summary>A legs / feet mesh: one of them is shown at a time, as each replaces the body's feet.</summary>
+        public bool IsFeet { get; } = IsFeetMesh(path);
+
+        public bool IsEnabled => IsFound && !IsLocked;
+
         [ObservableProperty] private bool _isVisible = true;
+
+        /// <summary>Another legs / feet mesh is shown: uncheck it first.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsEnabled))]
+        private bool _isLocked;
     }
 
     /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
@@ -372,6 +382,7 @@ public partial class RDTAnimationPreviewViewModel
             BodyParts.Add(part);
         }
 
+        LockOtherFeet();
         await BuildBodyAsync();
     }
 
@@ -379,7 +390,18 @@ public partial class RDTAnimationPreviewViewModel
     {
         if (e.PropertyName == nameof(BodyPart.IsVisible))
         {
+            LockOtherFeet();
             _ = BuildBodyAsync();
+        }
+    }
+
+    /// <summary>While a legs / feet mesh is shown, the other hidden ones can't be checked (they would be doubled).</summary>
+    private void LockOtherFeet()
+    {
+        var anyShown = BodyParts.Any(p => p.IsFeet && p.IsVisible && p.IsFound);
+        foreach (var part in BodyParts.Where(p => p.IsFeet))
+        {
+            part.IsLocked = anyShown && !part.IsVisible;
         }
     }
 
