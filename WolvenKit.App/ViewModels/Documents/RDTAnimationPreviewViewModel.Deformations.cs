@@ -121,12 +121,19 @@ public partial class RDTAnimationPreviewViewModel
 
         /// <summary>
         /// The node's input pose: most nodes have it from animAnimNode_OnePoseInput, the end nodes of segments
-        /// (SkipPerformanceModeEnd, LODEnd, ...) declare their own inputLink.
+        /// (SkipPerformanceModeEnd, LODEnd, ...) declare their own inputLink. In a vehicle's graph: a switch's first
+        /// input (the vehicle not destroyed), a float track modifier's pose input; the chain ends where the animation
+        /// comes in (its slots, an additive blend).
         /// </summary>
-        private static animAnimNode_Base? InputOf(animAnimNode_Base node) =>
-            node is animAnimNode_OnePoseInput withInput
-                ? withInput.InputLink?.Node.Chunk
-                : (node.GetType().GetProperty("InputLink")?.GetValue(node) as animPoseLink)?.Node.Chunk;
+        private static animAnimNode_Base? InputOf(animAnimNode_Base node) => node switch
+        {
+            WolvenKit.RED4.Types.animAnimNode_MixerSlot or WolvenKit.RED4.Types.animAnimNode_GraphSlot or
+                WolvenKit.RED4.Types.animAnimNode_BlendAdditive => null,
+            animAnimNode_OnePoseInput withInput => withInput.InputLink?.Node.Chunk,
+            WolvenKit.RED4.Types.animAnimNode_Switch choice => choice.InputNodes.FirstOrDefault()?.Node.Chunk,
+            WolvenKit.RED4.Types.animAnimNode_FloatTrackModifier modifier => modifier.PoseInputNode?.Node.Chunk,
+            _ => (node.GetType().GetProperty("InputLink")?.GetValue(node) as animPoseLink)?.Node.Chunk,
+        };
 
         public static DeformationGraph Read(animAnimGraph graph, IEnumerable<string> rigBones)
         {
@@ -198,6 +205,9 @@ public partial class RDTAnimationPreviewViewModel
         private readonly Dictionary<animAnimNode_TwistConstraint, float> _referenceTwist = new(ReferenceEqualityComparer.Instance);
         private NMatrix[] _model = [];
         private bool _isReference;
+
+        /// <summary>The float tracks the graph makes itself (TransformToTrack), for the nodes after it.</summary>
+        private readonly Dictionary<string, float> _tracks = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The bones and added transforms, by name.</summary>
         public IReadOnlyDictionary<string, int> Index => _index;
@@ -289,6 +299,7 @@ public partial class RDTAnimationPreviewViewModel
                     : _locals[i] * (_parents[i] >= 0 ? _model[_parents[i]] : NMatrix.Identity);
             }
 
+            _tracks.Clear();
             foreach (var node in _nodes)
             {
                 Apply(node);
@@ -367,6 +378,29 @@ public partial class RDTAnimationPreviewViewModel
                     ApplyAim(aim);
                     break;
 
+                case WolvenKit.RED4.Types.animAnimNode_DirectConnConstraint direct:
+                    ApplyDirectConn(direct);
+                    break;
+
+                case WolvenKit.RED4.Types.animAnimNode_TransformToTrack toTrack:
+                    if (toTrack.FloatTrackIndex.Name.GetResolvedText() is { } trackName && Find(toTrack.TransformIndex) is var fromIndex and >= 0)
+                    {
+                        _tracks[trackName] = ChannelOf(fromIndex, toTrack.Channel) * (float)toTrack.MulFactor;
+                    }
+
+                    break;
+
+                case WolvenKit.RED4.Types.animAnimNode_FloatTrackDirectConnConstraint fromTrack:
+                    // only a track the graph made itself; the others come from the game
+                    if (fromTrack.FloatTrackIndex.Name.GetResolvedText() is { } track && _tracks.TryGetValue(track, out var value) &&
+                        Find(fromTrack.TransformIndex) is var to and >= 0 && fromTrack.Weight > 0f)
+                    {
+                        SetChannels(to, _parents[to],
+                            [((WolvenKit.RED4.Types.Enums.animTransformChannel)fromTrack.Channel, (float)fromTrack.MulFactor)], value);
+                    }
+
+                    break;
+
                 case WolvenKit.RED4.Types.animAnimNode_SimpleSpline spline:
                     ApplySpline(spline);
                     break;
@@ -393,9 +427,15 @@ public partial class RDTAnimationPreviewViewModel
                 // a vehicle graph's nodes driven by the game (suspension, steering, throttle, wheel spin: float tracks
                 // the preview does not have), and the animation they start from
                 case WolvenKit.RED4.Types.animAnimNode_SuspensionLimit:
-                case WolvenKit.RED4.Types.animAnimNode_FloatTrackDirectConnConstraint:
                 case WolvenKit.RED4.Types.animAnimNode_MathExpressionPose:
+                case WolvenKit.RED4.Types.animAnimNode_FloatTrackModifier:
                 case WolvenKit.RED4.Types.animAnimNode_BlendAdditive:
+                case WolvenKit.RED4.Types.animAnimNode_Switch:
+                case WolvenKit.RED4.Types.animAnimNode_LODBegin:
+                case WolvenKit.RED4.Types.animAnimNode_LODEnd:
+                case WolvenKit.RED4.Types.animAnimNode_MixerSlot:
+                case WolvenKit.RED4.Types.animAnimNode_GraphSlot:
+                case WolvenKit.RED4.Types.animAnimNode_SharedMetaPoseAdditive:
                     break;
 
                 default:
@@ -710,6 +750,80 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         /// <summary>Sets channels of the transform's pose relative to the parent (in the game's axes and degrees).</summary>
+        /// <summary>
+        /// Copies the chosen channels of the source's local transform to the target's (a car's brake caliper and
+        /// swingarm take their wheel's height).
+        /// </summary>
+        private void ApplyDirectConn(WolvenKit.RED4.Types.animAnimNode_DirectConnConstraint node)
+        {
+            var target = Find(node.TransformIndex);
+            var source = Find(node.SourceTransformIndex);
+            if (source < 0 && node.SourceTransform.Chunk is WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformQsTransform channel)
+            {
+                source = Find(channel.TransformIndex);
+            }
+
+            if (target < 0 || source < 0 || node.Weight <= 0f)
+            {
+                return;
+            }
+
+            var copied = new List<WolvenKit.RED4.Types.Enums.animTransformChannel>();
+            void Copy(bool on, WolvenKit.RED4.Types.Enums.animTransformChannel channel)
+            {
+                if (on)
+                {
+                    copied.Add(channel);
+                }
+            }
+
+            Copy(node.PosX, WolvenKit.RED4.Types.Enums.animTransformChannel.PosX);
+            Copy(node.PosY, WolvenKit.RED4.Types.Enums.animTransformChannel.PosY);
+            Copy(node.PosZ, WolvenKit.RED4.Types.Enums.animTransformChannel.PosZ);
+            Copy(node.RotX, WolvenKit.RED4.Types.Enums.animTransformChannel.RotX);
+            Copy(node.RotY, WolvenKit.RED4.Types.Enums.animTransformChannel.RotY);
+            Copy(node.RotZ, WolvenKit.RED4.Types.Enums.animTransformChannel.RotZ);
+            Copy(node.ScaleX, WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleX);
+            Copy(node.ScaleY, WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleY);
+            Copy(node.ScaleZ, WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleZ);
+
+            // read all first: the source may be the target's parent
+            var values = copied.Select(c => ChannelOf(source, c)).ToList();
+            for (var i = 0; i < copied.Count; i++)
+            {
+                SetChannels(target, _parents[target], [(copied[i], 1f)], values[i]);
+            }
+        }
+
+        /// <summary>A channel of the transform's local transform, in the game's axes (rotations as Euler degrees).</summary>
+        private float ChannelOf(int transform, WolvenKit.RED4.Types.Enums.animTransformChannel channel)
+        {
+            var parent = _parents[transform];
+            var parentModel = parent >= 0 ? _model[parent] : NMatrix.Identity;
+            if (!NMatrix.Invert(parentModel, out var parentInverse))
+            {
+                return 0f;
+            }
+
+            NMatrix.Decompose(_model[transform] * parentInverse, out var scale, out var rotation, out var translation);
+            switch (channel)
+            {
+                case WolvenKit.RED4.Types.Enums.animTransformChannel.PosX: return translation.X;
+                case WolvenKit.RED4.Types.Enums.animTransformChannel.PosY: return -translation.Z;
+                case WolvenKit.RED4.Types.Enums.animTransformChannel.PosZ: return translation.Y;
+                case WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleX: return scale.X;
+                case WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleY: return scale.Z;
+                case WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleZ: return scale.Y;
+                default:
+                {
+                    var (pitch, roll, yaw) = EulerOf(new NQuaternion(rotation.X, -rotation.Z, rotation.Y, rotation.W));
+                    return channel == WolvenKit.RED4.Types.Enums.animTransformChannel.RotX ? pitch
+                        : channel == WolvenKit.RED4.Types.Enums.animTransformChannel.RotY ? roll
+                        : yaw;
+                }
+            }
+        }
+
         private void SetChannels(int target, int parent, List<(WolvenKit.RED4.Types.Enums.animTransformChannel Channel, float Multiplier)> channels,
             float value)
         {
