@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HelixToolkit.SharpDX.Core;
 using HelixToolkit.Wpf.SharpDX;
+using WolvenKit.Common;
 using WolvenKit.Common.Interfaces;
 using WolvenKit.Core.Interfaces;
 using animAnimSet = WolvenKit.RED4.Types.animAnimSet;
@@ -71,6 +72,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     private readonly animAnimSet _animSet;
     private readonly ILoggerService _loggerService;
     private readonly IModTools _modTools;
+    private readonly IArchiveManager _archiveManager;
     private readonly PreviewLogger _quietLogger;
 
     private readonly DispatcherTimer _timer;
@@ -96,11 +98,12 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     private JointSampler[] _samplers = [];
 
     public RDTAnimationPreviewViewModel(animAnimSet animSet, RedDocumentViewModel file, ILoggerService loggerService,
-        IModTools modTools) : base(file, "Animation Preview")
+        IModTools modTools, IArchiveManager archiveManager) : base(file, "Animation Preview")
     {
         _animSet = animSet;
         _loggerService = loggerService;
         _modTools = modTools;
+        _archiveManager = archiveManager;
         _quietLogger = new PreviewLogger(loggerService);
 
         EffectsManager = new DefaultEffectsManager();

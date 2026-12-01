@@ -300,6 +300,11 @@ public partial class RDTAnimationPreviewViewModel
     /// </summary>
     private static BodyPreset[] PresetsFor(string? rigPath)
     {
+        if (IsVehicleRig(rigPath))
+        {
+            return [];
+        }
+
         var name = Path.GetFileNameWithoutExtension(rigPath ?? "");
         foreach (var (rigName, presets) in s_defaultBodies)
         {
@@ -337,7 +342,19 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        var presets = PresetsFor(rigPath);
+        IsVehicle = IsVehicleRig(rigPath);
+        if (IsVehicle)
+        {
+            _ = SetVehicleBodyAsync(rigPath!);
+            return;
+        }
+
+        ApplyPresets(PresetsFor(rigPath));
+    }
+
+    /// <summary>The body choice; the default one, unless meshes were entered.</summary>
+    private void ApplyPresets(BodyPreset[] presets)
+    {
         BodyPresets = presets;
         if (string.IsNullOrWhiteSpace(BodyMeshPaths))
         {
@@ -366,7 +383,7 @@ public partial class RDTAnimationPreviewViewModel
             .ToList();
         if (paths.Count == 0)
         {
-            BodyStatus = "No body for this rig";
+            BodyStatus = "No body for this rig: enter its meshes under Parts";
             BodyDetails = null;
             return;
         }
@@ -375,7 +392,7 @@ public partial class RDTAnimationPreviewViewModel
         foreach (var path in paths)
         {
             var (found, mesh) = FindMesh(path);
-            var optional = s_optionalParts.Contains(path);
+            var optional = IsOptionalPart(path);
             if (mesh is null && (optional || s_partsIfPresent.Contains(path)))
             {
                 continue;

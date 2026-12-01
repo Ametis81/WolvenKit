@@ -68,5 +68,5 @@ public class DocumentTabViewmodelFactory : IDocumentTabViewmodelFactory
         => new(data, file, _settingsManager, _gameController, _loggerService, _modTools, _geometryCacheService, _modifierSvc, _archiveManager);
 
     public RDTAnimationPreviewViewModel RDTAnimationPreviewViewModel(animAnimSet data, RedDocumentViewModel file)
-        => new(data, file, _loggerService, _modTools);
+        => new(data, file, _loggerService, _modTools, _archiveManager);
 }
