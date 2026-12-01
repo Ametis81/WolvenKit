@@ -356,6 +356,7 @@ public partial class RDTAnimationPreviewViewModel
             var bodyJoint = Enumerable.Range(0, _joints.Length).Select(i => !_helpers[i] && !_roots[i]).ToArray();
             var parents = _parents;
             var deformRig = DeformationRigs();
+            var deformGraph = LoadDeformationGraph(deformRig);
             // a separate legs / feet or shoes mesh (l0_.., l1_..) replaces what it covers of the other meshes
             var meshes = shownParts.Select(p => (p.Mesh!, IsFeet: IsFeetMesh(p.Path))).ToList();
             var body = await Task.Run(() =>
@@ -384,6 +385,7 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             details.Add(deformRig.Parents.Count > 0 ? "Deformation rig used" : "No deformation rig found");
+            details.Add(deformGraph?.Summary ?? "No deformation graph found");
             if (body.ScaledBones > 0)
             {
                 details.Add($"{body.ScaledBones} bones scaled by the deformation rig (a body mod)");
@@ -428,27 +430,7 @@ public partial class RDTAnimationPreviewViewModel
             return result;
         }
 
-        var rigName = Path.GetFileNameWithoutExtension(_rigPath);
-        var folder = Path.GetDirectoryName(_rigPath) ?? "";
-        var sources = new List<(string Folder, string RigName, string[] Subfolders)>();
-        if (rigName.Contains("player_woman", StringComparison.OrdinalIgnoreCase))
-        {
-            sources.Add((PlayerRigs, "player_woman_base", ["deformations_rigs_wa"]));
-            sources.Add((PlayerRigs, "player_woman_fpp", ["deformations_rigs_wa"]));
-            sources.Add((@"base\characters\base_entities\woman_base", "woman_base", s_deformationRigFolders));
-        }
-        else if (rigName.Contains("player_man", StringComparison.OrdinalIgnoreCase))
-        {
-            sources.Add((PlayerRigs, "player_man_base", ["deformations_rigs_ma"]));
-            sources.Add((PlayerRigs, "player_man_fpp", ["deformations_rigs_ma"]));
-            sources.Add((@"base\characters\base_entities\man_base", "man_base", s_deformationRigFolders));
-        }
-        else
-        {
-            sources.Add((folder, rigName, s_deformationRigFolders));
-        }
-
-        foreach (var (sourceFolder, sourceRig, subfolders) in sources)
+        foreach (var (sourceFolder, sourceRig, subfolders) in DeformationSources())
         {
             foreach (var suffix in s_deformationRigSuffixes)
             {
@@ -490,6 +472,40 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Where the rig's deformation rigs are: its own folder (deformations_rigs / deformations_rig subfolder or beside
+    /// it); for the player rigs their deformations_rigs_wa / _ma folder, then woman_base's / man_base's.
+    /// </summary>
+    private List<(string Folder, string RigName, string[] Subfolders)> DeformationSources()
+    {
+        var sources = new List<(string Folder, string RigName, string[] Subfolders)>();
+        if (string.IsNullOrEmpty(_rigPath))
+        {
+            return sources;
+        }
+
+        var rigName = Path.GetFileNameWithoutExtension(_rigPath);
+        var folder = Path.GetDirectoryName(_rigPath) ?? "";
+        if (rigName.Contains("player_woman", StringComparison.OrdinalIgnoreCase))
+        {
+            sources.Add((PlayerRigs, "player_woman_base", ["deformations_rigs_wa"]));
+            sources.Add((PlayerRigs, "player_woman_fpp", ["deformations_rigs_wa"]));
+            sources.Add((@"base\characters\base_entities\woman_base", "woman_base", s_deformationRigFolders));
+        }
+        else if (rigName.Contains("player_man", StringComparison.OrdinalIgnoreCase))
+        {
+            sources.Add((PlayerRigs, "player_man_base", ["deformations_rigs_ma"]));
+            sources.Add((PlayerRigs, "player_man_fpp", ["deformations_rigs_ma"]));
+            sources.Add((@"base\characters\base_entities\man_base", "man_base", s_deformationRigFolders));
+        }
+        else
+        {
+            sources.Add((folder, rigName, s_deformationRigFolders));
+        }
+
+        return sources;
     }
 
     /// <summary>The deformation rigs' bones: parent names, local transforms without and with their scale.</summary>
