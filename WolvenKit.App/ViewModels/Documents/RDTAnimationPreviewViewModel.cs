@@ -81,6 +81,10 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     private NMatrix[] _world = [];
     private bool[] _worldDone = [];
 
+    // not part of the body (see IsHelperName) / the rig's root: drawn only with "Helper bones"
+    private bool[] _helpers = [];
+    private bool[] _roots = [];
+
     private JointSampler[] _samplers = [];
 
     public RDTAnimationPreviewViewModel(animAnimSet animSet, RedDocumentViewModel file, ILoggerService loggerService,
@@ -119,6 +123,18 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     [ObservableProperty] private LineGeometry3D? _boneLines;
 
     [ObservableProperty] private PointGeometry3D? _jointPoints;
+
+    [ObservableProperty] private LineGeometry3D? _helperLines;
+
+    [ObservableProperty] private PointGeometry3D? _helperPoints;
+
+    /// <summary>
+    /// Also draws the rig's helper bones (IK targets and poles, control groups, weapon slots, trajectory...) and the
+    /// lines from the rig's root, dimmed.
+    /// </summary>
+    [ObservableProperty] private bool _showHelperBones;
+
+    partial void OnShowHelperBonesChanged(bool value) => UpdatePose();
 
     [ObservableProperty] private LineGeometry3D _gridLines = BuildGrid();
 
@@ -253,7 +269,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             ApplyFilter();
             UpdatePose();
 
-            Status = $"{Clips.Count} animations · {_joints.Length} bones · rig {rigPath.GetResolvedText()}";
+            Status = $"{Clips.Count} animations · {_joints.Length} bones ({_helpers.Count(h => h)} helpers) · rig {rigPath.GetResolvedText()}";
 
             SelectedClip = Clips.FirstOrDefault(c => c.Name == keepClip) ?? FilteredClips.FirstOrDefault();
             if (SelectedClip is not null && SelectedClip.Name == keepClip)
@@ -313,6 +329,15 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         _world = new NMatrix[_joints.Length];
         _worldDone = new bool[_joints.Length];
+        // parents come first in the game's rigs; a helper's children are helpers too
+        _helpers = new bool[_joints.Length];
+        _roots = new bool[_joints.Length];
+        for (var i = 0; i < _joints.Length; i++)
+        {
+            _roots[i] = _parents[i] < 0;
+            _helpers[i] = !_roots[i] && (IsHelperName(_joints[i].Name) || (_parents[i] < i && _helpers[_parents[i]]));
+        }
+
         _samplers = [];
         return true;
     }
@@ -457,22 +482,35 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         var lines = new Vector3Collection();
         var lineIndices = new IntCollection();
         var points = new Vector3Collection(_joints.Length);
+        var helperLines = new Vector3Collection();
+        var helperLineIndices = new IntCollection();
+        var helperPoints = new Vector3Collection();
         for (var i = 0; i < _joints.Length; i++)
         {
             var position = ToPreview(_world[i].Translation);
-            points.Add(position);
+            var parent = _parents[i];
 
-            if (_parents[i] >= 0)
+            // the body: its bones and joints; the rest (helpers, the root and the lines from it) is dimmed or hidden
+            var isBody = !_helpers[i] && !_roots[i];
+            (isBody ? points : helperPoints).Add(position);
+
+            if (parent >= 0)
             {
-                lineIndices.Add(lines.Count);
-                lines.Add(ToPreview(_world[_parents[i]].Translation));
-                lineIndices.Add(lines.Count);
-                lines.Add(position);
+                var bodyLine = isBody && !_roots[parent];
+                var (target, indices) = bodyLine ? (lines, lineIndices) : (helperLines, helperLineIndices);
+                indices.Add(target.Count);
+                target.Add(ToPreview(_world[parent].Translation));
+                indices.Add(target.Count);
+                target.Add(position);
             }
         }
 
         BoneLines = new LineGeometry3D { Positions = lines, Indices = lineIndices };
         JointPoints = new PointGeometry3D { Positions = points };
+        HelperLines = ShowHelperBones && helperLines.Count > 0
+            ? new LineGeometry3D { Positions = helperLines, Indices = helperLineIndices }
+            : null;
+        HelperPoints = ShowHelperBones && helperPoints.Count > 0 ? new PointGeometry3D { Positions = helperPoints } : null;
 
         var frames = (int)Math.Round(Duration * FramesPerSecond);
         var frame = (int)Math.Round(Time * FramesPerSecond);
@@ -480,6 +518,41 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             ? "bind pose"
             : $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}";
     }
+
+    /// <summary>
+    /// Bones that are not part of the body: the trajectory and reference joint, weapon slots, and the player rigs'
+    /// control rig (Torso_* groups and IK / pole vector joints, arms_* spaces, arm_* / leg_* IK targets, weapon aim).
+    /// Their children are helpers too.
+    /// </summary>
+    private static bool IsHelperName(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return false;
+        }
+
+        if (name.Equals("Trajectory", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("reference_joint", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("WeaponLeft", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("WeaponRight", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var prefix in s_helperPrefixes)
+        {
+            if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return name.Contains("_ik", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("PoleVector", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("fppCamera", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static readonly string[] s_helperPrefixes = ["Torso_", "arms_", "arm_", "leg_", "legs_", "weapon_target"];
 
     // parents first; the rig usually lists them first, but nothing relies on it
     private NMatrix World(int index, float time)

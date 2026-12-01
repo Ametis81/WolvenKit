@@ -122,6 +122,12 @@
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
+                            Content="Helper bones"
+                            IsChecked="{Binding ShowHelperBones}"
+                            ToolTip="Also show the rig's helper bones (IK targets, control groups, weapon slots, trajectory), dimmed" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
                             Content="Root motion"
                             IsChecked="{Binding RootMotion}"
                             ToolTip="Move the character with the animation's root motion. Off: it stays in place." />
@@ -172,6 +178,18 @@
                         Geometry="{Binding GridLines}"
                         Color="#50808080"
                         Thickness="1"
+                        IsHitTestVisible="False" />
+
+                    <hx:LineGeometryModel3D
+                        Geometry="{Binding HelperLines}"
+                        Color="#90607080"
+                        Thickness="1"
+                        IsHitTestVisible="False" />
+
+                    <hx:PointGeometryModel3D
+                        Geometry="{Binding HelperPoints}"
+                        Color="#FF7090B0"
+                        Size="4,4"
                         IsHitTestVisible="False" />
 
                     <hx:LineGeometryModel3D
