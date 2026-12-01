@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -183,7 +183,7 @@ public partial class RDTAnimationPreviewViewModel
     /// between PoseLsToMs and PoseMsToLs). A node sets the transforms it names; their children do not follow, the
     /// graph sets them itself where they should. Evaluated so far: StackTransformsExtender, TwistConstraint,
     /// OrientConstraint, PointConstraint, SetBoneTransform, TranslationLimit, AimConstraint_ObjectUp /
-    /// _ObjectRotationUp, SimpleSpline. The others (SimpleBounce) are skipped.
+    /// _ObjectRotationUp, SimpleSpline, SimpleBounce. The others are skipped.
     /// </summary>
     private sealed class DeformationEvaluator
     {
@@ -364,6 +364,10 @@ public partial class RDTAnimationPreviewViewModel
 
                 case WolvenKit.RED4.Types.animAnimNode_SimpleSpline spline:
                     ApplySpline(spline);
+                    break;
+
+                case WolvenKit.RED4.Types.animAnimNode_SimpleBounce bounce:
+                    ApplyBounce(bounce);
                     break;
 
                 // bookkeeping: pose spaces, segments, the reference pose and the stack's bounds change nothing here
@@ -576,6 +580,163 @@ public partial class RDTAnimationPreviewViewModel
                             (_model[end].Translation * (t * t));
             _model[target] = m;
         }
+
+        /// <summary>
+        /// SimpleBounce, as the Cyberpunk Blender add-on evaluates it (animation/domain/animgraph/simple_bounce.py):
+        /// the driver is the end transform's position along the start transform's X axis (divided by its X scale);
+        /// past the dead zone (delay) it is scaled by the multiplier (negativeMultiplier on the negative side),
+        /// quadratically within smoothStep, then offset added. Each output channel of the target, in its parent
+        /// transform's space, is set to that value times the channel's multiplier: the muscles squash and bulge
+        /// with the distance across a bend. Track outputs feed nodes this graph does not have; they are skipped.
+        /// </summary>
+        private void ApplyBounce(WolvenKit.RED4.Types.animAnimNode_SimpleBounce node)
+        {
+            var start = Find(node.StartTransform);
+            var end = Find(node.EndTransform);
+            if (start < 0 || end < 0)
+            {
+                return;
+            }
+
+            NMatrix.Decompose(_model[start], out var startScale, out var startRotation, out var startPosition);
+            var along = NVector3.Transform(_model[end].Translation - startPosition, NQuaternion.Conjugate(startRotation));
+            var driver = Math.Abs(startScale.X) > 1e-15f ? along.X / startScale.X : along.X;
+
+            var multiplier = (float)node.Multiplier;
+            if (driver < 0f)
+            {
+                driver = -driver;
+                multiplier = node.NegativeMultiplier;
+            }
+
+            var value = 0f;
+            float delay = node.Delay, smooth = node.SmoothStep;
+            if (driver > delay)
+            {
+                var past = driver - delay;
+                value = smooth != 0f && Math.Abs(past) < smooth ? past * past / smooth * multiplier : past * multiplier;
+            }
+
+            value += node.Offset;
+
+            foreach (var output in node.TransformOutputs)
+            {
+                var target = Find(output.TargetTransform);
+                if (target < 0)
+                {
+                    continue;
+                }
+
+                var parent = Find(output.ParentTransform);
+                if (parent < 0)
+                {
+                    parent = _parents[target];
+                }
+
+                // older nodes have one channel on the output itself
+                var channels = (bool)node.AreChannelsResaved
+                    ? output.ChannelEntries.Select(e => ((WolvenKit.RED4.Types.Enums.animTransformChannel)e.TransformChannel, (float)e.Multiplier)).ToList()
+                    : [((WolvenKit.RED4.Types.Enums.animTransformChannel)output.TargetTransformChannel, (float)output.Multiplier)];
+                SetChannels(target, parent, channels, value);
+            }
+        }
+
+        /// <summary>Sets channels of the transform's pose relative to the parent (in the game's axes and degrees).</summary>
+        private void SetChannels(int target, int parent, List<(WolvenKit.RED4.Types.Enums.animTransformChannel Channel, float Multiplier)> channels,
+            float value)
+        {
+            var parentModel = parent >= 0 ? _model[parent] : NMatrix.Identity;
+            if (!NMatrix.Invert(parentModel, out var parentInverse))
+            {
+                return;
+            }
+
+            NMatrix.Decompose(_model[target] * parentInverse, out var scale, out var rotation, out var translation);
+
+            // to the game's axes: preview (x, y, z) is the game's (x, -z, y)
+            var gameTranslation = new NVector3(translation.X, -translation.Z, translation.Y);
+            var gameScale = new NVector3(scale.X, scale.Z, scale.Y);
+            var gameRotation = new NQuaternion(rotation.X, -rotation.Z, rotation.Y, rotation.W);
+            (float Pitch, float Roll, float Yaw)? euler = null;
+
+            foreach (var (channel, multiplier) in channels)
+            {
+                var v = multiplier * value;
+                switch (channel)
+                {
+                    case WolvenKit.RED4.Types.Enums.animTransformChannel.PosX: gameTranslation.X = v; break;
+                    case WolvenKit.RED4.Types.Enums.animTransformChannel.PosY: gameTranslation.Y = v; break;
+                    case WolvenKit.RED4.Types.Enums.animTransformChannel.PosZ: gameTranslation.Z = v; break;
+                    case WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleX: gameScale.X = v; break;
+                    case WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleY: gameScale.Y = v; break;
+                    case WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleZ: gameScale.Z = v; break;
+                    default:
+                    {
+                        var e = euler ?? EulerOf(gameRotation);
+                        euler = channel switch
+                        {
+                            WolvenKit.RED4.Types.Enums.animTransformChannel.RotX => (v, e.Roll, e.Yaw),
+                            WolvenKit.RED4.Types.Enums.animTransformChannel.RotY => (e.Pitch, v, e.Yaw),
+                            _ => (e.Pitch, e.Roll, v),
+                        };
+                        break;
+                    }
+                }
+            }
+
+            if (euler is { } angles)
+            {
+                gameRotation = QuaternionOf(angles.Pitch, angles.Roll, angles.Yaw);
+            }
+
+            var local = Compose(new NVector3(gameScale.X, gameScale.Z, gameScale.Y),
+                NQuaternion.Normalize(new NQuaternion(gameRotation.X, gameRotation.Z, -gameRotation.Y, gameRotation.W)),
+                new NVector3(gameTranslation.X, gameTranslation.Z, -gameTranslation.Y));
+            _model[target] = local * parentModel;
+        }
+
+        /// <summary>The game's Euler angles of a rotation (degrees: pitch around X, roll around Y, yaw around Z).</summary>
+        private static (float Pitch, float Roll, float Yaw) EulerOf(NQuaternion q)
+        {
+            float x = q.X, y = q.Y, z = q.Z, w = q.W;
+            var unit = (w * w) + (x * x) + (y * y) + (z * z);
+            if (unit <= 1e-30f)
+            {
+                return (0f, 0f, 0f);
+            }
+
+            var test = (w * x) + (y * z);
+            const float gimbal = 0.001f;
+            if (test > (0.5f - gimbal) * unit)
+            {
+                return (90f, 0f, Degrees(2f * MathF.Atan2(y, w)));
+            }
+
+            if (test < (-0.5f + gimbal) * unit)
+            {
+                return (-90f, 0f, Degrees(-2f * MathF.Atan2(y, w)));
+            }
+
+            return (Degrees(MathF.Asin(2f * test / unit)),
+                Degrees(MathF.Atan2(2f * ((w * y) - (x * z)), unit - (2f * ((y * y) + (x * x))))),
+                Degrees(MathF.Atan2(2f * ((w * z) - (x * y)), unit - (2f * ((z * z) + (x * x))))));
+        }
+
+        /// <summary>The rotation Yaw(Z) * Pitch(X) * Roll(Y) of the game's Euler angles in degrees (x, y, z, w).</summary>
+        private static NQuaternion QuaternionOf(float pitch, float roll, float yaw)
+        {
+            float hp = Radians(pitch) * 0.5f, hr = Radians(roll) * 0.5f, hy = Radians(yaw) * 0.5f;
+            float sp = MathF.Sin(hp), cp = MathF.Cos(hp), sr = MathF.Sin(hr), cr = MathF.Cos(hr), sy = MathF.Sin(hy), cy = MathF.Cos(hy);
+            return new NQuaternion(
+                (cy * sp * cr) - (sy * cp * sr),
+                (cy * cp * sr) + (sy * sp * cr),
+                (sy * cp * cr) + (cy * sp * sr),
+                (cy * cp * cr) - (sy * sp * sr));
+        }
+
+        private static float Degrees(float radians) => radians * (180f / MathF.PI);
+
+        private static float Radians(float degrees) => degrees * (MathF.PI / 180f);
 
         /// <summary>A vector of the graph in the preview's axes: the game's (x, y, z) is the preview's (x, z, -y).</summary>
         private static NVector3 ToPreview(WolvenKit.RED4.Types.Vector3 v) => new(v.X, v.Z, -v.Y);
