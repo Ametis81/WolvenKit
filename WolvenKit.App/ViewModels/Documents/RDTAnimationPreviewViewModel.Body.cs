@@ -197,6 +197,13 @@ public partial class RDTAnimationPreviewViewModel
     {
         public string Paths => string.Join("; ", Meshes);
 
+        /// <summary>
+        /// Where the meshes of rigid components sit (a vehicle's doors, wheels...): on a bone, by mesh path; a mesh
+        /// can sit at several places (the same wheel left and right). Meshes without an entry are skinned.
+        /// </summary>
+        public IReadOnlyDictionary<string, MeshPlacement[]> Placements { get; init; } =
+            new Dictionary<string, MeshPlacement[]>();
+
         public override string ToString() => Name;
     }
 
@@ -229,6 +236,12 @@ public partial class RDTAnimationPreviewViewModel
 
     /// <summary>The muscle, roll and corrective bones moved by the deformation graph; off: they follow their joint.</summary>
     [ObservableProperty] private bool _showMuscles = true;
+
+    /// <summary>
+    /// The body has bones the deformation graph moves (humans with their deformation rig); without (vehicles, animals,
+    /// rigs without a graph) the Muscles option is hidden.
+    /// </summary>
+    [ObservableProperty] private bool _hasMuscles;
 
     private DeformationEvaluator? _deformEvaluator;
 
@@ -294,6 +307,11 @@ public partial class RDTAnimationPreviewViewModel
     /// </summary>
     private static BodyPreset[] PresetsFor(string? rigPath)
     {
+        if (IsVehicleRig(rigPath))
+        {
+            return [];
+        }
+
         var name = Path.GetFileNameWithoutExtension(rigPath ?? "");
         foreach (var (rigName, presets) in s_defaultBodies)
         {
@@ -331,7 +349,19 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        var presets = PresetsFor(rigPath);
+        IsVehicle = IsVehicleRig(rigPath);
+        if (IsVehicle)
+        {
+            _ = SetVehicleBodyAsync(rigPath!);
+            return;
+        }
+
+        ApplyPresets(PresetsFor(rigPath));
+    }
+
+    /// <summary>The body choice; the default one, unless meshes were entered.</summary>
+    private void ApplyPresets(BodyPreset[] presets)
+    {
         BodyPresets = presets;
         if (string.IsNullOrWhiteSpace(BodyMeshPaths))
         {
@@ -360,7 +390,7 @@ public partial class RDTAnimationPreviewViewModel
             .ToList();
         if (paths.Count == 0)
         {
-            BodyStatus = "No body for this rig";
+            BodyStatus = "No body for this rig: enter its meshes under Parts";
             BodyDetails = null;
             return;
         }
@@ -369,7 +399,7 @@ public partial class RDTAnimationPreviewViewModel
         foreach (var path in paths)
         {
             var (found, mesh) = FindMesh(path);
-            var optional = s_optionalParts.Contains(path);
+            var optional = IsOptionalPart(path);
             if (mesh is null && (optional || s_partsIfPresent.Contains(path)))
             {
                 continue;
@@ -439,7 +469,16 @@ public partial class RDTAnimationPreviewViewModel
 
             var deformBones = _deformEvaluator?.Index;
             // a separate legs / feet or shoes mesh (l0_.., l1_..) replaces what it covers of the other meshes
-            var meshes = shownParts.Select(p => (p.Mesh!, IsFeet: IsFeetMesh(p.Path))).ToList();
+            var placements = SelectedBodyPreset is { } preset && preset.Paths == BodyMeshPaths
+                ? preset.Placements
+                : new Dictionary<string, MeshPlacement[]>();
+            var rootJoint = Math.Max(0, Array.IndexOf(_roots, true));
+            var meshes = shownParts
+                .Select(p => (p.Mesh!, IsFeet: IsFeetMesh(p.Path),
+                    Placements: placements.TryGetValue(p.Path, out var at)
+                        ? at.Select(a => (a.Bone is not null && jointIndices.TryGetValue(a.Bone, out var joint) ? joint : rootJoint, a.Local)).ToArray()
+                        : []))
+                .ToList();
             var body = await Task.Run(() =>
                 SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones));
             if (_disposed || build != _bodyBuild)
@@ -448,6 +487,7 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             _body = body.VertexCount > 0 ? body : null;
+            HasMuscles = _deformEvaluator is not null && body.GraphBones > 0;
             BodyGeometry = _body?.CreateGeometry();
 
             // short in the panel, the rest in the tooltip
@@ -484,6 +524,11 @@ public partial class RDTAnimationPreviewViewModel
             {
                 details.Add($"{body.ScaledBones} mesh bones scaled by the deformation rig (its own scale, e.g. the elbows', or a body mod's)");
             }
+            if (body.PlacedMeshes > 0)
+            {
+                details.Add($"{body.PlacedMeshes} meshes of rigid components placed on their bones (slots)");
+            }
+
             if (body.HiddenParts > 0)
             {
                 details.Add($"{body.HiddenParts} submeshes hidden: the legs / feet mesh replaces them");
@@ -704,6 +749,7 @@ public partial class RDTAnimationPreviewViewModel
             {
                 // once: without the graph from here on
                 _deformEvaluator = null;
+                HasMuscles = false;
                 _loggerService.Error(ex);
             }
         }
@@ -761,7 +807,6 @@ public partial class RDTAnimationPreviewViewModel
         private int[] _vertexBones = [];
         private float[] _vertexWeights = [];
 
-        // the body's bones: the rig joint they follow and the inverse of their bind pose
         // the body's bones: the rig joint they follow and the inverse of their bind pose; with the deformation graph
         // the graph's transform (-1: none) and the inverse of the mesh's bind pose for it
         private readonly List<(int Joint, NMatrix InverseBind, int DeformBone, NMatrix DeformInverseBind)> _bones = [];
@@ -775,13 +820,17 @@ public partial class RDTAnimationPreviewViewModel
 
         public int HiddenParts { get; private set; }
 
+        /// <summary>Meshes of rigid components, placed on a bone.</summary>
+        public int PlacedMeshes { get; private set; }
+
         /// <summary>
         /// Mesh bones a deformation rig scales: the game's own (the elbow bend muscles, about 4%: the meshes are bound
         /// without it) or a body mod's.
         /// </summary>
         public int ScaledBones { get; private set; }
 
-        public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet)> meshes, IReadOnlyDictionary<string, int> joints,
+        public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> meshes,
+            IReadOnlyDictionary<string, int> joints,
             NMatrix[] restWorld, bool[] bodyJoint, int[] parents, DeformationRig deformRig,
             IReadOnlyDictionary<string, int>? deformBones)
         {
@@ -798,10 +847,29 @@ public partial class RDTAnimationPreviewViewModel
             // submeshes, the ones mostly on the bones the legs / feet mesh is skinned to.
             var (replaced, replacedSizes) = ReplacedParts(meshes.Where(m => m.IsFeet).Select(m => m.Mesh));
 
-            foreach (var (mesh, isFeet) in meshes)
+            foreach (var (mesh, isFeet, placements) in meshes)
             {
                 if (mesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob blob)
                 {
+                    continue;
+                }
+
+                // a rigid component's mesh: all of it on one bone, once per place (its own bones are not used)
+                if (placements.Length > 0)
+                {
+                    using var rigidStream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
+                    var rigidParts = MeshTools.ContainRawMesh(rigidStream, MeshTools.GetMeshesinfo(blob, mesh), true).ToList();
+                    foreach (var (joint, local) in placements)
+                    {
+                        var offset = body._bones.Count;
+                        body._bones.Add((joint, local, -1, NMatrix.Identity));
+                        foreach (var part in rigidParts)
+                        {
+                            AddPart(part, offset, 1, positions, normals, indices, vertexBones, vertexWeights, rigid: true);
+                        }
+                    }
+
+                    body.PlacedMeshes++;
                     continue;
                 }
 
@@ -1201,7 +1269,7 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         private static void AddPart(RawMeshContainer part, int boneOffset, int boneCount, List<NVector3> positions,
-            List<NVector3> normals, List<int> indices, List<int> vertexBones, List<float> vertexWeights)
+            List<NVector3> normals, List<int> indices, List<int> vertexBones, List<float> vertexWeights, bool rigid = false)
         {
             if (part.positions is not { Length: > 0 } partPositions || part.indices is null)
             {
@@ -1218,6 +1286,20 @@ public partial class RDTAnimationPreviewViewModel
             foreach (var index in part.indices)
             {
                 indices.Add(first + (int)index);
+            }
+
+            if (rigid)
+            {
+                for (var i = 0; i < partPositions.Length; i++)
+                {
+                    for (var k = 0; k < Influences; k++)
+                    {
+                        vertexBones.Add(boneOffset);
+                        vertexWeights.Add(k == 0 ? 1f : 0f);
+                    }
+                }
+
+                return;
             }
 
             var weightCount = part.weights is null ? 0 : (int)Math.Min(part.weightCount, (uint)Influences);

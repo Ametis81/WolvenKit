@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HelixToolkit.SharpDX.Core;
 using HelixToolkit.Wpf.SharpDX;
+using WolvenKit.Common;
 using WolvenKit.Common.Interfaces;
 using WolvenKit.Core.Interfaces;
 using animAnimSet = WolvenKit.RED4.Types.animAnimSet;
@@ -44,6 +45,9 @@ public sealed class AnimationPreviewClip
 
     public GltfAnimation Animation { get; }
 
+    /// <summary>Its events (sounds, effects, foot plants...), as marks of the timeline.</summary>
+    public IReadOnlyList<AnimationEventMark> Events { get; init; } = [];
+
     /// <summary>One frame, or two as Blender exports them: a static pose (photo mode, AMM...).</summary>
     public bool IsPose => Duration <= 1.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
 
@@ -52,7 +56,9 @@ public sealed class AnimationPreviewClip
         get
         {
             var length = IsPose ? "pose" : $"{Duration:0.00} s";
-            return Kind == nameof(animAnimationType.Normal) ? length : $"{length} · {Kind}";
+            var count = Events.Sum(m => m.Count);
+            var events = count == 0 ? "" : $" · {count} events";
+            return Kind == nameof(animAnimationType.Normal) ? length + events : $"{length} · {Kind}{events}";
         }
     }
 }
@@ -71,6 +77,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     private readonly animAnimSet _animSet;
     private readonly ILoggerService _loggerService;
     private readonly IModTools _modTools;
+    private readonly IArchiveManager _archiveManager;
     private readonly PreviewLogger _quietLogger;
 
     private readonly DispatcherTimer _timer;
@@ -96,11 +103,12 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     private JointSampler[] _samplers = [];
 
     public RDTAnimationPreviewViewModel(animAnimSet animSet, RedDocumentViewModel file, ILoggerService loggerService,
-        IModTools modTools) : base(file, "Animation Preview")
+        IModTools modTools, IArchiveManager archiveManager) : base(file, "Animation Preview")
     {
         _animSet = animSet;
         _loggerService = loggerService;
         _modTools = modTools;
+        _archiveManager = archiveManager;
         _quietLogger = new PreviewLogger(loggerService);
 
         EffectsManager = new DefaultEffectsManager();
@@ -340,6 +348,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
                 return;
             }
 
+            LoadRigGraph(rigPath.GetResolvedText());
+
             var kinds = new Dictionary<string, string>();
             foreach (var entry in _animSet.Animations)
             {
@@ -349,12 +359,20 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
                 }
             }
 
+            var eventContainers = ReadEventContainers();
             Clips = model.LogicalAnimations
-                .Select(a => new AnimationPreviewClip(
-                    a.Name ?? $"#{a.LogicalIndex}",
-                    a.Channels.Count > 0 ? a.Duration : 0f,
-                    kinds.TryGetValue(a.Name ?? "", out var kind) ? kind : nameof(animAnimationType.Normal),
-                    a))
+                .Select(a =>
+                {
+                    var duration = a.Channels.Count > 0 ? a.Duration : 0f;
+                    return new AnimationPreviewClip(
+                        a.Name ?? $"#{a.LogicalIndex}",
+                        duration,
+                        kinds.TryGetValue(a.Name ?? "", out var kind) ? kind : nameof(animAnimationType.Normal),
+                        a)
+                    {
+                        Events = EventMarksOf(eventContainers.GetValueOrDefault(a.Name ?? ""), duration),
+                    };
+                })
                 .ToList();
             ApplyFilter();
             UpdatePose();
@@ -421,13 +439,16 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         _world = new NMatrix[_joints.Length];
         _worldDone = new bool[_joints.Length];
-        // parents come first in the game's rigs; a helper's children are helpers too
+        // parents come first in the game's rigs; a helper's children are helpers too, except the trajectory's: some
+        // rigs hang the whole body under it (a motorbike's Root -> Trajectory -> Base -> ...)
         _helpers = new bool[_joints.Length];
         _roots = new bool[_joints.Length];
         for (var i = 0; i < _joints.Length; i++)
         {
-            _roots[i] = _parents[i] < 0;
-            _helpers[i] = !_roots[i] && (IsHelperName(_joints[i].Name) || (_parents[i] < i && _helpers[_parents[i]]));
+            var parent = _parents[i];
+            _roots[i] = parent < 0;
+            _helpers[i] = !_roots[i] && (IsHelperName(_joints[i].Name) ||
+                                         (parent < i && _helpers[parent] && !IsTrajectory(_joints[parent].Name)));
         }
 
         _samplers = [];
@@ -475,15 +496,21 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         Duration = value?.Duration ?? 0;
+        ClipEvents = value?.Events ?? [];
         Time = 0;
         UpdatePose();
+        UpdateCurrentEvents();
     }
 
     #endregion
 
     #region playback
 
-    partial void OnTimeChanged(double value) => UpdatePose();
+    partial void OnTimeChanged(double value)
+    {
+        UpdatePose();
+        UpdateCurrentEvents();
+    }
 
     partial void OnIsPlayingChanged(bool value)
     {
@@ -654,6 +681,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             World(i, time);
         }
 
+        ApplyRigGraph();
+
         var lines = new Vector3Collection();
         var lineIndices = new IntCollection();
         var points = new Vector3Collection(_joints.Length);
@@ -702,8 +731,11 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     /// <summary>
     /// Bones that are not part of the body: the trajectory and reference joint, weapon slots, and the player rigs'
     /// control rig (Torso_* groups and IK / pole vector joints, arms_* spaces, arm_* / leg_* IK targets, weapon aim).
-    /// Their children are helpers too.
+    /// Their children are helpers too (but not the trajectory's).
     /// </summary>
+    private static bool IsTrajectory(string? name) =>
+        string.Equals(name, "Trajectory", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsHelperName(string? name)
     {
         if (string.IsNullOrEmpty(name))
