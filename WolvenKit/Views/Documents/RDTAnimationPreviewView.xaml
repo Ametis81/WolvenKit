@@ -206,16 +206,29 @@
                         IsHitTestVisible="False" />
                 </hx:Viewport3DX>
 
-                <!-- keyboard shortcuts, as a reminder -->
-                <Border
+                <!-- keyboard shortcuts, as a reminder; the "?" button shows / hides them -->
+                <ToggleButton
                     Margin="{DynamicResource WolvenKitMarginSmall}"
+                    Width="22"
+                    Height="22"
+                    Padding="0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Content="?"
+                    FontWeight="SemiBold"
+                    IsChecked="{Binding ShowShortcuts}"
+                    Focusable="False"
+                    ToolTip="Show / hide the keyboard shortcuts" />
+                <Border
+                    Margin="8,34,8,8"
                     Padding="8,6"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
                     Background="#80000000"
                     CornerRadius="3"
                     IsHitTestVisible="False"
-                    Opacity="0.85">
+                    Opacity="0.85"
+                    Visibility="{Binding ShowShortcuts, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <Grid>
                         <Grid.Resources>
                             <Style TargetType="TextBlock">

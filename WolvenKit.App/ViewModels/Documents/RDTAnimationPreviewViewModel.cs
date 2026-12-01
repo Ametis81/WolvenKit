@@ -176,6 +176,61 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
     public IReadOnlyList<double> Speeds { get; } = [0.1, 0.25, 0.5, 1, 1.5, 2];
 
+    private static bool? s_showShortcuts;
+
+    /// <summary>The keyboard shortcuts in the corner of the viewport (the "?" button); kept between sessions.</summary>
+    public bool ShowShortcuts
+    {
+        get => s_showShortcuts ??= LoadShowShortcuts();
+        set
+        {
+            if (ShowShortcuts == value)
+            {
+                return;
+            }
+
+            s_showShortcuts = value;
+            OnPropertyChanged();
+            SaveShowShortcuts(value);
+        }
+    }
+
+    private sealed record PreviewSettings(bool ShowShortcuts);
+
+    private static string SettingsPath =>
+        System.IO.Path.Combine(WolvenKit.App.Services.ISettingsManager.GetAppData(), "animationPreview.json");
+
+    // shown until it is closed once
+    private static bool LoadShowShortcuts()
+    {
+        try
+        {
+            if (System.IO.File.Exists(SettingsPath) &&
+                System.Text.Json.JsonSerializer.Deserialize<PreviewSettings>(System.IO.File.ReadAllText(SettingsPath)) is { } saved)
+            {
+                return saved.ShowShortcuts;
+            }
+        }
+        catch
+        {
+            // unreadable: the default
+        }
+
+        return true;
+    }
+
+    private static void SaveShowShortcuts(bool value)
+    {
+        try
+        {
+            System.IO.File.WriteAllText(SettingsPath, System.Text.Json.JsonSerializer.Serialize(new PreviewSettings(value)));
+        }
+        catch
+        {
+            // only a convenience
+        }
+    }
+
     #endregion
 
     #region lifecycle
