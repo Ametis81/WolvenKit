@@ -92,8 +92,9 @@ public partial class RDTAnimationPreviewViewModel
             [NpcBodies + @"man_average\t0_000_ma_base__full.mesh", NpcHead("ma")])),
         (["man_big"], new("NPC man big (mb)",
             [NpcBodies + @"man_big\t0_000_mb_base__full.mesh", NpcHead("mb")])),
+        // mba's base head folder has only textures: it uses mb's head
         ([], new("NPC man big, alt (mba)",
-            [NpcBodies + @"man_big\t0_000_mba_base__full.mesh", NpcHead("mba")])),
+            [NpcBodies + @"man_big\t0_000_mba_base__full.mesh", NpcHead("mb")])),
         (["man_fat"], new("NPC man fat (mf)",
             [NpcBodies + @"man_fat\t0_000_mf_base__full.mesh", NpcHead("mf")])),
         // the massive body has its head in the same mesh
