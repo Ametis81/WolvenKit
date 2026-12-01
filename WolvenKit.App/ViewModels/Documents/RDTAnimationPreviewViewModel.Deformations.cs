@@ -37,7 +37,7 @@ public partial class RDTAnimationPreviewViewModel
     {
         // a picked deformation rig's own graph first
         var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(DeformationRigPath))
+        if (_deformationRigPicked)
         {
             candidates.Add(Path.ChangeExtension(DeformationRigPath.Trim(), ".animgraph"));
         }

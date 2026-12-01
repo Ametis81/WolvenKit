@@ -410,7 +410,7 @@ public partial class RDTAnimationPreviewViewModel
             details.Add(deformRig.Parents.Count > 0
                 ? $"Deformation rigs: {string.Join(", ", UsedDeformationRigs.Select(Path.GetFileName))}"
                 : "No deformation rig found");
-            if (!string.IsNullOrWhiteSpace(DeformationRigPath) && !UsedDeformationRigs.Contains(DeformationRigPath.Trim()))
+            if (_deformationRigPicked && !UsedDeformationRigs.Contains(DeformationRigPath.Trim()))
             {
                 details.Add($"Picked deformation rig not found: {DeformationRigPath.Trim()}");
             }
@@ -468,7 +468,7 @@ public partial class RDTAnimationPreviewViewModel
 
         // the rig picked for the preview first: its bones win, the body type's own rigs fill in the rest
         UsedDeformationRigs.Clear();
-        if (!string.IsNullOrWhiteSpace(DeformationRigPath))
+        if (_deformationRigPicked)
         {
             ReadDeformationRig(DeformationRigPath.Trim(), parents, locals);
         }
@@ -485,6 +485,15 @@ public partial class RDTAnimationPreviewViewModel
                     }
                 }
             }
+        }
+
+        // not picked: the box shows the body type's own deformation rig, so it can be seen and changed
+        if (!_deformationRigPicked)
+        {
+            _settingDeformationRigPath = true;
+            DeformationRigPath = UsedDeformationRigs.FirstOrDefault(r => r.EndsWith("_deformations.rig", StringComparison.OrdinalIgnoreCase))
+                                 ?? UsedDeformationRigs.FirstOrDefault() ?? "";
+            _settingDeformationRigPath = false;
         }
 
         return result;
@@ -532,13 +541,23 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// A deformation rig picked for the preview (a body mod's, from the project or the game); empty: the body type's
-    /// own. Its graph is the .animgraph of the same name beside it, if there is one.
+    /// The deformation rig: the body type's own (shown when none is picked), or one picked for the preview (a body
+    /// mod's, from the project or the game). Its graph is the .animgraph of the same name beside it, if there is one.
+    /// Emptied: back to the body type's own.
     /// </summary>
     [ObservableProperty] private string _deformationRigPath = "";
 
+    private bool _deformationRigPicked;
+    private bool _settingDeformationRigPath;
+
     partial void OnDeformationRigPathChanged(string value)
     {
+        if (_settingDeformationRigPath)
+        {
+            return;
+        }
+
+        _deformationRigPicked = !string.IsNullOrWhiteSpace(value);
         if (_joints.Length > 0)
         {
             _ = BuildBodyAsync();
