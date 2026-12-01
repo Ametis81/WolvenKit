@@ -24,6 +24,20 @@ namespace WolvenKit.Views.Documents
             hxViewport.PreviewMouseDown += (_, _) => hxViewport.Focus();
         }
 
+        private void Attach(RDTAnimationPreviewViewModel viewModel)
+        {
+            if (_viewModel is not null)
+            {
+                _viewModel.FitRequested -= OnFitRequested;
+            }
+
+            _viewModel = viewModel;
+            if (_viewModel is not null)
+            {
+                _viewModel.FitRequested += OnFitRequested;
+            }
+        }
+
         // as in Blender: Space plays / pauses, A / D step a frame (or go to the previous / next pose), Shift + A / D jump
         // to the first / last frame, W / S go to the previous / next animation; not while typing in the filter
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
