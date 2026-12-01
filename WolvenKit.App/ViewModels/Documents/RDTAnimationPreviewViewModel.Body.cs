@@ -238,7 +238,8 @@ public partial class RDTAnimationPreviewViewModel
             // where the rig's joints are at rest, for the mesh bones the rig does not have
             var restWorld = _joints.Select(j => j.WorldMatrix).ToArray();
             var bodyJoint = Enumerable.Range(0, _joints.Length).Select(i => !_helpers[i] && !_roots[i]).ToArray();
-            var body = await Task.Run(() => SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices, restWorld, bodyJoint));
+            var parents = _parents;
+            var body = await Task.Run(() => SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices, restWorld, bodyJoint, parents));
             if (_disposed)
             {
                 return;
@@ -299,7 +300,7 @@ public partial class RDTAnimationPreviewViewModel
         public List<string> UnmappedBones { get; } = [];
 
         public static SkinnedBody Build(IEnumerable<CMesh> meshes, IReadOnlyDictionary<string, int> joints,
-            NMatrix[] restWorld, bool[] bodyJoint)
+            NMatrix[] restWorld, bool[] bodyJoint, int[] parents)
         {
             var body = new SkinnedBody();
             var positions = new List<NVector3>();
@@ -317,24 +318,37 @@ public partial class RDTAnimationPreviewViewModel
 
                 // the mesh's bones. One the rig has follows its joint, from the mesh's own bind pose. One it does not have
                 // (roll / twist and corrective bones of the deformation rig, face bones of a head) moves rigidly with a
-                // joint: the one its name starts with (LeftForeArmRoll -> LeftForeArm), else the nearest one at rest.
+                // joint: the one its name starts with (LeftForeArmRoll -> LeftForeArm), else the bone (joint -> child)
+                // it lies along at rest. It uses that joint's bind pose from the same mesh when the mesh has the joint,
+                // so both kinds of bones agree on where the body is at rest (else the rig's rest pose).
                 var rig = MeshTools.GetOrphanRig(mesh);
                 var boneOffset = body._bones.Count;
                 var names = rig?.Names ?? [];
+                var binds = new NMatrix[names.Length];
+                var meshJointInverse = new Dictionary<int, NMatrix>();
                 for (var b = 0; b < names.Length; b++)
                 {
-                    var bind = NMatrix.CreateFromQuaternion(NQuaternion.Normalize(rig!.LocalRot![b])) *
+                    binds[b] = NMatrix.CreateFromQuaternion(NQuaternion.Normalize(rig!.LocalRot![b])) *
                                NMatrix.CreateTranslation(rig.LocalPosn![b]);
+                    if (joints.TryGetValue(names[b], out var joint) && NMatrix.Invert(binds[b], out var inverse))
+                    {
+                        meshJointInverse.TryAdd(joint, inverse);
+                    }
+                }
 
+                for (var b = 0; b < names.Length; b++)
+                {
                     if (joints.TryGetValue(names[b], out var joint))
                     {
-                        body._bones.Add((joint, NMatrix.Invert(bind, out var inverse) ? inverse : NMatrix.Identity));
+                        body._bones.Add((joint, meshJointInverse.TryGetValue(joint, out var own) ? own : NMatrix.Identity));
                         continue;
                     }
 
                     body.UnmappedBones.Add(names[b]);
-                    joint = JointByName(names[b], joints) ?? NearestJoint(rig.LocalPosn[b], restWorld, bodyJoint);
-                    body._bones.Add((joint, NMatrix.Invert(restWorld[joint], out var restInverse) ? restInverse : NMatrix.Identity));
+                    joint = JointByName(names[b], joints) ?? BoneAlong(binds[b].Translation, restWorld, bodyJoint, parents);
+                    body._bones.Add((joint, meshJointInverse.TryGetValue(joint, out var jointInverse)
+                        ? jointInverse
+                        : NMatrix.Invert(restWorld[joint], out var restInverse) ? restInverse : NMatrix.Identity));
                 }
 
                 using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
@@ -367,26 +381,50 @@ public partial class RDTAnimationPreviewViewModel
             return null;
         }
 
-        private static int NearestJoint(NVector3 position, NMatrix[] restWorld, bool[] bodyJoint)
+        /// <summary>
+        /// The joint whose bone (from the joint to one of its children, at rest) passes nearest to the position; the
+        /// nearest joint for a rig without such bones.
+        /// </summary>
+        private static int BoneAlong(NVector3 position, NMatrix[] restWorld, bool[] bodyJoint, int[] parents)
         {
-            var best = 0;
+            var best = -1;
             var bestDistance = float.MaxValue;
-            for (var j = 0; j < restWorld.Length; j++)
+            for (var child = 0; child < restWorld.Length; child++)
             {
-                if (!bodyJoint[j])
+                var joint = child < parents.Length ? parents[child] : -1;
+                if (!bodyJoint[child] || joint < 0 || !bodyJoint[joint])
                 {
                     continue;
                 }
 
-                var distance = NVector3.DistanceSquared(restWorld[j].Translation, position);
+                var a = restWorld[joint].Translation;
+                var segment = restWorld[child].Translation - a;
+                var length = segment.LengthSquared();
+                var t = length > 0f ? Math.Clamp(NVector3.Dot(position - a, segment) / length, 0f, 1f) : 0f;
+                var distance = NVector3.DistanceSquared(a + (segment * t), position);
                 if (distance < bestDistance)
+                {
+                    best = joint;
+                    bestDistance = distance;
+                }
+            }
+
+            if (best >= 0)
+            {
+                return best;
+            }
+
+            for (var j = 0; j < restWorld.Length; j++)
+            {
+                var distance = NVector3.DistanceSquared(restWorld[j].Translation, position);
+                if (bodyJoint[j] && distance < bestDistance)
                 {
                     best = j;
                     bestDistance = distance;
                 }
             }
 
-            return best;
+            return Math.Max(best, 0);
         }
 
         private static void AddPart(RawMeshContainer part, int boneOffset, int boneCount, List<NVector3> positions,
