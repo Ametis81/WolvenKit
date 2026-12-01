@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HelixToolkit.SharpDX.Core;
@@ -27,6 +28,24 @@ public partial class RDTAnimationPreviewViewModel
     private const string PlayerWoman = @"base\characters\common\player_base_bodies\player_female_average\";
     private const string PlayerMan = @"base\characters\common\player_base_bodies\player_man_average\";
 
+    // The female player's body has its feet shaped for heels. The flat feet are a separate mesh (l0_..cs_flat); with
+    // it, the body's own feet are hidden (see SkinnedBody.Build).
+    private static readonly string[] s_playerWomanTpp =
+    [
+        PlayerWoman + @"t0_000_pwa_base__full.mesh",
+        PlayerWoman + @"arms_hq\a0_000_pwa_base_hq__l.mesh",
+        PlayerWoman + @"arms_hq\a0_000_pwa_base_hq__r.mesh",
+        @"base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead\h0_000_pwa_c__basehead.mesh",
+    ];
+
+    private static readonly string[] s_playerWomanFpp =
+    [
+        PlayerWoman + @"fpp\n0_000_pwa_fpp__neck.mesh",
+        PlayerWoman + @"fpp\t0_000_pwa_fpp__torso.mesh",
+        PlayerWoman + @"fpp\a0_000_pwa_fpp__full_l.mesh",
+        PlayerWoman + @"fpp\a0_000_pwa_fpp__full_r.mesh",
+    ];
+
     /// <summary>
     /// Bodies for the game's main rigs, by a part of the rig's file name (the first match wins). The player's body
     /// has no arms: third person adds the arms_hq ones, first person has its own torso, neck and arms
@@ -35,20 +54,10 @@ public partial class RDTAnimationPreviewViewModel
     private static readonly (string RigName, BodyPreset[] Presets)[] s_defaultBodies =
     [
         ("player_woman", [
-            new("Third person (TPP)", [
-                PlayerWoman + @"t0_000_pwa_base__full.mesh",
-                PlayerWoman + @"l0_000_pwa_base__cs_flat.mesh",
-                PlayerWoman + @"arms_hq\a0_000_pwa_base_hq__l.mesh",
-                PlayerWoman + @"arms_hq\a0_000_pwa_base_hq__r.mesh",
-                @"base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead\h0_000_pwa_c__basehead.mesh",
-            ]),
-            new("First person (FPP)", [
-                PlayerWoman + @"fpp\n0_000_pwa_fpp__neck.mesh",
-                PlayerWoman + @"fpp\t0_000_pwa_fpp__torso.mesh",
-                PlayerWoman + @"fpp\a0_000_pwa_fpp__full_l.mesh",
-                PlayerWoman + @"fpp\a0_000_pwa_fpp__full_r.mesh",
-                PlayerWoman + @"fpp\l0_000_pwa_fpp__cs_flat.mesh",
-            ]),
+            new("Third person (TPP), flat feet", [.. s_playerWomanTpp, PlayerWoman + @"l0_000_pwa_base__cs_flat.mesh"]),
+            new("Third person (TPP), feet for heels", s_playerWomanTpp),
+            new("First person (FPP), flat feet", [.. s_playerWomanFpp, PlayerWoman + @"fpp\l0_000_pwa_fpp__cs_flat.mesh"]),
+            new("First person (FPP), feet for heels", s_playerWomanFpp),
         ]),
         ("player_man", [
             new("Third person (TPP)", [
@@ -274,8 +283,11 @@ public partial class RDTAnimationPreviewViewModel
             var bodyJoint = Enumerable.Range(0, _joints.Length).Select(i => !_helpers[i] && !_roots[i]).ToArray();
             var parents = _parents;
             var deformParents = DeformationParents();
+            // a separate feet or shoes mesh (l0_.., l1_..) replaces the feet of the other meshes
+            var feetMesh = files.Select(f => IsFeetMesh(f.Path)).ToArray();
+            var meshes = files.Select((f, i) => (f.Mesh, HideFeet: !feetMesh[i] && feetMesh.Any(x => x))).ToList();
             var body = await Task.Run(() =>
-                SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices, restWorld, bodyJoint, parents, deformParents));
+                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformParents));
             if (_disposed)
             {
                 return;
@@ -291,6 +303,11 @@ public partial class RDTAnimationPreviewViewModel
             if (deformParents.Count > 0)
             {
                 BodyStatus += " · deformation rig used";
+            }
+
+            if (body.HiddenFeetParts > 0)
+            {
+                BodyStatus += $" · {body.HiddenFeetParts} feet submeshes hidden (separate feet mesh)";
             }
 
             if (body.UnmappedBones.Count > 0)
@@ -311,7 +328,8 @@ public partial class RDTAnimationPreviewViewModel
     /// The parents of the deformation rigs' bones (the muscle, roll and corrective bones a body is skinned to): the
     /// rig's &lt;name&gt;_deformations.rig and &lt;name&gt;_breasts.rig, next to it or in its deformations_rigs /
     /// deformations_rig folder (man_base.rig -> deformations_rigs\man_base_deformations.rig). The player rigs have
-    /// none: they use man_base's / woman_base's, whose muscle bones the player's body has too. Empty without any.
+    /// theirs in player\deformations_rigs_wa / _ma (the same bones as woman_base's / man_base's, whose breasts rigs
+    /// they use too). Empty without any.
     /// </summary>
     private Dictionary<string, string> DeformationParents()
     {
@@ -323,43 +341,55 @@ public partial class RDTAnimationPreviewViewModel
 
         var rigName = Path.GetFileNameWithoutExtension(_rigPath);
         var folder = Path.GetDirectoryName(_rigPath) ?? "";
+        var sources = new List<(string Folder, string RigName, string[] Subfolders)>();
         if (rigName.Contains("player_woman", StringComparison.OrdinalIgnoreCase))
         {
-            (rigName, folder) = ("woman_base", @"base\characters\base_entities\woman_base");
+            sources.Add((PlayerRigs, "player_woman_base", ["deformations_rigs_wa"]));
+            sources.Add((PlayerRigs, "player_woman_fpp", ["deformations_rigs_wa"]));
+            sources.Add((@"base\characters\base_entities\woman_base", "woman_base", s_deformationRigFolders));
         }
         else if (rigName.Contains("player_man", StringComparison.OrdinalIgnoreCase))
         {
-            (rigName, folder) = ("man_base", @"base\characters\base_entities\man_base");
+            sources.Add((PlayerRigs, "player_man_base", ["deformations_rigs_ma"]));
+            sources.Add((PlayerRigs, "player_man_fpp", ["deformations_rigs_ma"]));
+            sources.Add((@"base\characters\base_entities\man_base", "man_base", s_deformationRigFolders));
+        }
+        else
+        {
+            sources.Add((folder, rigName, s_deformationRigFolders));
         }
 
-        foreach (var suffix in s_deformationRigSuffixes)
+        foreach (var (sourceFolder, sourceRig, subfolders) in sources)
         {
-            foreach (var subfolder in s_deformationRigFolders)
+            foreach (var suffix in s_deformationRigSuffixes)
             {
-                var path = Path.Combine(folder, subfolder, rigName + suffix + ".rig");
-                try
+                foreach (var subfolder in subfolders)
                 {
-                    if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not animRig rig)
+                    var path = Path.Combine(sourceFolder, subfolder, sourceRig + suffix + ".rig");
+                    try
                     {
-                        continue;
-                    }
-
-                    for (var i = 0; i < rig.BoneNames.Count && i < rig.BoneParentIndexes.Count; i++)
-                    {
-                        var parent = (int)rig.BoneParentIndexes[i];
-                        if (parent >= 0 && parent < rig.BoneNames.Count &&
-                            rig.BoneNames[i].GetResolvedText() is { } name &&
-                            rig.BoneNames[parent].GetResolvedText() is { } parentName)
+                        if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not animRig rig)
                         {
-                            parents.TryAdd(name, parentName);
+                            continue;
                         }
-                    }
 
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    _loggerService.Error(ex);
+                        for (var i = 0; i < rig.BoneNames.Count && i < rig.BoneParentIndexes.Count; i++)
+                        {
+                            var parent = (int)rig.BoneParentIndexes[i];
+                            if (parent >= 0 && parent < rig.BoneNames.Count &&
+                                rig.BoneNames[i].GetResolvedText() is { } name &&
+                                rig.BoneNames[parent].GetResolvedText() is { } parentName)
+                            {
+                                parents.TryAdd(name, parentName);
+                            }
+                        }
+
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        _loggerService.Error(ex);
+                    }
                 }
             }
         }
@@ -367,7 +397,13 @@ public partial class RDTAnimationPreviewViewModel
         return parents;
     }
 
+    /// <summary>A feet or shoes mesh: its file name starts with l + digit + _ (l0_000_pwa_base__cs_flat.mesh).</summary>
+    private static bool IsFeetMesh(string path) =>
+        Regex.IsMatch(Path.GetFileName(path), @"^l\d_", RegexOptions.IgnoreCase);
+
     private static readonly string[] s_deformationRigSuffixes = ["_deformations", "_breasts"];
+
+    private const string PlayerRigs = @"base\characters\entities\player";
 
     private static readonly string[] s_deformationRigFolders = ["deformations_rigs", "deformations_rig", ""];
 
@@ -404,7 +440,9 @@ public partial class RDTAnimationPreviewViewModel
 
         public List<string> UnmappedBones { get; } = [];
 
-        public static SkinnedBody Build(IEnumerable<CMesh> meshes, IReadOnlyDictionary<string, int> joints,
+        public int HiddenFeetParts { get; private set; }
+
+        public static SkinnedBody Build(IEnumerable<(CMesh Mesh, bool HideFeet)> meshes, IReadOnlyDictionary<string, int> joints,
             NMatrix[] restWorld, bool[] bodyJoint, int[] parents, IReadOnlyDictionary<string, string> deformParents)
         {
             var body = new SkinnedBody();
@@ -414,7 +452,7 @@ public partial class RDTAnimationPreviewViewModel
             var vertexBones = new List<int>();
             var vertexWeights = new List<float>();
 
-            foreach (var mesh in meshes)
+            foreach (var (mesh, hideFeet) in meshes)
             {
                 if (mesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob blob)
                 {
@@ -469,6 +507,12 @@ public partial class RDTAnimationPreviewViewModel
                 var info = MeshTools.GetMeshesinfo(blob, mesh);
                 foreach (var part in MeshTools.ContainRawMesh(stream, info, true))
                 {
+                    if (hideFeet && IsFeetPart(part, names))
+                    {
+                        body.HiddenFeetParts++;
+                        continue;
+                    }
+
                     AddPart(part, boneOffset, names.Length, positions, normals, indices, vertexBones, vertexWeights);
                 }
             }
@@ -667,6 +711,43 @@ public partial class RDTAnimationPreviewViewModel
 
             return Math.Max(best, 0);
         }
+
+        /// <summary>A submesh whose vertices (nearly all) follow foot or toe bones most.</summary>
+        private static bool IsFeetPart(RawMeshContainer part, string[] names)
+        {
+            if (part.positions is not { Length: > 0 } positions || part.weights is null || part.boneindices is null)
+            {
+                return false;
+            }
+
+            var weightCount = (int)Math.Min(part.weightCount, (uint)part.weights.GetLength(1));
+            var feet = 0;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var best = -1;
+                var bestWeight = 0f;
+                for (var k = 0; k < weightCount; k++)
+                {
+                    if (part.weights[i, k] > bestWeight)
+                    {
+                        bestWeight = part.weights[i, k];
+                        best = (int)part.boneindices[i, k];
+                    }
+                }
+
+                if (best >= 0 && best < names.Length && IsFootBone(names[best]))
+                {
+                    feet++;
+                }
+            }
+
+            return feet >= positions.Length * 0.9;
+        }
+
+        private static bool IsFootBone(string name) =>
+            name.Contains("Foot", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Toe", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Heel", StringComparison.OrdinalIgnoreCase);
 
         private static void AddPart(RawMeshContainer part, int boneOffset, int boneCount, List<NVector3> positions,
             List<NVector3> normals, List<int> indices, List<int> vertexBones, List<float> vertexWeights)
