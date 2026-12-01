@@ -92,9 +92,11 @@ public partial class RDTAnimationPreviewViewModel
             [NpcBodies + @"man_average\t0_000_ma_base__full.mesh", NpcHead("ma")])),
         (["man_big"], new("NPC man big (mb)",
             [NpcBodies + @"man_big\t0_000_mb_base__full.mesh", NpcHead("mb")])),
-        // mba's base head folder has only textures: it uses mb's head
-        ([], new("NPC man big, alt (mba)",
-            [NpcBodies + @"man_big\t0_000_mba_base__full.mesh", NpcHead("mb")])),
+        // mba's base head folder has only textures: one of its NPC heads instead
+        ([], new("NPC man big, alt (mba)", [
+            NpcBodies + @"man_big\t0_000_mba_base__full.mesh",
+            @"base\characters\head\mba\h0_050_mba_c__middle\h0_050_mba_c__middle.mesh",
+        ])),
         (["man_fat"], new("NPC man fat (mf)",
             [NpcBodies + @"man_fat\t0_000_mf_base__full.mesh", NpcHead("mf")])),
         // the massive body has its head in the same mesh
@@ -353,11 +355,11 @@ public partial class RDTAnimationPreviewViewModel
             var restWorld = _joints.Select(j => j.WorldMatrix).ToArray();
             var bodyJoint = Enumerable.Range(0, _joints.Length).Select(i => !_helpers[i] && !_roots[i]).ToArray();
             var parents = _parents;
-            var deformParents = DeformationParents();
+            var deformRig = DeformationRigs();
             // a separate legs / feet or shoes mesh (l0_.., l1_..) replaces what it covers of the other meshes
             var meshes = shownParts.Select(p => (p.Mesh!, IsFeet: IsFeetMesh(p.Path))).ToList();
             var body = await Task.Run(() =>
-                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformParents));
+                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig));
             if (_disposed || build != _bodyBuild)
             {
                 return;
@@ -381,7 +383,11 @@ public partial class RDTAnimationPreviewViewModel
                 details.Add($"Not found: {string.Join(", ", missing)}");
             }
 
-            details.Add(deformParents.Count > 0 ? "Deformation rig used" : "No deformation rig found");
+            details.Add(deformRig.Parents.Count > 0 ? "Deformation rig used" : "No deformation rig found");
+            if (body.ScaledBones > 0)
+            {
+                details.Add($"{body.ScaledBones} bones scaled by the deformation rig (a body mod)");
+            }
             if (body.HiddenParts > 0)
             {
                 details.Add($"{body.HiddenParts} submeshes hidden: the legs / feet mesh replaces them");
@@ -405,18 +411,21 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// The parents of the deformation rigs' bones (the muscle, roll and corrective bones a body is skinned to): the
+    /// The deformation rigs' bones (the muscle, roll and corrective bones a body is skinned to): their parents and
+    /// transforms, with the scale body mods change (the rig is read from the project first, like every file). From the
     /// rig's &lt;name&gt;_deformations.rig and &lt;name&gt;_breasts.rig, next to it or in its deformations_rigs /
     /// deformations_rig folder (man_base.rig -> deformations_rigs\man_base_deformations.rig). The player rigs have
     /// theirs in player\deformations_rigs_wa / _ma (the same bones as woman_base's / man_base's, whose breasts rigs
     /// they use too). Empty without any.
     /// </summary>
-    private Dictionary<string, string> DeformationParents()
+    private DeformationRig DeformationRigs()
     {
         var parents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var locals = new Dictionary<string, (NMatrix Rest, NMatrix Scaled)>(StringComparer.OrdinalIgnoreCase);
+        var result = new DeformationRig(parents, locals);
         if (string.IsNullOrEmpty(_rigPath))
         {
-            return parents;
+            return result;
         }
 
         var rigName = Path.GetFileNameWithoutExtension(_rigPath);
@@ -462,6 +471,12 @@ public partial class RDTAnimationPreviewViewModel
                             {
                                 parents.TryAdd(name, parentName);
                             }
+
+                            if (i < rig.BoneTransforms.Count && rig.BoneNames[i].GetResolvedText() is { } boneName &&
+                                rig.BoneTransforms[i] is { } t)
+                            {
+                                locals.TryAdd(boneName, LocalTransforms(t));
+                            }
                         }
 
                         break;
@@ -474,7 +489,25 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        return parents;
+        return result;
+    }
+
+    /// <summary>The deformation rigs' bones: parent names, local transforms without and with their scale.</summary>
+    private sealed record DeformationRig(
+        Dictionary<string, string> Parents,
+        Dictionary<string, (NMatrix Rest, NMatrix Scaled)> Locals);
+
+    /// <summary>
+    /// A rig bone's local transform in the preview's (glTF) axes, as the rig export converts it (Z-up -> Y-up), without
+    /// and with its scale.
+    /// </summary>
+    private static (NMatrix Rest, NMatrix Scaled) LocalTransforms(WolvenKit.RED4.Types.QsTransform t)
+    {
+        var rotation = NQuaternion.Normalize(new NQuaternion(t.Rotation.I, t.Rotation.K, -t.Rotation.J, t.Rotation.R));
+        var rest = NMatrix.CreateFromQuaternion(rotation) *
+                   NMatrix.CreateTranslation(t.Translation.X, t.Translation.Z, -t.Translation.Y);
+        var scale = new NVector3(t.Scale.X, t.Scale.Z, t.Scale.Y);
+        return (rest, NMatrix.CreateScale(scale) * rest);
     }
 
     /// <summary>A feet or shoes mesh: its file name starts with l + digit + _ (l0_000_pwa_base__cs_flat.mesh).</summary>
@@ -522,8 +555,11 @@ public partial class RDTAnimationPreviewViewModel
 
         public int HiddenParts { get; private set; }
 
+        /// <summary>Bones a deformation rig scales (a body mod).</summary>
+        public int ScaledBones { get; private set; }
+
         public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet)> meshes, IReadOnlyDictionary<string, int> joints,
-            NMatrix[] restWorld, bool[] bodyJoint, int[] parents, IReadOnlyDictionary<string, string> deformParents)
+            NMatrix[] restWorld, bool[] bodyJoint, int[] parents, DeformationRig deformRig)
         {
             var body = new SkinnedBody();
             var positions = new List<NVector3>();
@@ -583,10 +619,21 @@ public partial class RDTAnimationPreviewViewModel
                     body.UnmappedBones.Add(names[b]);
                     // chest, back and neck muscles stay with the torso: by distance alone a breast bone went to the arm
                     var candidates = IsTorsoMuscle(names[b]) ? torsoJoint : bodyJoint;
-                    joint = JointThroughDeformationRig(names[b], joints, deformParents)
+                    var viaRig = JointThroughDeformationRig(names[b], joints, deformRig.Parents);
+                    joint = viaRig
                             ?? JointByName(names[b], joints)
                             ?? BoneAlong(binds[b].Translation, meshRest, candidates, parents);
-                    body._bones.Add((joint, NMatrix.Invert(meshRest[joint], out var restInverse) ? restInverse : NMatrix.Identity));
+                    var inverseBind = NMatrix.Invert(meshRest[joint], out var restInverse) ? restInverse : NMatrix.Identity;
+                    // a body mod's scale: where the bone is with its (and its deformation parents') scale instead of
+                    // without, relative to the joint: inverse(joint) * inverse(chain) * scaled chain
+                    if (viaRig is not null && ScaledChain(names[b], joints, deformRig) is { } scaledChain &&
+                        NMatrix.Invert(scaledChain.Chain, out var chainInverse))
+                    {
+                        inverseBind = inverseBind * chainInverse * scaledChain.Scaled;
+                        body.ScaledBones++;
+                    }
+
+                    body._bones.Add((joint, inverseBind));
                 }
 
                 using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
@@ -615,6 +662,41 @@ public partial class RDTAnimationPreviewViewModel
             body._vertexBones = [.. vertexBones];
             body._vertexWeights = [.. vertexWeights];
             return body;
+        }
+
+        /// <summary>
+        /// The bone's transform relative to its first parent the animation rig has, from the deformation rig's local
+        /// transforms without and with their scale; null where no bone on the way is scaled.
+        /// </summary>
+        private static (NMatrix Chain, NMatrix Scaled)? ScaledChain(string bone, IReadOnlyDictionary<string, int> joints,
+            DeformationRig deformRig)
+        {
+            var chain = NMatrix.Identity;
+            var scaled = NMatrix.Identity;
+            var isScaled = false;
+            var name = bone;
+            for (var depth = 0; depth < 64 && !joints.ContainsKey(name); depth++)
+            {
+                if (!deformRig.Locals.TryGetValue(name, out var local) ||
+                    !deformRig.Parents.TryGetValue(name, out var parent))
+                {
+                    return null;
+                }
+
+                chain *= local.Rest;
+                scaled *= local.Scaled;
+                isScaled |= !IsNearlyEqual(local.Rest, local.Scaled);
+                name = parent;
+            }
+
+            return isScaled ? (chain, scaled) : null;
+        }
+
+        private static bool IsNearlyEqual(NMatrix a, NMatrix b)
+        {
+            var d = a - b;
+            return Math.Abs(d.M11) + Math.Abs(d.M12) + Math.Abs(d.M13) + Math.Abs(d.M21) + Math.Abs(d.M22) +
+                   Math.Abs(d.M23) + Math.Abs(d.M31) + Math.Abs(d.M32) + Math.Abs(d.M33) < 1e-3f;
         }
 
         /// <summary>The first parent of the bone in the deformation rig that the animation rig has.</summary>
