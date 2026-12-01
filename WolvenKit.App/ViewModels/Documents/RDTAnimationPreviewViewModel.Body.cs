@@ -23,20 +23,70 @@ namespace WolvenKit.App.ViewModels.Documents;
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
 {
-    /// <summary>Bodies for the game's main rigs, by a part of the rig's file name; the first match wins.</summary>
-    private static readonly (string RigName, string[] Meshes)[] s_defaultBodies =
+    private const string PlayerWoman = @"base\characters\common\player_base_bodies\player_female_average\";
+    private const string PlayerMan = @"base\characters\common\player_base_bodies\player_man_average\";
+
+    /// <summary>
+    /// Bodies for the game's main rigs, by a part of the rig's file name (the first match wins). The player's body
+    /// has no arms: third person adds the arms_hq ones, first person has its own torso, neck and arms
+    /// (see the wiki's body cheat sheet).
+    /// </summary>
+    private static readonly (string RigName, BodyPreset[] Presets)[] s_defaultBodies =
     [
         ("player_woman", [
-            @"base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full.mesh",
-            @"base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead\h0_000_pwa_c__basehead.mesh",
+            new("Third person (TPP)", [
+                PlayerWoman + @"t0_000_pwa_base__full.mesh",
+                PlayerWoman + @"l0_000_pwa_base__cs_flat.mesh",
+                PlayerWoman + @"arms_hq\a0_000_pwa_base_hq__l.mesh",
+                PlayerWoman + @"arms_hq\a0_000_pwa_base_hq__r.mesh",
+                @"base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead\h0_000_pwa_c__basehead.mesh",
+            ]),
+            new("First person (FPP)", [
+                PlayerWoman + @"fpp\n0_000_pwa_fpp__neck.mesh",
+                PlayerWoman + @"fpp\t0_000_pwa_fpp__torso.mesh",
+                PlayerWoman + @"fpp\a0_000_pwa_fpp__full_l.mesh",
+                PlayerWoman + @"fpp\a0_000_pwa_fpp__full_r.mesh",
+                PlayerWoman + @"fpp\l0_000_pwa_fpp__cs_flat.mesh",
+            ]),
         ]),
         ("player_man", [
-            @"base\characters\common\player_base_bodies\player_man_average\t0_000_pma_base__full.mesh",
-            @"base\characters\head\player_base_heads\player_man_average\h0_000_pma_c__basehead\h0_000_pma_c__basehead.mesh",
+            new("Third person (TPP)", [
+                PlayerMan + @"t0_000_pma_base__full.mesh",
+                PlayerMan + @"arms_hq\a0_000_pma_base_hq__l.mesh",
+                PlayerMan + @"arms_hq\a0_000_pma_base_hq__r.mesh",
+                @"base\characters\head\player_base_heads\player_man_average\h0_000_pma_c__basehead\h0_000_pma_c__basehead.mesh",
+            ]),
+            new("First person (FPP)", [
+                PlayerMan + @"fpp\n0_000_pma_fpp__neck.mesh",
+                PlayerMan + @"fpp\t0_000_pma_fpp__torso.mesh",
+                PlayerMan + @"fpp\a0_000_pma_fpp__full_l.mesh",
+                PlayerMan + @"fpp\a0_000_pma_fpp__full_r.mesh",
+            ]),
         ]),
-        ("woman_base", [@"base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"]),
-        ("man_base", [@"base\characters\common\base_bodies\man_average\t0_000_ma_base__full.mesh"]),
+        ("woman_base", [new("NPC body", [@"base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"])]),
+        ("man_base", [new("NPC body", [@"base\characters\common\base_bodies\man_average\t0_000_ma_base__full.mesh"])]),
     ];
+
+    /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
+    public sealed record BodyPreset(string Name, string[] Meshes)
+    {
+        public string Paths => string.Join("; ", Meshes);
+
+        public override string ToString() => Name;
+    }
+
+    /// <summary>The bodies known for this rig (empty for others: enter the meshes).</summary>
+    [ObservableProperty] private IReadOnlyList<BodyPreset> _bodyPresets = [];
+
+    [ObservableProperty] private BodyPreset? _selectedBodyPreset;
+
+    partial void OnSelectedBodyPresetChanged(BodyPreset? value)
+    {
+        if (value is not null && value.Paths != BodyMeshPaths)
+        {
+            BodyMeshPaths = value.Paths;
+        }
+    }
 
     private SkinnedBody? _body;
     private bool _bodyPathFromRig;
@@ -77,6 +127,8 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
+        SelectedBodyPreset = BodyPresets.FirstOrDefault(p => p.Paths == value);
+
         // emptied: back to the rig's body
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -96,19 +148,32 @@ public partial class RDTAnimationPreviewViewModel
         SpecularShininess = 20f,
     };
 
-    /// <summary>The meshes of the body for a rig, or nothing for a rig without a known body.</summary>
-    private static string DefaultBodyFor(string? rigPath)
+    /// <summary>The bodies for a rig, or none for a rig without a known body.</summary>
+    private static BodyPreset[] PresetsFor(string? rigPath)
     {
         var name = Path.GetFileNameWithoutExtension(rigPath ?? "");
-        foreach (var (rigName, meshes) in s_defaultBodies)
+        foreach (var (rigName, presets) in s_defaultBodies)
         {
             if (name.Contains(rigName, StringComparison.OrdinalIgnoreCase))
             {
-                return string.Join("; ", meshes);
+                return presets;
             }
         }
 
-        return "";
+        return [];
+    }
+
+    /// <summary>First person animations (the file or most of its animations named *fpp*) get the first person body.</summary>
+    private BodyPreset? DefaultPreset(BodyPreset[] presets)
+    {
+        if (presets.Length == 0)
+        {
+            return null;
+        }
+
+        var fpp = RelativeFilePath.Contains("fpp", StringComparison.OrdinalIgnoreCase) ||
+                  Clips.Count(c => c.Name.Contains("fpp", StringComparison.OrdinalIgnoreCase)) * 2 > Clips.Count;
+        return (fpp ? presets.FirstOrDefault(p => p.Name.Contains("FPP", StringComparison.Ordinal)) : null) ?? presets[0];
     }
 
     /// <summary>Called once the rig is read: the rig's body, unless another one was entered.</summary>
@@ -120,10 +185,13 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
+        var presets = PresetsFor(rigPath);
+        BodyPresets = presets;
         if (string.IsNullOrWhiteSpace(BodyMeshPaths))
         {
             _bodyPathFromRig = true;
-            BodyMeshPaths = DefaultBodyFor(rigPath);
+            SelectedBodyPreset = DefaultPreset(presets);
+            BodyMeshPaths = SelectedBodyPreset?.Paths ?? "";
             _bodyPathFromRig = false;
         }
 

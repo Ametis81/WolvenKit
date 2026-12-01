@@ -31,7 +31,20 @@
             <StackPanel
                 DockPanel.Dock="Bottom"
                 Margin="0,8,0,0">
+                <DockPanel>
+                    <TextBlock
+                        DockPanel.Dock="Left"
+                        Margin="0,0,6,0"
+                        VerticalAlignment="Center"
+                        Text="Body" />
+                    <ComboBox
+                        ItemsSource="{Binding BodyPresets}"
+                        SelectedItem="{Binding SelectedBodyPreset}"
+                        DisplayMemberPath="Name"
+                        ToolTip="The rig's bodies: third person, or first person (own torso, neck and arms)" />
+                </DockPanel>
                 <TextBlock
+                    Margin="0,6,0,0"
                     Text="Body meshes (separated by ;)"
                     Foreground="{DynamicResource ContentForegroundAlt}" />
                 <TextBox
