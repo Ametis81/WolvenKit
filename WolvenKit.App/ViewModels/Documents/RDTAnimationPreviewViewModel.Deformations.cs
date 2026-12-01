@@ -182,8 +182,9 @@ public partial class RDTAnimationPreviewViewModel
     /// placed from the animated joints, then moved by the graph's nodes in order, in model space (the graph works
     /// between PoseLsToMs and PoseMsToLs). A node sets the transforms it names; their children do not follow, the
     /// graph sets them itself where they should. Evaluated so far: StackTransformsExtender, TwistConstraint,
-    /// OrientConstraint, PointConstraint, SetBoneTransform, TranslationLimit, AimConstraint_ObjectUp /
-    /// _ObjectRotationUp, SimpleSpline, SimpleBounce. The others are skipped.
+    /// OrientConstraint, PointConstraint, SetBoneTransform, TranslationLimit, AimConstraint and its _ObjectUp /
+    /// _ObjectRotationUp, SimpleSpline, SimpleBounce. The others are skipped. A vehicle's graph runs on it too (see
+    /// RigGraph).
     /// </summary>
     private sealed class DeformationEvaluator
     {
@@ -362,6 +363,10 @@ public partial class RDTAnimationPreviewViewModel
                     break;
                 }
 
+                case WolvenKit.RED4.Types.animAnimNode_AimConstraint aim:
+                    ApplyAim(aim);
+                    break;
+
                 case WolvenKit.RED4.Types.animAnimNode_SimpleSpline spline:
                     ApplySpline(spline);
                     break;
@@ -383,6 +388,14 @@ public partial class RDTAnimationPreviewViewModel
                 case WolvenKit.RED4.Types.animAnimNode_StackTracksExtender:
                 case WolvenKit.RED4.Types.animAnimNode_StackTracksShrinker:
                 case animAnimNode_Output:
+                    break;
+
+                // a vehicle graph's nodes driven by the game (suspension, steering, throttle, wheel spin: float tracks
+                // the preview does not have), and the animation they start from
+                case WolvenKit.RED4.Types.animAnimNode_SuspensionLimit:
+                case WolvenKit.RED4.Types.animAnimNode_FloatTrackDirectConnConstraint:
+                case WolvenKit.RED4.Types.animAnimNode_MathExpressionPose:
+                case WolvenKit.RED4.Types.animAnimNode_BlendAdditive:
                     break;
 
                 default:
@@ -519,13 +532,68 @@ public partial class RDTAnimationPreviewViewModel
         private void ApplyAim(int transform, int target, NVector3 upDirection,
             WolvenKit.RED4.Types.Vector3 forwardAxis, WolvenKit.RED4.Types.Vector3 upAxis, float weight)
         {
-            if (transform < 0 || target < 0)
+            if (target >= 0)
+            {
+                ApplyAim(transform, _model[target].Translation, upDirection, forwardAxis, upAxis, weight);
+            }
+        }
+
+        /// <summary>
+        /// The plain aim constraint (a vehicle's swingarm at its wheel): toward its targets' weighted position (or its
+        /// target transform), the up axis toward the up channel's transform.
+        /// </summary>
+        private void ApplyAim(WolvenKit.RED4.Types.animAnimNode_AimConstraint node)
+        {
+            var transform = Find(node.TransformIndex);
+            if (transform < 0)
+            {
+                return;
+            }
+
+            var sum = NVector3.Zero;
+            var total = 0f;
+            foreach (var handle in node.TargetTransforms)
+            {
+                if (handle.Chunk is { Channel.Chunk: WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector channel } weighted &&
+                    Find(channel.TransformIndex) is var source and >= 0)
+                {
+                    float w = weighted.Weight;
+                    sum += _model[source].Translation * w;
+                    total += w;
+                }
+            }
+
+            NVector3 targetPosition;
+            if (total > 0f)
+            {
+                targetPosition = sum / total;
+            }
+            else if (Find(node.TargetTransform) is var single and >= 0)
+            {
+                targetPosition = _model[single].Translation;
+            }
+            else
+            {
+                return;
+            }
+
+            var upDirection = node.UpTransform.Chunk is WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector upChannel &&
+                              Find(upChannel.TransformIndex) is var up and >= 0
+                ? _model[up].Translation - _model[transform].Translation
+                : NVector3.UnitY;
+            ApplyAim(transform, targetPosition, upDirection, node.ForwardAxisLS, node.UpAxisLS, node.Weight);
+        }
+
+        private void ApplyAim(int transform, NVector3 targetPosition, NVector3 upDirection,
+            WolvenKit.RED4.Types.Vector3 forwardAxis, WolvenKit.RED4.Types.Vector3 upAxis, float weight)
+        {
+            if (transform < 0)
             {
                 return;
             }
 
             NMatrix.Decompose(_model[transform], out var scale, out var rotation, out var position);
-            var forward = _model[target].Translation - position;
+            var forward = targetPosition - position;
             var localForward = ToPreview(forwardAxis);
             if (forward.LengthSquared() < 1e-12f || localForward.LengthSquared() < 1e-12f)
             {

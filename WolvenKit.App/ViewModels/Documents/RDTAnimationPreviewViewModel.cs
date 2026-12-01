@@ -343,6 +343,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
                 return;
             }
 
+            LoadRigGraph(rigPath.GetResolvedText());
+
             var kinds = new Dictionary<string, string>();
             foreach (var entry in _animSet.Animations)
             {
@@ -656,6 +658,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         {
             World(i, time);
         }
+
+        ApplyRigGraph();
 
         var lines = new Vector3Collection();
         var lineIndices = new IntCollection();
