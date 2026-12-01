@@ -236,6 +236,26 @@
                                 </Style>
                             </CheckBox.Style>
                         </CheckBox>
+                        <!-- only for a vehicle whose animation graph has constraints (a motorbike's swingarm) -->
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Constraints"
+                            IsChecked="{Binding ShowRigGraph}"
+                            ToolTip="{Binding RigGraphDetails}">
+                            <CheckBox.Style>
+                                <Style
+                                    TargetType="CheckBox"
+                                    BasedOn="{StaticResource {x:Type CheckBox}}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasRigGraph}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </CheckBox.Style>
+                        </CheckBox>
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
