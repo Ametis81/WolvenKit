@@ -499,9 +499,11 @@ public partial class RDTAnimationPreviewViewModel
             var vertexBones = new List<int>();
             var vertexWeights = new List<float>();
 
-            // The bones a legs / feet mesh is mostly skinned to (calves, feet, toes). The other meshes' submeshes on
-            // those bones are what it replaces (the female body's calves and feet for heels under the flat ones).
-            var replaced = ReplacedBones(meshes.Where(m => m.IsFeet).Select(m => m.Mesh));
+            // What a legs / feet mesh replaces of the other meshes. The game hides those submeshes with a chunk mask;
+            // the replacement has the same submeshes, vertex for vertex (the female body's calves and feet for heels:
+            // its last three submeshes, 260 / 396 / 848 vertices, are l0_..cs_flat's three). Without such matching
+            // submeshes, the ones mostly on the bones the legs / feet mesh is skinned to.
+            var (replaced, replacedSizes) = ReplacedParts(meshes.Where(m => m.IsFeet).Select(m => m.Mesh));
 
             foreach (var (mesh, isFeet) in meshes)
             {
@@ -556,9 +558,15 @@ public partial class RDTAnimationPreviewViewModel
 
                 using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
                 var info = MeshTools.GetMeshesinfo(blob, mesh);
-                foreach (var part in MeshTools.ContainRawMesh(stream, info, true))
+                var parts = MeshTools.ContainRawMesh(stream, info, true).ToList();
+                var sizes = new List<int>(replacedSizes);
+                var bySize = !isFeet && parts.Any(p => sizes.Contains(p.positions?.Length ?? -1));
+                foreach (var part in parts)
                 {
-                    if (!isFeet && replaced.Count > 0 && IsReplacedPart(part, names, replaced))
+                    var hide = !isFeet && (bySize
+                        ? sizes.Remove(part.positions?.Length ?? -1)
+                        : replaced.Count > 0 && IsReplacedPart(part, names, replaced));
+                    if (hide)
                     {
                         body.HiddenParts++;
                         continue;
@@ -763,10 +771,14 @@ public partial class RDTAnimationPreviewViewModel
             return Math.Max(best, 0);
         }
 
-        /// <summary>The bones that at least 5% of the meshes' vertices follow most (a few seam vertices do not count).</summary>
-        private static HashSet<string> ReplacedBones(IEnumerable<CMesh> meshes)
+        /// <summary>
+        /// The meshes' submesh sizes (vertex counts), and the bones that at least 5% of their vertices follow most (a
+        /// few seam vertices do not count).
+        /// </summary>
+        private static (HashSet<string> Bones, List<int> Sizes) ReplacedParts(IEnumerable<CMesh> meshes)
         {
             var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var sizes = new List<int>();
             var total = 0;
             foreach (var mesh in meshes)
             {
@@ -779,6 +791,7 @@ public partial class RDTAnimationPreviewViewModel
                 using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
                 foreach (var part in MeshTools.ContainRawMesh(stream, MeshTools.GetMeshesinfo(blob, mesh), true))
                 {
+                    sizes.Add(part.positions?.Length ?? 0);
                     foreach (var bone in DominantBones(part, names))
                     {
                         total++;
@@ -790,7 +803,7 @@ public partial class RDTAnimationPreviewViewModel
                 }
             }
 
-            return counts.Where(c => c.Value >= total * 0.05).Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return (counts.Where(c => c.Value >= total * 0.05).Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), sizes);
         }
 
         /// <summary>A submesh whose vertices (nearly all) follow the replaced bones most.</summary>
