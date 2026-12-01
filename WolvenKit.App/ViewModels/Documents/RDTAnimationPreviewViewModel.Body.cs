@@ -374,6 +374,7 @@ public partial class RDTAnimationPreviewViewModel
                 // than the rig's rest pose (the first person arms hang down, the rig's are straight out), so bones
                 // are matched to joints in the mesh's pose, not the rig's.
                 var meshRest = MeshRestPose(binds, names, joints, restWorld, parents);
+                var torsoJoint = TorsoJoints(joints, bodyJoint);
 
                 for (var b = 0; b < names.Length; b++)
                 {
@@ -384,7 +385,9 @@ public partial class RDTAnimationPreviewViewModel
                     }
 
                     body.UnmappedBones.Add(names[b]);
-                    joint = JointByName(names[b], joints) ?? BoneAlong(binds[b].Translation, meshRest, bodyJoint, parents);
+                    // chest, back and neck muscles stay with the torso: by distance alone a breast bone went to the arm
+                    var candidates = IsTorsoMuscle(names[b]) ? torsoJoint : bodyJoint;
+                    joint = JointByName(names[b], joints) ?? BoneAlong(binds[b].Translation, meshRest, candidates, parents);
                     body._bones.Add((joint, NMatrix.Invert(meshRest[joint], out var restInverse) ? restInverse : NMatrix.Identity));
                 }
 
@@ -402,6 +405,30 @@ public partial class RDTAnimationPreviewViewModel
             body._vertexBones = [.. vertexBones];
             body._vertexWeights = [.. vertexWeights];
             return body;
+        }
+
+        private static readonly string[] s_torsoMuscles =
+            ["chest", "breast", "scapula", "latissimus", "trapezius", "butterfly", "sternocleidomastoid", "pectoral"];
+
+        private static readonly string[] s_torsoJoints = ["Hips", "Spine", "Neck", "Shoulder"];
+
+        private static bool IsTorsoMuscle(string bone) =>
+            s_torsoMuscles.Any(m => bone.Contains(m, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>The body's torso joints (hips, spine, neck, shoulders); all body joints for a rig without them.</summary>
+        private static bool[] TorsoJoints(IReadOnlyDictionary<string, int> joints, bool[] bodyJoint)
+        {
+            var torso = new bool[bodyJoint.Length];
+            foreach (var (name, joint) in joints)
+            {
+                if (joint < torso.Length && bodyJoint[joint] &&
+                    s_torsoJoints.Any(t => name.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                {
+                    torso[joint] = true;
+                }
+            }
+
+            return torso.Any(t => t) ? torso : bodyJoint;
         }
 
         private static NMatrix[] MeshRestPose(NMatrix[] binds, string[] names, IReadOnlyDictionary<string, int> joints,
