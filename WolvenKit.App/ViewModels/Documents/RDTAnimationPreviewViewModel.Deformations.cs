@@ -672,13 +672,21 @@ public partial class RDTAnimationPreviewViewModel
                     case WolvenKit.RED4.Types.Enums.animTransformChannel.ScaleZ: gameScale.Z = v; break;
                     default:
                     {
+                        // RotX / RotY / RotZ: pitch / roll / yaw
                         var e = euler ?? EulerOf(gameRotation);
-                        euler = channel switch
+                        if (channel == WolvenKit.RED4.Types.Enums.animTransformChannel.RotX)
                         {
-                            WolvenKit.RED4.Types.Enums.animTransformChannel.RotX => (v, e.Roll, e.Yaw),
-                            WolvenKit.RED4.Types.Enums.animTransformChannel.RotY => (e.Pitch, v, e.Yaw),
-                            _ => (e.Pitch, e.Roll, v),
-                        };
+                            euler = (v, e.Roll, e.Yaw);
+                        }
+                        else if (channel == WolvenKit.RED4.Types.Enums.animTransformChannel.RotY)
+                        {
+                            euler = (e.Pitch, v, e.Yaw);
+                        }
+                        else
+                        {
+                            euler = (e.Pitch, e.Roll, v);
+                        }
+
                         break;
                     }
                 }
