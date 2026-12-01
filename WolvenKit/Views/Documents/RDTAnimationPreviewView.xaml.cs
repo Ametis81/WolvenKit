@@ -108,15 +108,15 @@ namespace WolvenKit.Views.Documents
             var duration = _viewModel?.Duration ?? 0;
             if (marks is not { Count: > 0 } || duration <= 0)
             {
-                eventsCanvas.Visibility = Visibility.Collapsed;
-                currentEventsText.Visibility = Visibility.Collapsed;
+                eventsCanvas.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
+                currentEventsText.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
                 return;
             }
 
-            eventsCanvas.Visibility = Visibility.Visible;
-            currentEventsText.Visibility = Visibility.Visible;
+            eventsCanvas.SetCurrentValue(VisibilityProperty, Visibility.Visible);
+            currentEventsText.SetCurrentValue(VisibilityProperty, Visibility.Visible);
 
-            eventsCanvas.Height = (marks.Max(m => m.Lane) + 1) * LaneHeight;
+            eventsCanvas.SetCurrentValue(HeightProperty, (marks.Max(m => m.Lane) + 1) * LaneHeight);
             var (left, width) = TrackSpan();
             if (width <= 0)
             {
