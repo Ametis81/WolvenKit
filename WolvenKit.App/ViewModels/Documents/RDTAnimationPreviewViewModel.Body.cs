@@ -78,31 +78,61 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>
     /// The NPC bodies (paths from the game's base_bodies folders). All of them are offered for every rig that is not
     /// the player's, the one of the rig first: the rigs named after them, the woman ones checked before the man ones
-    /// ("woman_base" contains "man_base"). The heads are added where their base head is known.
+    /// ("woman_base" contains "man_base"). Each with its type's base head.
     /// </summary>
     private static readonly (string[] RigNames, BodyPreset Preset)[] s_npcBodies =
     [
-        (["woman_base", "woman_average"], new("NPC woman average (wa)", [
-            NpcBodies + @"woman_average\t0_000_wa_base__full.mesh",
-            @"base\characters\head\wa\h0_000_wa_c__basehead\h0_000_wa__basehead.mesh",
-        ])),
-        (["woman_small"], new("NPC woman small (ws)", [NpcBodies + @"woman_small\t0_000_ws_base__full.mesh"])),
-        (["woman_big"], new("NPC woman big (wba)", [NpcBodies + @"man_big\t0_000_wba_base__full.mesh"])),
-        (["man_base", "man_average"], new("NPC man average (ma)", [
-            NpcBodies + @"man_average\t0_000_ma_base__full.mesh",
-            @"base\characters\head\ma\h0_000_ma_c__basehead\h0_000_ma__basehead.mesh",
-        ])),
-        (["man_big"], new("NPC man big (mb)", [
-            NpcBodies + @"man_big\t0_000_mb_base__full.mesh",
-            @"base\characters\head\mb\h0_000_mb_c__basehead\h0_000_mb_c__basehead.mesh",
-        ])),
-        ([], new("NPC man big, alt (mba)", [NpcBodies + @"man_big\t0_000_mba_base__full.mesh"])),
-        (["man_fat"], new("NPC man fat (mf)", [NpcBodies + @"man_fat\t0_000_mf_base__full.mesh"])),
+        (["woman_base", "woman_average"], new("NPC woman average (wa)",
+            [NpcBodies + @"woman_average\t0_000_wa_base__full.mesh", NpcHead("wa")])),
+        (["woman_small"], new("NPC woman small (ws)",
+            [NpcBodies + @"woman_small\t0_000_ws_base__full.mesh", NpcHead("ws")])),
+        (["woman_big"], new("NPC woman big (wba)",
+            [NpcBodies + @"man_big\t0_000_wba_base__full.mesh", NpcHead("wba")])),
+        (["man_base", "man_average"], new("NPC man average (ma)",
+            [NpcBodies + @"man_average\t0_000_ma_base__full.mesh", NpcHead("ma")])),
+        (["man_big"], new("NPC man big (mb)",
+            [NpcBodies + @"man_big\t0_000_mb_base__full.mesh", NpcHead("mb")])),
+        ([], new("NPC man big, alt (mba)",
+            [NpcBodies + @"man_big\t0_000_mba_base__full.mesh", NpcHead("mba")])),
+        (["man_fat"], new("NPC man fat (mf)",
+            [NpcBodies + @"man_fat\t0_000_mf_base__full.mesh", NpcHead("mf")])),
+        // the massive body has its head in the same mesh
         (["man_massive"], new("NPC man massive (mm)", [NpcBodies + @"man_massive\t0_000_mm_base__full_head.mesh"])),
-        (["man_child", "child"], new("NPC child (mc)", [NpcBodies + @"man_child\t0_000_mc_base__full.mesh"])),
+        (["man_child", "child"], new("NPC child (mc)",
+            [NpcBodies + @"man_child\t0_000_mc_base__full.mesh", NpcHead("mc")])),
     ];
 
-    /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
+    /// <summary>
+    /// An NPC body type's base head: head\&lt;type&gt;\h0_000_&lt;type&gt;_c__basehead\h0_000_&lt;type&gt;_c__basehead.mesh. Some
+    /// meshes are named without the "_c" (wa's h0_000_wa__basehead.mesh): <see cref="FindMesh"/> tries both.
+    /// </summary>
+    private static string NpcHead(string type) =>
+        $@"base\characters\head\{type}\h0_000_{type}_c__basehead\h0_000_{type}_c__basehead.mesh";
+
+    /// <summary>The mesh at the path; else, for a base head, the one named with or without "_c" before "__basehead".</summary>
+    private (string Path, CMesh? Mesh) FindMesh(string path)
+    {
+        if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is CMesh mesh)
+        {
+            return (path, mesh);
+        }
+
+        var name = Path.GetFileName(path);
+        var other = name.Contains("_c__basehead", StringComparison.OrdinalIgnoreCase)
+            ? name.Replace("_c__basehead", "__basehead", StringComparison.OrdinalIgnoreCase)
+            : name.Replace("__basehead", "_c__basehead", StringComparison.OrdinalIgnoreCase);
+        if (other != name)
+        {
+            var otherPath = Path.Combine(Path.GetDirectoryName(path) ?? "", other);
+            if (Parent.GetFileFromDepotPathOrCache(otherPath)?.RootChunk is CMesh otherMesh)
+            {
+                return (otherPath, otherMesh);
+            }
+        }
+
+        return (path, null);
+    }
+
     /// <summary>One mesh of the body, shown or hidden.</summary>
     public sealed partial class BodyPart(string path, CMesh? mesh) : ObservableObject
     {
@@ -117,6 +147,7 @@ public partial class RDTAnimationPreviewViewModel
         [ObservableProperty] private bool _isVisible = true;
     }
 
+    /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
     public sealed record BodyPreset(string Name, string[] Meshes)
     {
         public string Paths => string.Join("; ", Meshes);
@@ -285,7 +316,8 @@ public partial class RDTAnimationPreviewViewModel
         // the files on this thread (the document's lookup), the vertices in the background
         foreach (var path in paths)
         {
-            var part = new BodyPart(path, Parent.GetFileFromDepotPathOrCache(path)?.RootChunk as CMesh);
+            var (found, mesh) = FindMesh(path);
+            var part = new BodyPart(found, mesh);
             part.PropertyChanged += OnBodyPartChanged;
             BodyParts.Add(part);
         }
