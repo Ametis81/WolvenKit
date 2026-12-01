@@ -31,6 +31,12 @@
             <TextBlock
                 DockPanel.Dock="Bottom"
                 Margin="0,4,0,0"
+                Text="{Binding ClipStatus}"
+                TextWrapping="Wrap"
+                Foreground="{DynamicResource ContentForegroundAlt}" />
+            <TextBlock
+                DockPanel.Dock="Bottom"
+                Margin="0,4,0,0"
                 Text="{Binding Status}"
                 TextWrapping="Wrap"
                 Foreground="{DynamicResource ContentForegroundAlt}" />

@@ -174,6 +174,9 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
     [ObservableProperty] private string _timeLabel = "";
 
+    /// <summary>The selected animation: how many bones it moves, or why it could not be read.</summary>
+    [ObservableProperty] private string _clipStatus = "";
+
     public IReadOnlyList<double> Speeds { get; } = [0.1, 0.25, 0.5, 1, 1.5, 2];
 
     private static bool? s_showShortcuts;
@@ -429,7 +432,22 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
     partial void OnSelectedClipChanged(AnimationPreviewClip? value)
     {
-        _samplers = value is null ? [] : _joints.Select(j => new JointSampler(j, value.Animation)).ToArray();
+        // an error here would be lost in the list's binding: shown in the status and the log instead
+        try
+        {
+            _samplers = value is null ? [] : _joints.Select(j => new JointSampler(j, value.Animation)).ToArray();
+            if (value is not null)
+            {
+                ClipStatus = $"{value.Name}: {_samplers.Count(j => j.IsAnimated)} of {_joints.Length} bones animated";
+            }
+        }
+        catch (Exception ex)
+        {
+            _samplers = [];
+            ClipStatus = $"{value?.Name}: could not be read ({ex.Message})";
+            _loggerService.Error(ex);
+        }
+
         Duration = value?.Duration ?? 0;
         Time = 0;
         UpdatePose();
@@ -770,11 +788,15 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     }
 
     /// <summary>The curves of one joint in one animation; the rig's local transform where a curve is missing.</summary>
+    /// <remarks>
+    /// Sampled from the keys directly (step, linear, or the values of cubic spline keys): SharpGLTF's curve samplers
+    /// returned the rest pose for short clips such as two-key static poses.
+    /// </remarks>
     private sealed class JointSampler
     {
-        private readonly SharpGLTF.Animations.ICurveSampler<NVector3>? _translation;
-        private readonly SharpGLTF.Animations.ICurveSampler<NQuaternion>? _rotation;
-        private readonly SharpGLTF.Animations.ICurveSampler<NVector3>? _scale;
+        private readonly Curve<NVector3>? _translation;
+        private readonly Curve<NQuaternion>? _rotation;
+        private readonly Curve<NVector3>? _scale;
 
         private readonly NVector3 _bindTranslation;
         private readonly NQuaternion _bindRotation;
@@ -788,19 +810,89 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             _bindScale = bind.Scale;
 
             var curves = joint.GetCurveSamplers(animation);
-            _translation = curves.Translation?.CreateCurveSampler(true);
-            _rotation = curves.Rotation?.CreateCurveSampler(true);
-            _scale = curves.Scale?.CreateCurveSampler(true);
+            _translation = Curve<NVector3>.From(curves.Translation);
+            _rotation = Curve<NQuaternion>.From(curves.Rotation);
+            _scale = Curve<NVector3>.From(curves.Scale);
         }
+
+        /// <summary>Whether the animation moves this joint at all.</summary>
+        public bool IsAnimated => _translation is not null || _rotation is not null || _scale is not null;
 
         public NMatrix LocalMatrix(float time)
         {
-            var t = _translation?.GetPoint(time) ?? _bindTranslation;
-            var r = _rotation?.GetPoint(time) ?? _bindRotation;
-            var s = _scale?.GetPoint(time) ?? _bindScale;
+            var t = _translation?.Sample(time, NVector3.Lerp) ?? _bindTranslation;
+            var r = _rotation?.Sample(time, NQuaternion.Slerp) ?? _bindRotation;
+            var s = _scale?.Sample(time, NVector3.Lerp) ?? _bindScale;
 
             return NMatrix.CreateScale(s) * NMatrix.CreateFromQuaternion(NQuaternion.Normalize(r)) *
                    NMatrix.CreateTranslation(t);
+        }
+    }
+
+    private sealed class Curve<T> where T : struct
+    {
+        private readonly float[] _times;
+        private readonly T[] _values;
+        private readonly bool _step;
+
+        private Curve(float[] times, T[] values, bool step)
+        {
+            _times = times;
+            _values = values;
+            _step = step;
+        }
+
+        public static Curve<T>? From(SharpGLTF.Schema2.IAnimationSampler<T>? sampler)
+        {
+            if (sampler is null)
+            {
+                return null;
+            }
+
+            (float Time, T Value)[] keys = sampler.InterpolationMode == SharpGLTF.Schema2.AnimationInterpolationMode.CUBICSPLINE
+                ? sampler.GetCubicKeys().Select(k => (k.Key, k.Value.Value)).ToArray()
+                : sampler.GetLinearKeys().Select(k => (k.Key, k.Value)).ToArray();
+
+            if (keys.Length == 0)
+            {
+                return null;
+            }
+
+            Array.Sort(keys, (a, b) => a.Time.CompareTo(b.Time));
+            return new Curve<T>(
+                keys.Select(k => k.Time).ToArray(),
+                keys.Select(k => k.Value).ToArray(),
+                sampler.InterpolationMode == SharpGLTF.Schema2.AnimationInterpolationMode.STEP);
+        }
+
+        public T Sample(float time, Func<T, T, float, T> interpolate)
+        {
+            if (_times.Length == 1 || time <= _times[0])
+            {
+                return _values[0];
+            }
+
+            var last = _times.Length - 1;
+            if (time >= _times[last])
+            {
+                return _values[last];
+            }
+
+            // the last key at or before the time
+            var index = Array.BinarySearch(_times, time);
+            if (index < 0)
+            {
+                index = ~index - 1;
+            }
+
+            if (_step || index >= last)
+            {
+                return _values[index];
+            }
+
+            var span = _times[index + 1] - _times[index];
+            var amount = span > 0 ? (time - _times[index]) / span : 0f;
+            return interpolate(_values[index], _values[index + 1], amount);
         }
     }
 
