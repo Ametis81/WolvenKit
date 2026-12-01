@@ -132,8 +132,9 @@ public partial class RDTAnimationPreviewViewModel
 
     /// <summary>
     /// The vehicle's .ent, beside its folder: named like its rig (standard\v_standard2_thorton_galena_01__basic_01.ent
-    /// for rig\v_standard2_thorton_galena_01__basic_01.rig), else the first one named after the vehicle; null without.
-    /// Its slot components (vehicle_slots) say on which bone each slot is.
+    /// for rig\v_standard2_thorton_galena_01__basic_01.rig), else a basic one named after the vehicle
+    /// (v_sportbike1_yaiba_kusanagi_basic_01.ent), else the first one; null without. Its appearances name the vehicle's
+    /// .app files, its slot components (vehicle_slots) on which bone each slot is.
     /// </summary>
     private string? VehicleEntityPath(string folder, string rigPath)
     {
@@ -154,37 +155,39 @@ public partial class RDTAnimationPreviewViewModel
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var own = prefix + Path.GetFileNameWithoutExtension(rigPath) + ".ent";
-        return entities.FirstOrDefault(n => n.Equals(own, StringComparison.OrdinalIgnoreCase)) ?? entities.FirstOrDefault();
+        return entities.FirstOrDefault(n => n.Equals(own, StringComparison.OrdinalIgnoreCase))
+               ?? entities.FirstOrDefault(n => Path.GetFileName(n).Contains("_basic", StringComparison.OrdinalIgnoreCase))
+               ?? entities.FirstOrDefault();
     }
 
-    /// <summary>The slot components of the vehicle's .ent (empty without it).</summary>
-    private List<Types.entIComponent> EntitySlotComponents(string? entityPath)
+    private Types.entEntityTemplate? ReadEntity(string? entityPath)
     {
-        if (entityPath is null)
-        {
-            return [];
-        }
-
         try
         {
-            if (Parent.GetFileFromDepotPathOrCache(entityPath)?.RootChunk is not Types.entEntityTemplate template)
-            {
-                return [];
-            }
-
-            var components = template.Components.OfType<Types.entSlotComponent>().Cast<Types.entIComponent>().ToList();
-            if (template.CompiledData.Data is RedPackage package)
-            {
-                components.AddRange(package.Chunks.OfType<Types.entSlotComponent>().Where(c => !components.Contains(c)).ToList());
-            }
-
-            return components;
+            return entityPath is null ? null : Parent.GetFileFromDepotPathOrCache(entityPath)?.RootChunk as Types.entEntityTemplate;
         }
         catch (Exception ex)
         {
             _loggerService.Warning($"Animation preview: {entityPath} could not be read ({ex.Message})");
+            return null;
+        }
+    }
+
+    /// <summary>The slot components of the vehicle's .ent (empty without it).</summary>
+    private static List<Types.entIComponent> EntitySlotComponents(Types.entEntityTemplate? template)
+    {
+        if (template is null)
+        {
             return [];
         }
+
+        var components = template.Components.OfType<Types.entSlotComponent>().Cast<Types.entIComponent>().ToList();
+        if (template.CompiledData.Data is RedPackage package)
+        {
+            components.AddRange(package.Chunks.OfType<Types.entSlotComponent>().Where(c => !components.Contains(c)).ToList());
+        }
+
+        return components;
     }
 
     /// <summary>zetatech_atlus.app or zetatech_atlus__basic.app for av_zetatech_atlus (the name, or its end after "_").</summary>
@@ -206,10 +209,21 @@ public partial class RDTAnimationPreviewViewModel
     /// One body per appearance: the meshes of its components and of its parts (partsValues: a car's body, doors, hood,
     /// wheels... are .ent files of their own). The appearance named "default" first.
     /// </summary>
-    private BodyPreset[] VehiclePresets(IReadOnlyList<string> appPaths, string? entityPath)
+    private BodyPreset[] VehiclePresets(IReadOnlyList<string> foundAppPaths, string? entityPath)
     {
         var bones = _joints.Select(j => j.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var entitySlots = EntitySlotComponents(entityPath);
+        var entity = ReadEntity(entityPath);
+        var entitySlots = EntitySlotComponents(entity);
+
+        // the .app files the vehicle's .ent uses first (yaiba_kusanagi_basic.app for v_sportbike1_yaiba_kusanagi)
+        var appPaths = ((IEnumerable<Types.entTemplateAppearance>?)entity?.Appearances ?? [])
+            .Select(a => a.AppearanceResource.DepotPath.GetResolvedText())
+            .OfType<string>()
+            .Where(n => n.Length > 0)
+            .Concat(foundAppPaths)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(MaxVehicleApps)
+            .ToList();
         var presets = new List<BodyPreset>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var partComponents = new Dictionary<string, List<Types.entIComponent>>(StringComparer.OrdinalIgnoreCase);
