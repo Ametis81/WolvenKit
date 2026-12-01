@@ -1,0 +1,388 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using HelixToolkit.SharpDX.Core;
+using WolvenKit.Modkit.RED4.GeneralStructs;
+using WolvenKit.Modkit.RED4.Tools;
+using CMesh = WolvenKit.RED4.Types.CMesh;
+using DxColor4 = SharpDX.Color4;
+using DxVector3 = SharpDX.Vector3;
+using NMatrix = System.Numerics.Matrix4x4;
+using NQuaternion = System.Numerics.Quaternion;
+using NVector3 = System.Numerics.Vector3;
+using rendRenderMeshBlob = WolvenKit.RED4.Types.rendRenderMeshBlob;
+
+namespace WolvenKit.App.ViewModels.Documents;
+
+/// <summary>
+/// The body of the animation preview: a mesh skinned to the rig on the CPU (no shader changes, so it works for every
+/// rig). The default mesh follows the rig (NPC or player body); any mesh can be entered instead.
+/// </summary>
+public partial class RDTAnimationPreviewViewModel
+{
+    /// <summary>Bodies for the game's main rigs, by a part of the rig's file name; the first match wins.</summary>
+    private static readonly (string RigName, string[] Meshes)[] s_defaultBodies =
+    [
+        ("player_woman", [
+            @"base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full.mesh",
+            @"base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead\h0_000_pwa_c__basehead.mesh",
+        ]),
+        ("player_man", [
+            @"base\characters\common\player_base_bodies\player_man_average\t0_000_pma_base__full.mesh",
+            @"base\characters\head\player_base_heads\player_man_average\h0_000_pma_c__basehead\h0_000_pma_c__basehead.mesh",
+        ]),
+        ("woman_base", [@"base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"]),
+        ("man_base", [@"base\characters\common\base_bodies\man_average\t0_000_ma_base__full.mesh"]),
+    ];
+
+    private SkinnedBody? _body;
+    private bool _bodyPathFromRig;
+    private string? _rigPath;
+
+    private readonly HelixToolkit.Wpf.SharpDX.PhongMaterial _bodyOpaque = BodyMaterialOf(1f);
+    private readonly HelixToolkit.Wpf.SharpDX.PhongMaterial _bodySeeThrough = BodyMaterialOf(0.45f);
+
+    /// <summary>The skinned body; null while there is none.</summary>
+    [ObservableProperty] private MeshGeometry3D? _bodyGeometry;
+
+    [ObservableProperty] private bool _showBody = true;
+
+    [ObservableProperty] private bool _showSkeleton = true;
+
+    /// <summary>The body's meshes (depot or project paths), separated by ";".</summary>
+    [ObservableProperty] private string _bodyMeshPaths = "";
+
+    [ObservableProperty] private string _bodyStatus = "";
+
+    /// <summary>See-through while the skeleton is shown too, so the bones inside stay visible.</summary>
+    public HelixToolkit.Wpf.SharpDX.PhongMaterial BodyMaterial => ShowSkeleton ? _bodySeeThrough : _bodyOpaque;
+
+    public bool IsBodySeeThrough => ShowSkeleton;
+
+    partial void OnShowSkeletonChanged(bool value)
+    {
+        OnPropertyChanged(nameof(BodyMaterial));
+        OnPropertyChanged(nameof(IsBodySeeThrough));
+    }
+
+    partial void OnShowBodyChanged(bool value) => UpdatePose();
+
+    partial void OnBodyMeshPathsChanged(string value)
+    {
+        if (_bodyPathFromRig || _joints.Length == 0)
+        {
+            return;
+        }
+
+        // emptied: back to the rig's body
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _body = null;
+            SetDefaultBody(_rigPath);
+            return;
+        }
+
+        _ = LoadBodyAsync();
+    }
+
+    private static HelixToolkit.Wpf.SharpDX.PhongMaterial BodyMaterialOf(float alpha) => new()
+    {
+        DiffuseColor = new DxColor4(0.62f, 0.62f, 0.62f, alpha),
+        AmbientColor = new DxColor4(0.25f, 0.25f, 0.25f, 1f),
+        SpecularColor = new DxColor4(0.15f, 0.15f, 0.15f, 1f),
+        SpecularShininess = 20f,
+    };
+
+    /// <summary>The meshes of the body for a rig, or nothing for a rig without a known body.</summary>
+    private static string DefaultBodyFor(string? rigPath)
+    {
+        var name = Path.GetFileNameWithoutExtension(rigPath ?? "");
+        foreach (var (rigName, meshes) in s_defaultBodies)
+        {
+            if (name.Contains(rigName, StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Join("; ", meshes);
+            }
+        }
+
+        return "";
+    }
+
+    /// <summary>Called once the rig is read: the rig's body, unless another one was entered.</summary>
+    private void SetDefaultBody(string? rigPath)
+    {
+        _rigPath = rigPath;
+        if (_body is not null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(BodyMeshPaths))
+        {
+            _bodyPathFromRig = true;
+            BodyMeshPaths = DefaultBodyFor(rigPath);
+            _bodyPathFromRig = false;
+        }
+
+        _ = LoadBodyAsync();
+    }
+
+    private async Task LoadBodyAsync()
+    {
+        _body = null;
+        BodyGeometry = null;
+
+        var paths = BodyMeshPaths
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        if (paths.Count == 0)
+        {
+            BodyStatus = "No body for this rig: enter a mesh below.";
+            return;
+        }
+
+        // the files on this thread (the document's lookup), the vertices in the background
+        var files = new List<(string Path, CMesh Mesh)>();
+        var missing = new List<string>();
+        foreach (var path in paths)
+        {
+            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is CMesh mesh)
+            {
+                files.Add((path, mesh));
+            }
+            else
+            {
+                missing.Add(Path.GetFileName(path));
+            }
+        }
+
+        var jointIndices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < _joints.Length; i++)
+        {
+            jointIndices.TryAdd(_joints[i].Name ?? "", i);
+        }
+
+        try
+        {
+            var body = await Task.Run(() => SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices));
+            if (_disposed)
+            {
+                return;
+            }
+
+            _body = body.VertexCount > 0 ? body : null;
+            BodyGeometry = _body?.CreateGeometry();
+
+            var shown = files.Count == 0
+                ? "no mesh found"
+                : $"{string.Join(", ", files.Select(f => Path.GetFileName(f.Path)))} · {body.VertexCount} vertices";
+            BodyStatus = missing.Count == 0 ? $"Body: {shown}" : $"Body: {shown} · not found: {string.Join(", ", missing)}";
+            if (body.UnmappedBones.Count > 0)
+            {
+                BodyStatus += $" · {body.UnmappedBones.Count} bones not in the rig (follow the nearest one)";
+            }
+
+            UpdatePose();
+        }
+        catch (Exception ex)
+        {
+            BodyStatus = $"Body could not be read: {ex.Message}";
+            _loggerService.Error(ex);
+        }
+    }
+
+    /// <summary>Moves the body's vertices to the current pose of the skeleton.</summary>
+    private void SkinBody()
+    {
+        if (_body is null || BodyGeometry is not { } geometry || !ShowBody)
+        {
+            return;
+        }
+
+        _body.Skin(_world, out var positions, out var normals);
+        geometry.Positions = positions;
+        geometry.Normals = normals;
+    }
+
+    /// <summary>The vertices of one or more meshes with their bone weights, ready to be posed.</summary>
+    private sealed class SkinnedBody
+    {
+        private const int Influences = 8;
+
+        private NVector3[] _positions = [];
+        private NVector3[] _normals = [];
+        private int[] _indices = [];
+
+        // per vertex, Influences slots: the body bone (index into _bones) and its weight
+        private int[] _vertexBones = [];
+        private float[] _vertexWeights = [];
+
+        // the body's bones: the rig joint they follow and the inverse of their bind pose
+        private readonly List<(int Joint, NMatrix InverseBind)> _bones = [];
+
+        public int VertexCount => _positions.Length;
+
+        public List<string> UnmappedBones { get; } = [];
+
+        public static SkinnedBody Build(IEnumerable<CMesh> meshes, IReadOnlyDictionary<string, int> joints)
+        {
+            var body = new SkinnedBody();
+            var positions = new List<NVector3>();
+            var normals = new List<NVector3>();
+            var indices = new List<int>();
+            var vertexBones = new List<int>();
+            var vertexWeights = new List<float>();
+
+            foreach (var mesh in meshes)
+            {
+                if (mesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob blob)
+                {
+                    continue;
+                }
+
+                // the mesh's bones: the rig joint of the same name (a bone the rig does not have, such as a face bone,
+                // follows Head if there is one, else the rig's first joint) and the bind pose from the mesh
+                var rig = MeshTools.GetOrphanRig(mesh);
+                var boneOffset = body._bones.Count;
+                var names = rig?.Names ?? [];
+                for (var b = 0; b < names.Length; b++)
+                {
+                    if (!joints.TryGetValue(names[b], out var joint))
+                    {
+                        body.UnmappedBones.Add(names[b]);
+                        joint = joints.TryGetValue("Head", out var head) ? head : 0;
+                    }
+
+                    var bind = NMatrix.CreateFromQuaternion(NQuaternion.Normalize(rig!.LocalRot![b])) *
+                               NMatrix.CreateTranslation(rig.LocalPosn![b]);
+                    body._bones.Add((joint, NMatrix.Invert(bind, out var inverse) ? inverse : NMatrix.Identity));
+                }
+
+                using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
+                var info = MeshTools.GetMeshesinfo(blob, mesh);
+                foreach (var part in MeshTools.ContainRawMesh(stream, info, true))
+                {
+                    AddPart(part, boneOffset, names.Length, positions, normals, indices, vertexBones, vertexWeights);
+                }
+            }
+
+            body._positions = [.. positions];
+            body._normals = [.. normals];
+            body._indices = [.. indices];
+            body._vertexBones = [.. vertexBones];
+            body._vertexWeights = [.. vertexWeights];
+            return body;
+        }
+
+        private static void AddPart(RawMeshContainer part, int boneOffset, int boneCount, List<NVector3> positions,
+            List<NVector3> normals, List<int> indices, List<int> vertexBones, List<float> vertexWeights)
+        {
+            if (part.positions is not { Length: > 0 } partPositions || part.indices is null)
+            {
+                return;
+            }
+
+            var first = positions.Count;
+            positions.AddRange(partPositions);
+            for (var i = 0; i < partPositions.Length; i++)
+            {
+                normals.Add(part.normals is { } n && i < n.Length ? n[i] : NVector3.UnitY);
+            }
+
+            foreach (var index in part.indices)
+            {
+                indices.Add(first + (int)index);
+            }
+
+            var weightCount = part.weights is null ? 0 : (int)Math.Min(part.weightCount, (uint)Influences);
+            for (var i = 0; i < partPositions.Length; i++)
+            {
+                for (var k = 0; k < Influences; k++)
+                {
+                    var bone = k < weightCount ? part.boneindices![i, k] : 0;
+                    var weight = k < weightCount ? part.weights![i, k] : 0f;
+                    if (bone >= boneCount)
+                    {
+                        weight = 0f;
+                    }
+
+                    vertexBones.Add(boneOffset + Math.Min((int)bone, Math.Max(boneCount - 1, 0)));
+                    vertexWeights.Add(weight);
+                }
+            }
+        }
+
+        public MeshGeometry3D CreateGeometry()
+        {
+            var positions = new Vector3Collection(_positions.Length);
+            var normals = new Vector3Collection(_normals.Length);
+            for (var i = 0; i < _positions.Length; i++)
+            {
+                positions.Add(ToDx(_positions[i]));
+                normals.Add(ToDx(_normals[i]));
+            }
+
+            var indices = new IntCollection(_indices.Length);
+            foreach (var index in _indices)
+            {
+                indices.Add(index);
+            }
+
+            return new MeshGeometry3D
+            {
+                Positions = positions,
+                Normals = normals,
+                Indices = indices,
+            };
+        }
+
+        /// <summary>Linear blend skinning with the joints' world matrices of the current pose.</summary>
+        public void Skin(NMatrix[] world, out Vector3Collection positions, out Vector3Collection normals)
+        {
+            var skin = new NMatrix[_bones.Count];
+            for (var b = 0; b < _bones.Count; b++)
+            {
+                var (joint, inverseBind) = _bones[b];
+                skin[b] = joint < world.Length ? inverseBind * world[joint] : NMatrix.Identity;
+            }
+
+            var posed = new NVector3[_positions.Length];
+            var posedNormals = new NVector3[_positions.Length];
+            Parallel.For(0, _positions.Length, i =>
+            {
+                var p = NVector3.Zero;
+                var n = NVector3.Zero;
+                var total = 0f;
+                for (var k = 0; k < Influences; k++)
+                {
+                    var weight = _vertexWeights[(i * Influences) + k];
+                    if (weight <= 0f || _bones.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var m = skin[_vertexBones[(i * Influences) + k]];
+                    p += NVector3.Transform(_positions[i], m) * weight;
+                    n += NVector3.TransformNormal(_normals[i], m) * weight;
+                    total += weight;
+                }
+
+                posed[i] = total > 0f ? p / total : _positions[i];
+                posedNormals[i] = total > 0f && n.LengthSquared() > 0f ? NVector3.Normalize(n) : _normals[i];
+            });
+
+            positions = new Vector3Collection(posed.Length);
+            normals = new Vector3Collection(posed.Length);
+            for (var i = 0; i < posed.Length; i++)
+            {
+                positions.Add(ToDx(posed[i]));
+                normals.Add(ToDx(posedNormals[i]));
+            }
+        }
+
+        private static DxVector3 ToDx(NVector3 v) => new(v.X, v.Y, v.Z);
+    }
+}

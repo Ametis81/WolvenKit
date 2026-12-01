@@ -28,6 +28,23 @@
                 DockPanel.Dock="Top"
                 Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
                 ToolTip="Filter the animations by name" />
+            <StackPanel
+                DockPanel.Dock="Bottom"
+                Margin="0,8,0,0">
+                <TextBlock
+                    Text="Body meshes (separated by ;)"
+                    Foreground="{DynamicResource ContentForegroundAlt}" />
+                <TextBox
+                    Margin="0,2,0,0"
+                    Text="{Binding BodyMeshPaths, UpdateSourceTrigger=LostFocus}"
+                    TextWrapping="Wrap"
+                    ToolTip="Depot or project paths of the meshes skinned to the rig. Press Enter or leave the box to load them; empty: the rig's default body." />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Text="{Binding BodyStatus}"
+                    TextWrapping="Wrap"
+                    Foreground="{DynamicResource ContentForegroundAlt}" />
+            </StackPanel>
             <TextBlock
                 DockPanel.Dock="Bottom"
                 Margin="0,4,0,0"
@@ -128,6 +145,17 @@
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
+                            Content="Body"
+                            IsChecked="{Binding ShowBody}"
+                            ToolTip="Show the body skinned to the skeleton (see-through while the skeleton is shown)" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Skeleton"
+                            IsChecked="{Binding ShowSkeleton}" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
                             Content="Helper bones"
                             IsChecked="{Binding ShowHelperBones}"
                             ToolTip="Also show the rig's helper bones (IK targets, control groups, weapon slots, trajectory), dimmed" />
@@ -180,6 +208,20 @@
                     </hx:Viewport3DX.InputBindings>
 
                     <hx:AmbientLight3D Color="#FFFFFF" />
+                    <hx:DirectionalLight3D
+                        Color="#B0B0B0"
+                        Direction="-0.4,-0.8,-0.6" />
+                    <hx:DirectionalLight3D
+                        Color="#505050"
+                        Direction="0.6,-0.2,0.8" />
+
+                    <hx:MeshGeometryModel3D
+                        Geometry="{Binding BodyGeometry}"
+                        Material="{Binding BodyMaterial}"
+                        IsTransparent="{Binding IsBodySeeThrough}"
+                        IsRendering="{Binding ShowBody}"
+                        CullMode="None"
+                        IsHitTestVisible="False" />
 
                     <hx:LineGeometryModel3D
                         Geometry="{Binding GridLines}"
@@ -189,24 +231,28 @@
 
                     <hx:LineGeometryModel3D
                         Geometry="{Binding HelperLines}"
+                        IsRendering="{Binding ShowSkeleton}"
                         Color="#90607080"
                         Thickness="1"
                         IsHitTestVisible="False" />
 
                     <hx:PointGeometryModel3D
                         Geometry="{Binding HelperPoints}"
+                        IsRendering="{Binding ShowSkeleton}"
                         Color="#FF7090B0"
                         Size="4,4"
                         IsHitTestVisible="False" />
 
                     <hx:LineGeometryModel3D
                         Geometry="{Binding BoneLines}"
+                        IsRendering="{Binding ShowSkeleton}"
                         Color="#FFD8D8D8"
                         Thickness="2"
                         IsHitTestVisible="False" />
 
                     <hx:PointGeometryModel3D
                         Geometry="{Binding JointPoints}"
+                        IsRendering="{Binding ShowSkeleton}"
                         Color="#FFFFA040"
                         Size="5,5"
                         IsHitTestVisible="False" />

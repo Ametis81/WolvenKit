@@ -42,6 +42,14 @@ namespace WolvenKit.Views.Documents
         // to the first / last frame, W / S go to the previous / next animation; not while typing in the filter
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // Enter applies a text box that updates when it is left (the body meshes)
+            if (e.Key == Key.Enter && e.OriginalSource is TextBox { AcceptsReturn: false } box)
+            {
+                box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+                e.Handled = true;
+                return;
+            }
+
             var modifiers = Keyboard.Modifiers;
             if (_viewModel is null || e.OriginalSource is TextBoxBase || (modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
             {

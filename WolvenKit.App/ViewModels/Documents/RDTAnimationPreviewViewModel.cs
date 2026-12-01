@@ -334,6 +334,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
                 .ToList();
             ApplyFilter();
             UpdatePose();
+            SetDefaultBody(rigPath.GetResolvedText());
 
             Status = $"{Clips.Count} animations · {_joints.Length} bones ({_helpers.Count(h => h)} helpers) · rig {rigPath.GetResolvedText()}";
 
@@ -660,6 +661,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             ? new LineGeometry3D { Positions = helperLines, Indices = helperLineIndices }
             : null;
         HelperPoints = ShowHelperBones && helperPoints.Count > 0 ? new PointGeometry3D { Positions = helperPoints } : null;
+
+        SkinBody();
 
         var frames = (int)Math.Round(Duration * FramesPerSecond);
         var frame = (int)Math.Round(Time * FramesPerSecond);
