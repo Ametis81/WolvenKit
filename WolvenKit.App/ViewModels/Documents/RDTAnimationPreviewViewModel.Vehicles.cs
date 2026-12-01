@@ -6,7 +6,10 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using appearanceAppearanceResource = WolvenKit.RED4.Types.appearanceAppearanceResource;
 using ArchiveManagerScope = WolvenKit.Common.ArchiveManagerScope;
-using entSkinnedMeshComponent = WolvenKit.RED4.Types.entSkinnedMeshComponent;
+using appearanceAppearanceDefinition = WolvenKit.RED4.Types.appearanceAppearanceDefinition;
+using entEntityTemplate = WolvenKit.RED4.Types.entEntityTemplate;
+using IRedMeshComponent = WolvenKit.RED4.Types.IRedMeshComponent;
+using RedBaseClass = WolvenKit.RED4.Types.RedBaseClass;
 using RedPackage = WolvenKit.RED4.Archive.Buffer.RedPackage;
 
 namespace WolvenKit.App.ViewModels.Documents;
@@ -27,7 +30,7 @@ public partial class RDTAnimationPreviewViewModel
     private const int MaxVehicleApps = 4;
 
     /// <summary>Mesh names off at first on a vehicle: overlays and helpers that would cover the body in the preview.</summary>
-    private static readonly string[] s_vehicleExtras = ["decal", "sticker", "light", "siren", "proxy", "shadow", "cutout", "_fx", "fx_"];
+    private static readonly string[] s_vehicleExtras = ["decal", "sticker", "light", "siren", "proxy", "shadow", "cutout", "collider", "_fx", "fx_"];
 
     /// <summary>A vehicle's rig: no deformation rig nor muscles.</summary>
     [ObservableProperty] private bool _isVehicle;
@@ -141,13 +144,14 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// One body per appearance: its skinned meshes (entSkinnedMeshComponent, entPhysicalSkinnedMeshComponent). The
-    /// appearance named "default" first.
+    /// One body per appearance: the meshes of its components and of its parts (partsValues: a car's body, doors, hood,
+    /// wheels... are .ent files of their own). The appearance named "default" first.
     /// </summary>
     private BodyPreset[] VehiclePresets(IReadOnlyList<string> appPaths)
     {
         var presets = new List<BodyPreset>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var partMeshes = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var appPath in appPaths)
         {
             if (Parent.GetFileFromDepotPathOrCache(appPath)?.RootChunk is not appearanceAppearanceResource app)
@@ -157,18 +161,17 @@ public partial class RDTAnimationPreviewViewModel
 
             foreach (var handle in app.Appearances)
             {
-                if (handle.Chunk is not { } definition || definition.CompiledData?.Data is not RedPackage package)
+                if (handle.Chunk is not { } definition)
                 {
                     continue;
                 }
 
-                var meshes = package.Chunks
-                    .OfType<entSkinnedMeshComponent>()
-                    .Select(c => c.Mesh.DepotPath.GetResolvedText())
-                    .OfType<string>()
-                    .Where(p => p.Length > 0)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
+                var meshes = AppearanceMeshes(definition, partMeshes);
+                if (meshes.Length == 0)
+                {
+                    continue;
+                }
+
                 var preset = new BodyPreset(
                     appPaths.Count > 1
                         ? $"{Path.GetFileNameWithoutExtension(appPath)}: {definition.Name.GetResolvedText()}"
@@ -176,7 +179,7 @@ public partial class RDTAnimationPreviewViewModel
                     meshes);
 
                 // the same meshes as another appearance: one entry is enough
-                if (meshes.Length > 0 && seen.Add(preset.Paths))
+                if (seen.Add(preset.Paths))
                 {
                     presets.Add(preset);
                 }
@@ -189,4 +192,59 @@ public partial class RDTAnimationPreviewViewModel
             .. presets.Where(p => !p.Name.EndsWith("default", StringComparison.OrdinalIgnoreCase)),
         ];
     }
+
+    /// <summary>The meshes of an appearance's components, then of its parts' (read once per part).</summary>
+    private string[] AppearanceMeshes(appearanceAppearanceDefinition definition, Dictionary<string, string[]> partMeshes)
+    {
+        var meshes = new List<string>();
+        if (definition.CompiledData?.Data is RedPackage package)
+        {
+            meshes.AddRange(MeshesOf(package.Chunks));
+        }
+
+        foreach (var part in definition.PartsValues)
+        {
+            if (part.Resource.DepotPath.GetResolvedText() is not { Length: > 0 } partPath)
+            {
+                continue;
+            }
+
+            if (!partMeshes.TryGetValue(partPath, out var ofPart))
+            {
+                ofPart = [];
+                try
+                {
+                    if (Parent.GetFileFromDepotPathOrCache(partPath)?.RootChunk is entEntityTemplate template)
+                    {
+                        var components = template.Components.Cast<RedBaseClass>().ToList();
+                        if (template.CompiledData.Data is RedPackage partPackage)
+                        {
+                            components.AddRange(partPackage.Chunks);
+                        }
+
+                        ofPart = [.. MeshesOf(components)];
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _loggerService.Warning($"Animation preview: the part {partPath} could not be read ({ex.Message})");
+                }
+
+                partMeshes[partPath] = ofPart;
+            }
+
+            meshes.AddRange(ofPart);
+        }
+
+        return [.. meshes.Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The meshes of the mesh components among these (skinned or not: a vehicle's meshes are skinned to its bones).</summary>
+    private static IEnumerable<string> MeshesOf(IEnumerable<RedBaseClass> chunks) =>
+        chunks
+            .OfType<IRedMeshComponent>()
+            .Select(c => c.Mesh.DepotPath.GetResolvedText())
+            .OfType<string>()
+            .Where(p => p.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
 }
