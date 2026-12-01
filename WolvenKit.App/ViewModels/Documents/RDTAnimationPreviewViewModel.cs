@@ -44,9 +44,17 @@ public sealed class AnimationPreviewClip
 
     public GltfAnimation Animation { get; }
 
-    public string Details => Kind == nameof(animAnimationType.Normal)
-        ? $"{Duration:0.00} s"
-        : $"{Duration:0.00} s · {Kind}";
+    /// <summary>A single frame: a static pose (photo mode, AMM...).</summary>
+    public bool IsPose => Duration < 0.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
+
+    public string Details
+    {
+        get
+        {
+            var length = IsPose ? "pose" : $"{Duration:0.00} s";
+            return Kind == nameof(animAnimationType.Normal) ? length : $"{length} · {Kind}";
+        }
+    }
 }
 
 /// <summary>
@@ -514,9 +522,12 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         var frames = (int)Math.Round(Duration * FramesPerSecond);
         var frame = (int)Math.Round(Time * FramesPerSecond);
-        TimeLabel = SelectedClip is null
-            ? "bind pose"
-            : $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}";
+        TimeLabel = SelectedClip switch
+        {
+            null => "bind pose",
+            { IsPose: true } => "static pose",
+            _ => $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}",
+        };
     }
 
     /// <summary>
