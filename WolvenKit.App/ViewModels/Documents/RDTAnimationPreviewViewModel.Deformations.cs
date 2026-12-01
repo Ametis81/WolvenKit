@@ -7,6 +7,7 @@ using animAnimNode_Base = WolvenKit.RED4.Types.animAnimNode_Base;
 using animAnimNode_OnePoseInput = WolvenKit.RED4.Types.animAnimNode_OnePoseInput;
 using animAnimNode_Output = WolvenKit.RED4.Types.animAnimNode_Output;
 using animAnimNode_StackTransformsExtender = WolvenKit.RED4.Types.animAnimNode_StackTransformsExtender;
+using animPoseLink = WolvenKit.RED4.Types.animPoseLink;
 using QsTransform = WolvenKit.RED4.Types.QsTransform;
 
 namespace WolvenKit.App.ViewModels.Documents;
@@ -102,6 +103,15 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
+        /// <summary>
+        /// The node's input pose: most nodes have it from animAnimNode_OnePoseInput, the end nodes of segments
+        /// (SkipPerformanceModeEnd, LODEnd, ...) declare their own inputLink.
+        /// </summary>
+        private static animAnimNode_Base? InputOf(animAnimNode_Base node) =>
+            node is animAnimNode_OnePoseInput withInput
+                ? withInput.InputLink?.Node.Chunk
+                : (node.GetType().GetProperty("InputLink")?.GetValue(node) as animPoseLink)?.Node.Chunk;
+
         public static DeformationGraph Read(animAnimGraph graph, IEnumerable<string> rigBones)
         {
             var result = new DeformationGraph();
@@ -114,7 +124,7 @@ public partial class RDTAnimationPreviewViewModel
             while (node is not null && seen.Add(node))
             {
                 result.Nodes.Add(node);
-                node = node is animAnimNode_OnePoseInput withInput ? withInput.InputLink?.Node.Chunk : null;
+                node = InputOf(node);
             }
 
             // the first node is the reference pose; the chain breaking off before it would leave nodes out

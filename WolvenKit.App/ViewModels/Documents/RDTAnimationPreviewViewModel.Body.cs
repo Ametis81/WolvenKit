@@ -388,7 +388,7 @@ public partial class RDTAnimationPreviewViewModel
             details.Add(deformGraph?.Summary ?? "No deformation graph found");
             if (body.ScaledBones > 0)
             {
-                details.Add($"{body.ScaledBones} bones scaled by the deformation rig (a body mod)");
+                details.Add($"{body.ScaledBones} mesh bones scaled by the deformation rig (its own scale, e.g. the elbows', or a body mod's)");
             }
             if (body.HiddenParts > 0)
             {
@@ -571,7 +571,10 @@ public partial class RDTAnimationPreviewViewModel
 
         public int HiddenParts { get; private set; }
 
-        /// <summary>Bones a deformation rig scales (a body mod).</summary>
+        /// <summary>
+        /// Mesh bones a deformation rig scales: the game's own (the elbow bend muscles, about 4%: the meshes are bound
+        /// without it) or a body mod's.
+        /// </summary>
         public int ScaledBones { get; private set; }
 
         public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet)> meshes, IReadOnlyDictionary<string, int> joints,
