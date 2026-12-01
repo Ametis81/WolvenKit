@@ -42,7 +42,7 @@
                         ItemsSource="{Binding BodyPresets}"
                         SelectedItem="{Binding SelectedBodyPreset}"
                         DisplayMemberPath="Name"
-                        ToolTip="The rig's bodies: third person, or first person (own torso, neck and arms)" />
+                        ToolTip="The rig's bodies: third person, or first person (own torso, neck and arms); for a vehicle, its appearances" />
                 </DockPanel>
                 <!-- the body's meshes, each can be hidden -->
                 <Expander
@@ -67,13 +67,34 @@
                         </ItemsControl>
                         <TextBlock
                             Margin="0,6,0,0"
-                            Text="Deformation rig"
+                            Text="Meshes"
                             Foreground="{DynamicResource ContentForegroundAlt}" />
                         <TextBox
                             Margin="0,2,0,0"
-                            Text="{Binding DeformationRigPath, UpdateSourceTrigger=LostFocus}"
+                            Text="{Binding BodyMeshPaths, UpdateSourceTrigger=LostFocus}"
                             TextWrapping="Wrap"
-                            ToolTip="The body type's own deformation rig, or another one from the project or the game (a body mod's, a breasts rig, ...): its bones replace the own ones of the same name, and a .animgraph of the same name beside it is used as the deformation graph. Press Enter or leave the box to apply; empty it to go back to the own rig." />
+                            ToolTip="The body's meshes, from the project or the game, separated by ';': any meshes skinned to this rig (a vehicle's, an animal's, a mod's body...). Press Enter or leave the box to apply; empty it to go back to the rig's body." />
+                        <!-- a vehicle has no deformation rig -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsVehicle}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock
+                                Margin="0,6,0,0"
+                                Text="Deformation rig"
+                                Foreground="{DynamicResource ContentForegroundAlt}" />
+                            <TextBox
+                                Margin="0,2,0,0"
+                                Text="{Binding DeformationRigPath, UpdateSourceTrigger=LostFocus}"
+                                TextWrapping="Wrap"
+                                ToolTip="The body type's own deformation rig, or another one from the project or the game (a body mod's, a breasts rig, ...): its bones replace the own ones of the same name, and a .animgraph of the same name beside it is used as the deformation graph. Press Enter or leave the box to apply; empty it to go back to the own rig." />
+                        </StackPanel>
                     </StackPanel>
                 </Expander>
                 <TextBlock
