@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using HelixToolkit.SharpDX.Core;
 using WolvenKit.Modkit.RED4.GeneralStructs;
 using WolvenKit.Modkit.RED4.Tools;
+using animRig = WolvenKit.RED4.Types.animRig;
 using CMesh = WolvenKit.RED4.Types.CMesh;
 using DxColor4 = SharpDX.Color4;
 using DxVector3 = SharpDX.Vector3;
@@ -272,7 +273,9 @@ public partial class RDTAnimationPreviewViewModel
             var restWorld = _joints.Select(j => j.WorldMatrix).ToArray();
             var bodyJoint = Enumerable.Range(0, _joints.Length).Select(i => !_helpers[i] && !_roots[i]).ToArray();
             var parents = _parents;
-            var body = await Task.Run(() => SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices, restWorld, bodyJoint, parents));
+            var deformParents = DeformationParents();
+            var body = await Task.Run(() =>
+                SkinnedBody.Build(files.Select(f => f.Mesh), jointIndices, restWorld, bodyJoint, parents, deformParents));
             if (_disposed)
             {
                 return;
@@ -285,6 +288,11 @@ public partial class RDTAnimationPreviewViewModel
                 ? "no mesh found"
                 : $"{string.Join(", ", files.Select(f => Path.GetFileName(f.Path)))} · {body.VertexCount} vertices";
             BodyStatus = missing.Count == 0 ? $"Body: {shown}" : $"Body: {shown} · not found: {string.Join(", ", missing)}";
+            if (deformParents.Count > 0)
+            {
+                BodyStatus += " · deformation rig used";
+            }
+
             if (body.UnmappedBones.Count > 0)
             {
                 BodyStatus += $" · {body.UnmappedBones.Count} mesh bones not in the rig follow the nearest joint";
@@ -297,6 +305,43 @@ public partial class RDTAnimationPreviewViewModel
             BodyStatus = $"Body could not be read: {ex.Message}";
             _loggerService.Error(ex);
         }
+    }
+
+    /// <summary>
+    /// The parents of the deformation rig's bones (the muscle, roll and corrective bones a body is skinned to), from
+    /// the rig next to the animation rig: man_base.rig -> man_base_deformations.rig. Empty without one.
+    /// </summary>
+    private Dictionary<string, string> DeformationParents()
+    {
+        var parents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrEmpty(_rigPath))
+        {
+            return parents;
+        }
+
+        var path = Path.Combine(Path.GetDirectoryName(_rigPath) ?? "",
+            Path.GetFileNameWithoutExtension(_rigPath) + "_deformations.rig");
+        try
+        {
+            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is animRig rig)
+            {
+                for (var i = 0; i < rig.BoneNames.Count && i < rig.BoneParentIndexes.Count; i++)
+                {
+                    var parent = (int)rig.BoneParentIndexes[i];
+                    if (parent >= 0 && parent < rig.BoneNames.Count &&
+                        rig.BoneNames[i].GetResolvedText() is { } name && rig.BoneNames[parent].GetResolvedText() is { } parentName)
+                    {
+                        parents.TryAdd(name, parentName);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _loggerService.Error(ex);
+        }
+
+        return parents;
     }
 
     /// <summary>Moves the body's vertices to the current pose of the skeleton.</summary>
@@ -333,7 +378,7 @@ public partial class RDTAnimationPreviewViewModel
         public List<string> UnmappedBones { get; } = [];
 
         public static SkinnedBody Build(IEnumerable<CMesh> meshes, IReadOnlyDictionary<string, int> joints,
-            NMatrix[] restWorld, bool[] bodyJoint, int[] parents)
+            NMatrix[] restWorld, bool[] bodyJoint, int[] parents, IReadOnlyDictionary<string, string> deformParents)
         {
             var body = new SkinnedBody();
             var positions = new List<NVector3>();
@@ -387,7 +432,9 @@ public partial class RDTAnimationPreviewViewModel
                     body.UnmappedBones.Add(names[b]);
                     // chest, back and neck muscles stay with the torso: by distance alone a breast bone went to the arm
                     var candidates = IsTorsoMuscle(names[b]) ? torsoJoint : bodyJoint;
-                    joint = JointByName(names[b], joints) ?? BoneAlong(binds[b].Translation, meshRest, candidates, parents);
+                    joint = JointThroughDeformationRig(names[b], joints, deformParents)
+                            ?? JointByName(names[b], joints)
+                            ?? BoneAlong(binds[b].Translation, meshRest, candidates, parents);
                     body._bones.Add((joint, NMatrix.Invert(meshRest[joint], out var restInverse) ? restInverse : NMatrix.Identity));
                 }
 
@@ -405,6 +452,24 @@ public partial class RDTAnimationPreviewViewModel
             body._vertexBones = [.. vertexBones];
             body._vertexWeights = [.. vertexWeights];
             return body;
+        }
+
+        /// <summary>The first parent of the bone in the deformation rig that the animation rig has.</summary>
+        private static int? JointThroughDeformationRig(string bone, IReadOnlyDictionary<string, int> joints,
+            IReadOnlyDictionary<string, string> deformParents)
+        {
+            var name = bone;
+            for (var depth = 0; depth < 64 && deformParents.TryGetValue(name, out var parent); depth++)
+            {
+                if (joints.TryGetValue(parent, out var joint))
+                {
+                    return joint;
+                }
+
+                name = parent;
+            }
+
+            return null;
         }
 
         private static readonly string[] s_torsoMuscles =
