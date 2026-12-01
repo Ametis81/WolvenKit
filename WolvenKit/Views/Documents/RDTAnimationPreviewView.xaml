@@ -25,6 +25,7 @@
             Grid.Column="0"
             Margin="{DynamicResource WolvenKitMarginSmall}">
             <TextBox
+                x:Name="filterBox"
                 DockPanel.Dock="Top"
                 Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
                 ToolTip="Filter the animations by name" />

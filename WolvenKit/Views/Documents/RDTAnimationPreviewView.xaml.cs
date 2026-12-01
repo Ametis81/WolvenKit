@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -22,6 +22,17 @@ namespace WolvenKit.Views.Documents
 
             // the keys work after a click in the viewport too
             hxViewport.PreviewMouseDown += (_, _) => hxViewport.Focus();
+
+            // the tab gives the focus to its first text box, the filter: Space, A / D... would type there. The viewport
+            // takes it instead, so the keys work at once; a click in the filter still types there
+            Loaded += (_, _) => FocusViewportIfFilterFocused();
+            IsVisibleChanged += (_, e) =>
+            {
+                if (e.NewValue is true)
+                {
+                    FocusViewportIfFilterFocused();
+                }
+            };
         }
 
         private void Attach(RDTAnimationPreviewViewModel viewModel)
@@ -86,6 +97,16 @@ namespace WolvenKit.Views.Documents
 
             e.Handled = true;
         }
+
+        // after the tab has given the focus to its first element
+        private void FocusViewportIfFilterFocused() =>
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (filterBox.IsKeyboardFocusWithin && string.IsNullOrEmpty(filterBox.Text))
+                {
+                    hxViewport.Focus();
+                }
+            }, DispatcherPriority.Input);
 
         // after the new geometry is in the viewport
         private void OnFitRequested(object sender, EventArgs e) =>
