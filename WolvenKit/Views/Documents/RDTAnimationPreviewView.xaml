@@ -131,7 +131,15 @@
             <StackPanel
                 DockPanel.Dock="Bottom"
                 Margin="{DynamicResource WolvenKitMarginSmall}">
+                <!-- the animation's events, above the time they happen at (drawn in code: see RedrawEvents) -->
+                <Canvas
+                    x:Name="eventsCanvas"
+                    Margin="0,0,0,2"
+                    Background="Transparent"
+                    ClipToBounds="True"
+                    Visibility="Collapsed" />
                 <Slider
+                    x:Name="timeSlider"
                     Minimum="0"
                     Maximum="{Binding Duration}"
                     Value="{Binding Time}"
@@ -240,6 +248,14 @@
                         VerticalAlignment="Center"
                         Text="{Binding TimeLabel}" />
                 </DockPanel>
+                <TextBlock
+                    x:Name="currentEventsText"
+                    Margin="0,4,0,0"
+                    Text="{Binding CurrentEvents}"
+                    ToolTip="Events at the current frame"
+                    TextTrimming="CharacterEllipsis"
+                    Foreground="{DynamicResource ContentForegroundAlt}"
+                    Visibility="Collapsed" />
             </StackPanel>
 
             <Grid>

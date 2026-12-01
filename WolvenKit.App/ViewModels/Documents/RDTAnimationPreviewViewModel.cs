@@ -44,6 +44,9 @@ public sealed class AnimationPreviewClip
 
     public GltfAnimation Animation { get; }
 
+    /// <summary>Its events (sounds, effects, foot plants...), as marks of the timeline.</summary>
+    public IReadOnlyList<AnimationEventMark> Events { get; init; } = [];
+
     /// <summary>One frame, or two as Blender exports them: a static pose (photo mode, AMM...).</summary>
     public bool IsPose => Duration <= 1.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
 
@@ -52,7 +55,9 @@ public sealed class AnimationPreviewClip
         get
         {
             var length = IsPose ? "pose" : $"{Duration:0.00} s";
-            return Kind == nameof(animAnimationType.Normal) ? length : $"{length} · {Kind}";
+            var count = Events.Sum(m => m.Count);
+            var events = count == 0 ? "" : $" · {count} events";
+            return Kind == nameof(animAnimationType.Normal) ? length + events : $"{length} · {Kind}{events}";
         }
     }
 }
@@ -349,12 +354,20 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
                 }
             }
 
+            var eventContainers = ReadEventContainers();
             Clips = model.LogicalAnimations
-                .Select(a => new AnimationPreviewClip(
-                    a.Name ?? $"#{a.LogicalIndex}",
-                    a.Channels.Count > 0 ? a.Duration : 0f,
-                    kinds.TryGetValue(a.Name ?? "", out var kind) ? kind : nameof(animAnimationType.Normal),
-                    a))
+                .Select(a =>
+                {
+                    var duration = a.Channels.Count > 0 ? a.Duration : 0f;
+                    return new AnimationPreviewClip(
+                        a.Name ?? $"#{a.LogicalIndex}",
+                        duration,
+                        kinds.TryGetValue(a.Name ?? "", out var kind) ? kind : nameof(animAnimationType.Normal),
+                        a)
+                    {
+                        Events = EventMarksOf(eventContainers.GetValueOrDefault(a.Name ?? ""), duration),
+                    };
+                })
                 .ToList();
             ApplyFilter();
             UpdatePose();
@@ -478,15 +491,21 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         Duration = value?.Duration ?? 0;
+        ClipEvents = value?.Events ?? [];
         Time = 0;
         UpdatePose();
+        UpdateCurrentEvents();
     }
 
     #endregion
 
     #region playback
 
-    partial void OnTimeChanged(double value) => UpdatePose();
+    partial void OnTimeChanged(double value)
+    {
+        UpdatePose();
+        UpdateCurrentEvents();
+    }
 
     partial void OnIsPlayingChanged(bool value)
     {
