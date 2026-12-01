@@ -24,27 +24,28 @@ namespace WolvenKit.Views.Documents
             hxViewport.PreviewMouseDown += (_, _) => hxViewport.Focus();
         }
 
-        // as in Blender: Space plays / pauses, A / D step back / forward (a frame, or the previous / next pose);
-        // not while typing in the filter
+        // as in Blender: Space plays / pauses, A / D step back / forward (a frame, or the previous / next pose),
+        // Shift + A / D go to the previous / next animation; not while typing in the filter
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (_viewModel is null || e.OriginalSource is TextBoxBase || Keyboard.Modifiers != ModifierKeys.None)
+            var modifiers = Keyboard.Modifiers;
+            if (_viewModel is null || e.OriginalSource is TextBoxBase || (modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
             {
                 return;
             }
 
             switch (e.Key)
             {
-                case Key.Space:
+                case Key.Space when modifiers == ModifierKeys.None:
                     _viewModel.TogglePlayCommand.Execute(null);
                     e.Handled = true;
                     break;
                 case Key.A:
-                    _viewModel.Step(-1);
+                    _viewModel.Step(-1, modifiers == ModifierKeys.Shift);
                     e.Handled = true;
                     break;
                 case Key.D:
-                    _viewModel.Step(1);
+                    _viewModel.Step(1, modifiers == ModifierKeys.Shift);
                     e.Handled = true;
                     break;
             }

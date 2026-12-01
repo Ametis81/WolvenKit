@@ -471,12 +471,13 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
     /// <summary>
     /// One step back or forward (the A / D keys, as in Blender): a frame of an animation, or the previous / next
-    /// entry of the list for a static pose.
+    /// entry of the list for a static pose or with <paramref name="wholeEntry"/> (Shift + A / D).
     /// </summary>
-    public void Step(int direction)
+    public void Step(int direction, bool wholeEntry = false)
     {
-        if (SelectedClip is { IsPose: true } || SelectedClip is null)
+        if (wholeEntry || SelectedClip is { IsPose: true } || SelectedClip is null)
         {
+            var wasPlaying = IsPlaying;
             var clips = FilteredClips;
             if (clips.Count == 0)
             {
@@ -486,6 +487,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             var index = SelectedClip is null ? -1 : IndexOf(clips, SelectedClip);
             index = Math.Clamp(index + direction, 0, clips.Count - 1);
             SelectedClip = clips[index];
+            IsPlaying = wasPlaying && SelectedClip is { IsPose: false };
             return;
         }
 
