@@ -369,6 +369,12 @@ public partial class RDTAnimationPreviewViewModel
                     }
                 }
 
+                // The rig's joints where this mesh has them at rest: its own bind pose for the joints it has, the rig's
+                // rest pose relative to the nearest such parent for the others. A mesh is often bound in another pose
+                // than the rig's rest pose (the first person arms hang down, the rig's are straight out), so bones
+                // are matched to joints in the mesh's pose, not the rig's.
+                var meshRest = MeshRestPose(binds, names, joints, restWorld, parents);
+
                 for (var b = 0; b < names.Length; b++)
                 {
                     if (joints.TryGetValue(names[b], out var joint))
@@ -378,10 +384,8 @@ public partial class RDTAnimationPreviewViewModel
                     }
 
                     body.UnmappedBones.Add(names[b]);
-                    joint = JointByName(names[b], joints) ?? BoneAlong(binds[b].Translation, restWorld, bodyJoint, parents);
-                    body._bones.Add((joint, meshJointInverse.TryGetValue(joint, out var jointInverse)
-                        ? jointInverse
-                        : NMatrix.Invert(restWorld[joint], out var restInverse) ? restInverse : NMatrix.Identity));
+                    joint = JointByName(names[b], joints) ?? BoneAlong(binds[b].Translation, meshRest, bodyJoint, parents);
+                    body._bones.Add((joint, NMatrix.Invert(meshRest[joint], out var restInverse) ? restInverse : NMatrix.Identity));
                 }
 
                 using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
@@ -398,6 +402,55 @@ public partial class RDTAnimationPreviewViewModel
             body._vertexBones = [.. vertexBones];
             body._vertexWeights = [.. vertexWeights];
             return body;
+        }
+
+        private static NMatrix[] MeshRestPose(NMatrix[] binds, string[] names, IReadOnlyDictionary<string, int> joints,
+            NMatrix[] restWorld, int[] parents)
+        {
+            var own = new Dictionary<int, NMatrix>();
+            for (var b = 0; b < names.Length; b++)
+            {
+                if (joints.TryGetValue(names[b], out var joint))
+                {
+                    own.TryAdd(joint, binds[b]);
+                }
+            }
+
+            var result = new NMatrix[restWorld.Length];
+            var done = new bool[restWorld.Length];
+
+            NMatrix Pose(int j)
+            {
+                if (done[j])
+                {
+                    return result[j];
+                }
+
+                var parent = j < parents.Length ? parents[j] : -1;
+                if (own.TryGetValue(j, out var bind))
+                {
+                    result[j] = bind;
+                }
+                else if (parent >= 0 && NMatrix.Invert(restWorld[parent], out var parentInverse))
+                {
+                    // the rig's local transform, under where the mesh has the parent
+                    result[j] = restWorld[j] * parentInverse * Pose(parent);
+                }
+                else
+                {
+                    result[j] = restWorld[j];
+                }
+
+                done[j] = true;
+                return result[j];
+            }
+
+            for (var j = 0; j < result.Length; j++)
+            {
+                Pose(j);
+            }
+
+            return result;
         }
 
         /// <summary>
