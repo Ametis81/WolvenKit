@@ -326,8 +326,18 @@ public partial class RDTAnimationPreviewViewModel
                     ApplyTwist(twist);
                     break;
 
+                // bookkeeping: pose spaces, segments, the reference pose and the stack's bounds change nothing here
                 case WolvenKit.RED4.Types.animAnimNode_PoseLsToMs:
                 case WolvenKit.RED4.Types.animAnimNode_PoseMsToLs:
+                case WolvenKit.RED4.Types.animAnimNode_ReferencePoseTerminator:
+                case WolvenKit.RED4.Types.animAnimNode_SharedMetaPose:
+                case WolvenKit.RED4.Types.animAnimNode_ConditionalSegmentBegin:
+                case WolvenKit.RED4.Types.animAnimNode_ConditionalSegmentEnd:
+                case WolvenKit.RED4.Types.animAnimNode_SkipPerformanceModeBegin:
+                case WolvenKit.RED4.Types.animAnimNode_SkipPerformanceModeEnd:
+                case WolvenKit.RED4.Types.animAnimNode_StackTransformsShrinker:
+                case WolvenKit.RED4.Types.animAnimNode_StackTracksExtender:
+                case WolvenKit.RED4.Types.animAnimNode_StackTracksShrinker:
                 case animAnimNode_Output:
                     break;
 
