@@ -649,12 +649,13 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
+        var world = WorldForBody();
         NMatrix[]? deformed = null;
         if (ShowMuscles && _deformEvaluator is not null)
         {
             try
             {
-                deformed = _deformEvaluator.Evaluate(_world);
+                deformed = _deformEvaluator.Evaluate(world);
             }
             catch (Exception ex)
             {
@@ -664,9 +665,44 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        _body.Skin(_world, deformed, out var positions, out var normals);
+        _body.Skin(world, deformed, out var positions, out var normals);
         geometry.Positions = positions;
         geometry.Normals = normals;
+    }
+
+    private static readonly string[] s_eyeJoints = ["LeftEye", "RightEye"];
+
+    private NMatrix[] _bodyWorld = [];
+
+    /// <summary>
+    /// The joints' pose for the body: the animation's, but the eyes kept at their rest pose under the head. In the
+    /// game the face rig moves the eyes, not the body's animation; poses made in Blender often carry eye joints
+    /// turned about 120° (another bone orientation), which look fine in the game but would turn eyelids and brows
+    /// inside out here.
+    /// </summary>
+    private NMatrix[] WorldForBody()
+    {
+        if (_bodyWorld.Length != _world.Length)
+        {
+            _bodyWorld = new NMatrix[_world.Length];
+        }
+
+        Array.Copy(_world, _bodyWorld, _world.Length);
+        for (var j = 0; j < _joints.Length && j < _world.Length; j++)
+        {
+            var parent = j < _parents.Length ? _parents[j] : -1;
+            if (parent < 0 || parent >= _world.Length ||
+                !s_eyeJoints.Contains(_joints[j].Name ?? "", StringComparer.OrdinalIgnoreCase) ||
+                !NMatrix.Invert(_joints[parent].WorldMatrix, out var parentRestInverse))
+            {
+                continue;
+            }
+
+            // rest relative to the parent, on the parent's animated pose
+            _bodyWorld[j] = _joints[j].WorldMatrix * parentRestInverse * _bodyWorld[parent];
+        }
+
+        return _bodyWorld;
     }
 
     /// <summary>The vertices of one or more meshes with their bone weights, ready to be posed.</summary>
