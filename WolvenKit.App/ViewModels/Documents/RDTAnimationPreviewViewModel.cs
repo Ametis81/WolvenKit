@@ -421,13 +421,16 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         _world = new NMatrix[_joints.Length];
         _worldDone = new bool[_joints.Length];
-        // parents come first in the game's rigs; a helper's children are helpers too
+        // parents come first in the game's rigs; a helper's children are helpers too, except the trajectory's: some
+        // rigs hang the whole body under it (a motorbike's Root -> Trajectory -> Base -> ...)
         _helpers = new bool[_joints.Length];
         _roots = new bool[_joints.Length];
         for (var i = 0; i < _joints.Length; i++)
         {
-            _roots[i] = _parents[i] < 0;
-            _helpers[i] = !_roots[i] && (IsHelperName(_joints[i].Name) || (_parents[i] < i && _helpers[_parents[i]]));
+            var parent = _parents[i];
+            _roots[i] = parent < 0;
+            _helpers[i] = !_roots[i] && (IsHelperName(_joints[i].Name) ||
+                                         (parent < i && _helpers[parent] && !IsTrajectory(_joints[parent].Name)));
         }
 
         _samplers = [];
@@ -702,8 +705,11 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     /// <summary>
     /// Bones that are not part of the body: the trajectory and reference joint, weapon slots, and the player rigs'
     /// control rig (Torso_* groups and IK / pole vector joints, arms_* spaces, arm_* / leg_* IK targets, weapon aim).
-    /// Their children are helpers too.
+    /// Their children are helpers too (but not the trajectory's).
     /// </summary>
+    private static bool IsTrajectory(string? name) =>
+        string.Equals(name, "Trajectory", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsHelperName(string? name)
     {
         if (string.IsNullOrEmpty(name))
