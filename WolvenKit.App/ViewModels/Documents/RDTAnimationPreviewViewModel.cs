@@ -469,6 +469,49 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         Time = Math.Min(Duration, (Math.Round(Time * FramesPerSecond) + 1) / FramesPerSecond);
     }
 
+    /// <summary>
+    /// One step back or forward (the A / D keys, as in Blender): a frame of an animation, or the previous / next
+    /// entry of the list for a static pose.
+    /// </summary>
+    public void Step(int direction)
+    {
+        if (SelectedClip is { IsPose: true } || SelectedClip is null)
+        {
+            var clips = FilteredClips;
+            if (clips.Count == 0)
+            {
+                return;
+            }
+
+            var index = SelectedClip is null ? -1 : IndexOf(clips, SelectedClip);
+            index = Math.Clamp(index + direction, 0, clips.Count - 1);
+            SelectedClip = clips[index];
+            return;
+        }
+
+        if (direction < 0)
+        {
+            PreviousFrame();
+        }
+        else
+        {
+            NextFrame();
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<AnimationPreviewClip> clips, AnimationPreviewClip clip)
+    {
+        for (var i = 0; i < clips.Count; i++)
+        {
+            if (ReferenceEquals(clips[i], clip))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     #endregion
 
     #region pose

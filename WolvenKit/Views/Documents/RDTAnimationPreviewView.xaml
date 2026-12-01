@@ -87,14 +87,14 @@
                             Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                             Padding="8,2"
                             Content="&lt;"
-                            ToolTip="Previous frame"
+                            ToolTip="Previous frame (A)"
                             Command="{Binding PreviousFrameCommand}" />
                         <ToggleButton
                             Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                             Padding="12,2"
                             MinWidth="60"
                             IsChecked="{Binding IsPlaying}"
-                            ToolTip="Play / pause">
+                            ToolTip="Play / pause (Space)">
                             <ToggleButton.Style>
                                 <Style
                                     TargetType="ToggleButton"
@@ -112,7 +112,7 @@
                             Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                             Padding="8,2"
                             Content="&gt;"
-                            ToolTip="Next frame"
+                            ToolTip="Next frame (D)"
                             Command="{Binding NextFrameCommand}" />
                         <CheckBox
                             Margin="12,0,0,0"
@@ -152,6 +152,7 @@
             <Grid>
                 <hx:Viewport3DX
                     x:Name="hxViewport"
+                    Focusable="True"
                     BackgroundColor="{DynamicResource WolvenKitViewportBackgroundColor}"
                     Camera="{Binding Camera}"
                     CoordinateSystemLabelForeground="{DynamicResource PrimaryTextColor}"

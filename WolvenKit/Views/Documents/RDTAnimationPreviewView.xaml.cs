@@ -1,5 +1,7 @@
 using System;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 using WolvenKit.App.ViewModels.Documents;
 
@@ -16,6 +18,36 @@ namespace WolvenKit.Views.Documents
         {
             InitializeComponent();
             DataContextChanged += (_, _) => Attach(DataContext as RDTAnimationPreviewViewModel);
+            PreviewKeyDown += OnPreviewKeyDown;
+
+            // the keys work after a click in the viewport too
+            hxViewport.PreviewMouseDown += (_, _) => hxViewport.Focus();
+        }
+
+        // as in Blender: Space plays / pauses, A / D step back / forward (a frame, or the previous / next pose);
+        // not while typing in the filter
+        private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (_viewModel is null || e.OriginalSource is TextBoxBase || Keyboard.Modifiers != ModifierKeys.None)
+            {
+                return;
+            }
+
+            switch (e.Key)
+            {
+                case Key.Space:
+                    _viewModel.TogglePlayCommand.Execute(null);
+                    e.Handled = true;
+                    break;
+                case Key.A:
+                    _viewModel.Step(-1);
+                    e.Handled = true;
+                    break;
+                case Key.D:
+                    _viewModel.Step(1);
+                    e.Handled = true;
+                    break;
+            }
         }
 
         private void Attach(RDTAnimationPreviewViewModel viewModel)
