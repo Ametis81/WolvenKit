@@ -56,8 +56,9 @@
                                     <CheckBox
                                         Margin="0,1"
                                         IsChecked="{Binding IsVisible}"
-                                        IsEnabled="{Binding IsFound}"
-                                        ToolTip="{Binding Path}">
+                                        IsEnabled="{Binding IsEnabled}"
+                                        ToolTip="{Binding Path}"
+                                        ToolTipService.ShowOnDisabled="True">
                                         <TextBlock Text="{Binding Name}" />
                                     </CheckBox>
                                 </DataTemplate>

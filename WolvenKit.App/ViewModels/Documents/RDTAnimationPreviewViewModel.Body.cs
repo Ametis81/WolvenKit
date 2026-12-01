@@ -85,7 +85,10 @@ public partial class RDTAnimationPreviewViewModel
     private static readonly (string[] RigNames, BodyPreset Preset)[] s_npcBodies =
     [
         (["woman_base", "woman_average"], new("NPC woman average (wa)",
-            [NpcBodies + @"woman_average\t0_000_wa_base__full.mesh", NpcHead("wa"), NpcWomanFlatFeet])),
+            [NpcBodies + @"woman_average\t0_000_wa_base__full.mesh", NpcHead("wa"),
+             NpcWomanFlatFeet, NpcWomanPlatformFlatFeet, NpcWomanFlatFeetHq])),
+        // its meshes are in woman_average's _old_to_delete folder: left out where a game version no longer has them
+        (["woman_fat"], new("NPC woman fat (waf)", [NpcWomanFatBody, NpcHead("waf")])),
         (["woman_small"], new("NPC woman small (ws)",
             [NpcBodies + @"woman_small\t0_000_ws_base__full.mesh", NpcHead("ws")])),
         (["woman_big"], new("NPC woman big (wba)",
@@ -112,9 +115,27 @@ public partial class RDTAnimationPreviewViewModel
     /// calves and feet submeshes (the same 260 / 396 / 848 vertices). The game keeps it in an _old_to_delete folder,
     /// so it is an optional part: off at first, left out where a game version no longer has it.
     /// </summary>
+    // The flat feet are in woman_average's _old_to_delete folder, still used by the game: cs_platform_flat by the crowd
+    // appearances (woman_average.app, citizen__*_wa.app), cs_flat_hql by close-ups (Panam's shower).
     private const string NpcWomanFlatFeet = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_flat.mesh";
+    private const string NpcWomanPlatformFlatFeet = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_platform_flat.mesh";
+    private const string NpcWomanFlatFeetHq = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_flat_hql.mesh";
 
-    private static readonly HashSet<string> s_optionalParts = new(StringComparer.OrdinalIgnoreCase) { NpcWomanFlatFeet };
+    private const string NpcWomanFatBody = NpcBodies + @"woman_average\_old_to_delete\t0_000_waf_base__full.mesh";
+
+    /// <summary>Parts off at first (left out where missing).</summary>
+    private static readonly HashSet<string> s_optionalParts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        NpcWomanFlatFeet,
+        NpcWomanPlatformFlatFeet,
+        NpcWomanFlatFeetHq,
+    };
+
+    /// <summary>Parts left out where a game version no longer has them (shown otherwise).</summary>
+    private static readonly HashSet<string> s_partsIfPresent = new(StringComparer.OrdinalIgnoreCase)
+    {
+        NpcWomanFatBody,
+    };
 
     /// <summary>
     /// An NPC body type's base head: head\&lt;type&gt;\h0_000_&lt;type&gt;_c__basehead\h0_000_&lt;type&gt;_c__basehead.mesh. Some
@@ -158,7 +179,17 @@ public partial class RDTAnimationPreviewViewModel
 
         public bool IsFound => Mesh is not null;
 
+        /// <summary>A legs / feet mesh: one of them is shown at a time, as each replaces the body's feet.</summary>
+        public bool IsFeet { get; } = IsFeetMesh(path);
+
+        public bool IsEnabled => IsFound && !IsLocked;
+
         [ObservableProperty] private bool _isVisible = true;
+
+        /// <summary>Another legs / feet mesh is shown: uncheck it first.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsEnabled))]
+        private bool _isLocked;
     }
 
     /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
@@ -339,7 +370,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             var (found, mesh) = FindMesh(path);
             var optional = s_optionalParts.Contains(path);
-            if (optional && mesh is null)
+            if (mesh is null && (optional || s_partsIfPresent.Contains(path)))
             {
                 continue;
             }
@@ -349,6 +380,7 @@ public partial class RDTAnimationPreviewViewModel
             BodyParts.Add(part);
         }
 
+        LockOtherFeet();
         await BuildBodyAsync();
     }
 
@@ -356,7 +388,18 @@ public partial class RDTAnimationPreviewViewModel
     {
         if (e.PropertyName == nameof(BodyPart.IsVisible))
         {
+            LockOtherFeet();
             _ = BuildBodyAsync();
+        }
+    }
+
+    /// <summary>While a legs / feet mesh is shown, the other hidden ones can't be checked (they would be doubled).</summary>
+    private void LockOtherFeet()
+    {
+        var anyShown = BodyParts.Any(p => p.IsFeet && p.IsVisible && p.IsFound);
+        foreach (var part in BodyParts.Where(p => p.IsFeet))
+        {
+            part.IsLocked = anyShown && !part.IsVisible;
         }
     }
 
