@@ -11,7 +11,7 @@ using HelixToolkit.Wpf.SharpDX;
 using WolvenKit.Common.Interfaces;
 using WolvenKit.Core.Interfaces;
 using animAnimSet = WolvenKit.RED4.Types.animAnimSet;
-using animAnimationType = WolvenKit.RED4.Types.animAnimationType;
+using animAnimationType = WolvenKit.RED4.Types.Enums.animAnimationType;
 using animRig = WolvenKit.RED4.Types.animRig;
 using DxVector3 = SharpDX.Vector3;
 using GltfAnimation = SharpGLTF.Schema2.Animation;
