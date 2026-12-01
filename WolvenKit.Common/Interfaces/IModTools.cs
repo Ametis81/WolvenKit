@@ -78,10 +78,12 @@ namespace WolvenKit.Common.Interfaces
 
         /// <summary>
         /// Decodes the animations of an .anims file into <paramref name="gltfModel"/> (with the rig as the skin
-        /// "Armature" when <paramref name="includeRig"/> is set), as the glTF export does.
+        /// "Armature" when <paramref name="includeRig"/> is set), as the glTF export does. Messages go to
+        /// <paramref name="logger"/> when given, else to the app's log.
         /// </summary>
         public bool GetAnimation(CR2WFile animsFile, CR2WFile rigFile, string animsFileName, ref SharpGLTF.Schema2.ModelRoot gltfModel,
-            bool includeRig = true, bool additiveAddRelative = true, bool incRootMotion = true);
+            bool includeRig = true, bool additiveAddRelative = true, bool incRootMotion = true,
+            WolvenKit.Core.Interfaces.ILoggerService? logger = null);
 
         public void ClearFileLookup();
     }

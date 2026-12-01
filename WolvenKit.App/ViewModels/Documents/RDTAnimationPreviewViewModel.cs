@@ -63,6 +63,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     private readonly animAnimSet _animSet;
     private readonly ILoggerService _loggerService;
     private readonly IModTools _modTools;
+    private readonly PreviewLogger _quietLogger;
 
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
@@ -88,6 +89,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         _animSet = animSet;
         _loggerService = loggerService;
         _modTools = modTools;
+        _quietLogger = new PreviewLogger(loggerService);
 
         EffectsManager = new DefaultEffectsManager();
         Camera = new PerspectiveCamera
@@ -217,7 +219,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             var model = await Task.Run(() =>
             {
                 var gltf = GltfModel.CreateModel();
-                return _modTools.GetAnimation(animsFile, rigFile!, fileName, ref gltf, true, true, rootMotion) ? gltf : null;
+                return _modTools.GetAnimation(animsFile, rigFile!, fileName, ref gltf, true, true, rootMotion,
+                    _quietLogger) ? gltf : null;
             });
 
             if (_disposed)
@@ -520,6 +523,43 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         return new LineGeometry3D { Positions = positions, Indices = indices };
+    }
+
+    /// <summary>
+    /// The decoder's messages are written for the glTF export ("Found 17 animations to export", root motion
+    /// conflicts that only matter when re-importing...): the preview keeps only the errors.
+    /// </summary>
+    private sealed class PreviewLogger : ILoggerService
+    {
+        private readonly ILoggerService _log;
+
+        public PreviewLogger(ILoggerService log) => _log = log;
+
+        public WolvenKit.Common.LoggerVerbosity LoggerVerbosity => _log.LoggerVerbosity;
+
+        public void SetLoggerVerbosity(WolvenKit.Common.LoggerVerbosity verbosity)
+        {
+        }
+
+        public void Info(string s)
+        {
+        }
+
+        public void Warning(string s)
+        {
+        }
+
+        public void Success(string msg)
+        {
+        }
+
+        public void Debug(string msg)
+        {
+        }
+
+        public void Error(string msg) => _log.Error($"Animation preview: {msg}");
+
+        public void Error(Exception exception) => _log.Error(exception);
     }
 
     /// <summary>The curves of one joint in one animation; the rig's local transform where a curve is missing.</summary>
