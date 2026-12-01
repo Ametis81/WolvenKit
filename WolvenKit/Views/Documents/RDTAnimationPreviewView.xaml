@@ -52,12 +52,14 @@
                         <ItemsControl ItemsSource="{Binding BodyParts}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
+                                    <!-- a TextBlock: as plain content, the first "_" would become an access key and vanish -->
                                     <CheckBox
                                         Margin="0,1"
-                                        Content="{Binding Name}"
                                         IsChecked="{Binding IsVisible}"
                                         IsEnabled="{Binding IsFound}"
-                                        ToolTip="{Binding Path}" />
+                                        ToolTip="{Binding Path}">
+                                        <TextBlock Text="{Binding Name}" />
+                                    </CheckBox>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
