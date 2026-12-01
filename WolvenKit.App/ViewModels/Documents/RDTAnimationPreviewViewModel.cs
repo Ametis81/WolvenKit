@@ -293,10 +293,28 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         {
             var rigPath = _animSet.Rig.DepotPath;
             var rigFile = Parent.GetFileFromDepotPathOrCache(rigPath);
+
+            // opened while the game's archives are still loading: the lookup failed (and the document cached the
+            // miss), so look again for a while before giving up
+            for (var attempt = 0; rigFile?.RootChunk is not animRig && attempt < 15 && !_disposed; attempt++)
+            {
+                Status = $"Waiting for the rig: {rigPath.GetResolvedText() ?? rigPath.ToString()}";
+                await Task.Delay(2000);
+                lock (Parent.Files)
+                {
+                    Parent.Files.Remove(rigPath);
+                }
+
+                rigFile = Parent.GetFileFromDepotPathOrCache(rigPath);
+            }
+
             if (rigFile?.RootChunk is not animRig)
             {
                 Status = $"Rig not found: {rigPath.GetResolvedText() ?? rigPath.ToString()}";
                 _loggerService.Warning($"Animation preview: {Status}");
+
+                // shown again later: try again
+                _loadStarted = false;
                 return;
             }
 
