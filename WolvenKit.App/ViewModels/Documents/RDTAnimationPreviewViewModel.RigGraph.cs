@@ -11,7 +11,7 @@ namespace WolvenKit.App.ViewModels.Documents;
 /// <summary>
 /// A vehicle's own animation graph (rig\&lt;rig&gt;.animgraph beside its rig): after the animation it runs constraints
 /// on the rig's bones, e.g. a motorbike's swingarm (axle_back) aimed at its rear wheel, the front fork's spring turned
-/// with the suspension. Those constraints run on the animated skeleton like the deformation graph's; the nodes driven by
+/// with the suspension, a car's brake calipers and swingarms at their wheel's height. Those constraints run on the animated skeleton like the deformation graph's; the nodes driven by
 /// the game (suspension, steering, throttle, wheel spin) are left out.
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
@@ -38,6 +38,7 @@ public partial class RDTAnimationPreviewViewModel
         typeof(Types.animAnimNode_TwistConstraint),
         typeof(Types.animAnimNode_SetBoneTransform),
         typeof(Types.animAnimNode_TranslationLimit),
+        typeof(Types.animAnimNode_DirectConnConstraint),
     };
 
     /// <summary>A vehicle rig's graph, once the skeleton is set up; none for other rigs.</summary>
@@ -51,17 +52,38 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        var graphPath = Path.ChangeExtension(rigPath!, ".animgraph");
+        // rig\<rig>.animgraph (v_sportbike1_yaiba_kusanagi), rig\<rig>_anim_graph.animgraph (thorton_galena)
+        var stem = Path.Combine(Path.GetDirectoryName(rigPath!) ?? "", Path.GetFileNameWithoutExtension(rigPath!));
         try
         {
-            if (Parent.GetFileFromDepotPathOrCache(graphPath)?.RootChunk is not Types.animAnimGraph graph)
+            Types.animAnimGraph? graph = null;
+            var graphPath = "";
+            foreach (var candidate in new[] { stem + ".animgraph", stem + "_anim_graph.animgraph" })
+            {
+                if (Parent.GetFileFromDepotPathOrCache(candidate)?.RootChunk is Types.animAnimGraph found)
+                {
+                    (graph, graphPath) = (found, candidate);
+                    break;
+                }
+            }
+
+            if (graph is null)
             {
                 return;
             }
 
             var names = _joints.Select(j => j.Name ?? "").ToArray();
             var read = DeformationGraph.Read(graph, names);
-            var constraints = read.Nodes.Where(n => s_rigGraphConstraints.Contains(n.GetType())).ToList();
+            // the constraints, and the float track ones fed by a track the graph makes itself (TransformToTrack)
+            var madeTracks = read.Nodes.OfType<Types.animAnimNode_TransformToTrack>()
+                .Select(n => n.FloatTrackIndex.Name.GetResolvedText())
+                .OfType<string>()
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var constraints = read.Nodes
+                .Where(n => s_rigGraphConstraints.Contains(n.GetType()) ||
+                            (n is Types.animAnimNode_FloatTrackDirectConnConstraint fromTrack &&
+                             madeTracks.Contains(fromTrack.FloatTrackIndex.Name.GetResolvedText() ?? "")))
+                .ToList();
             if (constraints.Count == 0)
             {
                 return;
