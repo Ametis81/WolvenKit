@@ -63,14 +63,35 @@ public partial class RDTAnimationPreviewViewModel
                 PlayerMan + @"fpp\a0_000_pma_fpp__full_r.mesh",
             ]),
         ]),
-        ("woman_base", [new("NPC woman (wa)", [
-            @"base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh",
+    ];
+
+    private const string NpcBodies = @"base\characters\common\base_bodies\";
+
+    /// <summary>
+    /// The NPC bodies (paths from the game's base_bodies folders). All of them are offered for every rig that is not
+    /// the player's, the one of the rig first: the rigs named after them, the woman ones checked before the man ones
+    /// ("woman_base" contains "man_base"). The heads are added where their base head is known.
+    /// </summary>
+    private static readonly (string[] RigNames, BodyPreset Preset)[] s_npcBodies =
+    [
+        (["woman_base", "woman_average"], new("NPC woman average (wa)", [
+            NpcBodies + @"woman_average\t0_000_wa_base__full.mesh",
             @"base\characters\head\wa\h0_000_wa_c__basehead\h0_000_wa__basehead.mesh",
-        ])]),
-        ("man_base", [new("NPC man (ma)", [
-            @"base\characters\common\base_bodies\man_average\t0_000_ma_base__full.mesh",
+        ])),
+        (["woman_small"], new("NPC woman small (ws)", [NpcBodies + @"woman_small\t0_000_ws_base__full.mesh"])),
+        (["woman_big"], new("NPC woman big (wba)", [NpcBodies + @"man_big\t0_000_wba_base__full.mesh"])),
+        (["man_base", "man_average"], new("NPC man average (ma)", [
+            NpcBodies + @"man_average\t0_000_ma_base__full.mesh",
             @"base\characters\head\ma\h0_000_ma_c__basehead\h0_000_ma__basehead.mesh",
-        ])]),
+        ])),
+        (["man_big"], new("NPC man big (mb)", [
+            NpcBodies + @"man_big\t0_000_mb_base__full.mesh",
+            @"base\characters\head\mb\h0_000_mb_c__basehead\h0_000_mb_c__basehead.mesh",
+        ])),
+        ([], new("NPC man big, alt (mba)", [NpcBodies + @"man_big\t0_000_mba_base__full.mesh"])),
+        (["man_fat"], new("NPC man fat (mf)", [NpcBodies + @"man_fat\t0_000_mf_base__full.mesh"])),
+        (["man_massive"], new("NPC man massive (mm)", [NpcBodies + @"man_massive\t0_000_mm_base__full_head.mesh"])),
+        (["man_child", "child"], new("NPC child (mc)", [NpcBodies + @"man_child\t0_000_mc_base__full.mesh"])),
     ];
 
     /// <summary>A set of meshes for a rig, as listed in the body choice.</summary>
@@ -154,7 +175,10 @@ public partial class RDTAnimationPreviewViewModel
         SpecularShininess = 20f,
     };
 
-    /// <summary>The bodies for a rig, or none for a rig without a known body.</summary>
+    /// <summary>
+    /// The bodies for a rig: the player's (third / first person) for the player rigs; else every NPC body, the rig's
+    /// own first.
+    /// </summary>
     private static BodyPreset[] PresetsFor(string? rigPath)
     {
         var name = Path.GetFileNameWithoutExtension(rigPath ?? "");
@@ -166,7 +190,10 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        return [];
+        var own = s_npcBodies.FirstOrDefault(b => b.RigNames.Any(n => name.Contains(n, StringComparison.OrdinalIgnoreCase))).Preset;
+        return own is null
+            ? [.. s_npcBodies.Select(b => b.Preset)]
+            : [own, .. s_npcBodies.Select(b => b.Preset).Where(p => p != own)];
     }
 
     /// <summary>First person animations (the file or most of its animations named *fpp*) get the first person body.</summary>
