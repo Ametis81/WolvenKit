@@ -13,13 +13,15 @@ namespace WolvenKit.App.ViewModels.Documents;
 
 /// <summary>
 /// Vehicles' animations (doors, engines, guns, wheels...): their meshes are skinned to the vehicle's rig like a body, so
-/// the same skinning shows them. The bodies are the appearances of the vehicle's .app files, next to its own rig
-/// (base\vehicles\special\av_zetatech_atlus\rig\..rig -> ..\av_zetatech_atlus\**.app). A shared rig (base_rig\..) has
-/// no vehicle of its own: its meshes are entered under Parts.
+/// the same skinning shows them. The bodies are the appearances of the vehicle's .app files: for its own rig
+/// (base\vehicles\special\av_zetatech_atlus\rig\..rig), the ones in base\vehicles\appearances named after it
+/// (special\zetatech_atlus.app, zetatech_bombus__basic.app for av_zetatech_bombus) or in its own folder. A shared rig
+/// (base_rig\..) has no vehicle of its own: its meshes are entered under Parts.
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
 {
     private const string VehiclesFolder = @"base\vehicles\";
+    private const string VehicleAppearancesFolder = @"base\vehicles\appearances\";
 
     /// <summary>.app files read at most for one vehicle (each appearance is a body).</summary>
     private const int MaxVehicleApps = 4;
@@ -96,20 +98,46 @@ public partial class RDTAnimationPreviewViewModel
         ApplyPresets(presets);
     }
 
-    /// <summary>The .app files in the vehicle's folder (game, mods), first the ones named like the vehicle.</summary>
+    /// <summary>
+    /// The vehicle's .app files (game, mods): in base\vehicles\appearances, the ones named after it (the vehicle's name
+    /// without its type prefix, up to "__": av_zetatech_atlus -> zetatech_atlus.app, zetatech_atlus__basic.app), then
+    /// the ones in its own folder.
+    /// </summary>
     private List<string> VehicleAppPaths(string folder)
     {
         var prefix = folder.TrimEnd('\\') + @"\";
         var vehicle = Path.GetFileName(folder.TrimEnd('\\'));
-        return _archiveManager.Search(prefix.ToLowerInvariant(), ArchiveManagerScope.Everywhere)
-            .Select(f => f.FileName)
-            .Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
-                        n.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+
+        var named = AppsIn(VehicleAppearancesFolder)
+            .Where(n => IsNamedAfter(vehicle, n))
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
+        var own = AppsIn(prefix).OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
+        return named.Concat(own)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(n => Path.GetFileName(n).Contains(vehicle, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(n => n, StringComparer.OrdinalIgnoreCase)
             .Take(MaxVehicleApps)
             .ToList();
+
+        IEnumerable<string> AppsIn(string path) =>
+            _archiveManager.Search(path.ToLowerInvariant(), ArchiveManagerScope.Everywhere)
+                .Select(f => f.FileName)
+                .Where(n => n.StartsWith(path, StringComparison.OrdinalIgnoreCase) &&
+                            n.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>zetatech_atlus.app or zetatech_atlus__basic.app for av_zetatech_atlus (the name, or its end after "_").</summary>
+    private static bool IsNamedAfter(string vehicle, string appPath)
+    {
+        var name = Path.GetFileNameWithoutExtension(appPath);
+        var cut = name.IndexOf("__", StringComparison.Ordinal);
+        if (cut > 0)
+        {
+            name = name[..cut];
+        }
+
+        return name.Length > 0 &&
+               (vehicle.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+                vehicle.EndsWith("_" + name, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
