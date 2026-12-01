@@ -407,7 +407,13 @@ public partial class RDTAnimationPreviewViewModel
                 details.Add($"Not found: {string.Join(", ", missing)}");
             }
 
-            details.Add(deformRig.Parents.Count > 0 ? "Deformation rig used" : "No deformation rig found");
+            details.Add(deformRig.Parents.Count > 0
+                ? $"Deformation rigs: {string.Join(", ", UsedDeformationRigs.Select(Path.GetFileName))}"
+                : "No deformation rig found");
+            if (!string.IsNullOrWhiteSpace(DeformationRigPath) && !UsedDeformationRigs.Contains(DeformationRigPath.Trim()))
+            {
+                details.Add($"Picked deformation rig not found: {DeformationRigPath.Trim()}");
+            }
             details.Add(deformGraph?.Summary ?? "No deformation graph found");
             if (_deformEvaluator is not null && body.GraphBones > 0)
             {
@@ -460,48 +466,83 @@ public partial class RDTAnimationPreviewViewModel
             return result;
         }
 
+        // the rig picked for the preview first: its bones win, the body type's own rigs fill in the rest
+        UsedDeformationRigs.Clear();
+        if (!string.IsNullOrWhiteSpace(DeformationRigPath))
+        {
+            ReadDeformationRig(DeformationRigPath.Trim(), parents, locals);
+        }
+
         foreach (var (sourceFolder, sourceRig, subfolders) in DeformationSources())
         {
             foreach (var suffix in s_deformationRigSuffixes)
             {
                 foreach (var subfolder in subfolders)
                 {
-                    var path = Path.Combine(sourceFolder, subfolder, sourceRig + suffix + ".rig");
-                    try
+                    if (ReadDeformationRig(Path.Combine(sourceFolder, subfolder, sourceRig + suffix + ".rig"), parents, locals))
                     {
-                        if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not animRig rig)
-                        {
-                            continue;
-                        }
-
-                        for (var i = 0; i < rig.BoneNames.Count && i < rig.BoneParentIndexes.Count; i++)
-                        {
-                            var parent = (int)rig.BoneParentIndexes[i];
-                            if (parent >= 0 && parent < rig.BoneNames.Count &&
-                                rig.BoneNames[i].GetResolvedText() is { } name &&
-                                rig.BoneNames[parent].GetResolvedText() is { } parentName)
-                            {
-                                parents.TryAdd(name, parentName);
-                            }
-
-                            if (i < rig.BoneTransforms.Count && rig.BoneNames[i].GetResolvedText() is { } boneName &&
-                                rig.BoneTransforms[i] is { } t)
-                            {
-                                locals.TryAdd(boneName, LocalTransforms(t));
-                            }
-                        }
-
                         break;
-                    }
-                    catch (Exception ex)
-                    {
-                        _loggerService.Error(ex);
                     }
                 }
             }
         }
 
         return result;
+    }
+
+    /// <summary>The deformation rigs read for the body, for its details.</summary>
+    private List<string> UsedDeformationRigs { get; } = [];
+
+    /// <summary>Adds a deformation rig's bones (parents and transforms) not added yet; false where there is none.</summary>
+    private bool ReadDeformationRig(string path, Dictionary<string, string> parents,
+        Dictionary<string, (NMatrix Unscaled, NMatrix Scaled)> locals)
+    {
+        try
+        {
+            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not animRig rig)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < rig.BoneNames.Count && i < rig.BoneParentIndexes.Count; i++)
+            {
+                var parent = (int)rig.BoneParentIndexes[i];
+                if (parent >= 0 && parent < rig.BoneNames.Count &&
+                    rig.BoneNames[i].GetResolvedText() is { } name &&
+                    rig.BoneNames[parent].GetResolvedText() is { } parentName)
+                {
+                    parents.TryAdd(name, parentName);
+                }
+
+                if (i < rig.BoneTransforms.Count && rig.BoneNames[i].GetResolvedText() is { } boneName &&
+                    rig.BoneTransforms[i] is { } t)
+                {
+                    locals.TryAdd(boneName, LocalTransforms(t));
+                }
+            }
+
+            UsedDeformationRigs.Add(path);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _loggerService.Error(ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A deformation rig picked for the preview (a body mod's, from the project or the game); empty: the body type's
+    /// own. Its graph is the .animgraph of the same name beside it, if there is one.
+    /// </summary>
+    [ObservableProperty] private string _deformationRigPath = "";
+
+    partial void OnDeformationRigPathChanged(string value)
+    {
+        if (_joints.Length > 0)
+        {
+            _ = BuildBodyAsync();
+        }
     }
 
     /// <summary>

@@ -35,36 +35,43 @@ public partial class RDTAnimationPreviewViewModel
     /// </summary>
     private DeformationGraph? LoadDeformationGraph(DeformationRig rig)
     {
+        // a picked deformation rig's own graph first
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(DeformationRigPath))
+        {
+            candidates.Add(Path.ChangeExtension(DeformationRigPath.Trim(), ".animgraph"));
+        }
+
         foreach (var (folder, rigName, subfolders) in DeformationSources())
         {
-            if (folder.Equals(PlayerRigs, StringComparison.OrdinalIgnoreCase))
+            if (!folder.Equals(PlayerRigs, StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                candidates.AddRange(subfolders.Select(subfolder =>
+                    Path.Combine(folder, subfolder, rigName + "_deformations.animgraph")));
+            }
+        }
+
+        foreach (var path in candidates)
+        {
+            if (path == _deformationGraphPath)
+            {
+                return _deformationGraph;
             }
 
-            foreach (var subfolder in subfolders)
+            try
             {
-                var path = Path.Combine(folder, subfolder, rigName + "_deformations.animgraph");
-                if (path == _deformationGraphPath)
+                if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not animAnimGraph graph)
                 {
-                    return _deformationGraph;
+                    continue;
                 }
 
-                try
-                {
-                    if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not animAnimGraph graph)
-                    {
-                        continue;
-                    }
-
-                    _deformationGraphPath = path;
-                    _deformationGraph = DeformationGraph.Read(graph, rig.Parents.Keys.Concat(rig.Parents.Values));
-                    return _deformationGraph;
-                }
-                catch (Exception ex)
-                {
-                    _loggerService.Error(ex);
-                }
+                _deformationGraphPath = path;
+                _deformationGraph = DeformationGraph.Read(graph, rig.Parents.Keys.Concat(rig.Parents.Values));
+                return _deformationGraph;
+            }
+            catch (Exception ex)
+            {
+                _loggerService.Error(ex);
             }
         }
 

@@ -63,6 +63,15 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <TextBlock
+                            Margin="0,6,0,0"
+                            Text="Deformation rig (empty: the body type's own)"
+                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <TextBox
+                            Margin="0,2,0,0"
+                            Text="{Binding DeformationRigPath, UpdateSourceTrigger=LostFocus}"
+                            TextWrapping="Wrap"
+                            ToolTip="A deformation rig from the project or the game (a body mod's, a breasts rig, ...). Its bones replace the body type's own ones of the same name; a .animgraph of the same name beside it is used as the deformation graph. Press Enter or leave the box to apply." />
                     </StackPanel>
                 </Expander>
                 <TextBlock
