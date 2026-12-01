@@ -1,0 +1,561 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HelixToolkit.SharpDX.Core;
+using HelixToolkit.Wpf.SharpDX;
+using WolvenKit.Common.Interfaces;
+using WolvenKit.Core.Interfaces;
+using animAnimSet = WolvenKit.RED4.Types.animAnimSet;
+using animAnimationType = WolvenKit.RED4.Types.animAnimationType;
+using animRig = WolvenKit.RED4.Types.animRig;
+using DxVector3 = SharpDX.Vector3;
+using GltfAnimation = SharpGLTF.Schema2.Animation;
+using GltfModel = SharpGLTF.Schema2.ModelRoot;
+using GltfNode = SharpGLTF.Schema2.Node;
+using NMatrix = System.Numerics.Matrix4x4;
+using NQuaternion = System.Numerics.Quaternion;
+using NVector3 = System.Numerics.Vector3;
+
+namespace WolvenKit.App.ViewModels.Documents;
+
+/// <summary>One animation of the .anims file, as listed in the preview.</summary>
+public sealed class AnimationPreviewClip
+{
+    public AnimationPreviewClip(string name, float duration, string kind, GltfAnimation animation)
+    {
+        Name = name;
+        Duration = duration;
+        Kind = kind;
+        Animation = animation;
+    }
+
+    public string Name { get; }
+
+    /// <summary>Seconds.</summary>
+    public float Duration { get; }
+
+    /// <summary>"Normal", "Additive"... (animAnimation.animationType).</summary>
+    public string Kind { get; }
+
+    public GltfAnimation Animation { get; }
+
+    public string Details => Kind == nameof(animAnimationType.Normal)
+        ? $"{Duration:0.00} s"
+        : $"{Duration:0.00} s · {Kind}";
+}
+
+/// <summary>
+/// The "Animation Preview" tab of an .anims file: plays its animations on the skeleton of its rig.
+/// The animations are decoded the same way as the glTF export (<see cref="IModTools.GetAnimation"/>), so the preview
+/// shows what an export would contain. Only the skeleton for now; additive animations are shown on top of the rig's
+/// bind pose, as they are exported.
+/// </summary>
+public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDisposable
+{
+    /// <summary>The game's animations are sampled at 30 frames per second.</summary>
+    public const double FramesPerSecond = 30;
+
+    private readonly animAnimSet _animSet;
+    private readonly ILoggerService _loggerService;
+    private readonly IModTools _modTools;
+
+    private readonly DispatcherTimer _timer;
+    private readonly Stopwatch _clock = new();
+    private TimeSpan _lastTick;
+
+    private bool _loadStarted;
+    private bool _decodedRootMotion;
+    private bool _disposed;
+
+    // the skeleton: joints of the rig's skin, their parent joint (-1 for none) and the world matrix of
+    // a parent that is not a joint (identity when there is none)
+    private GltfNode[] _joints = [];
+    private int[] _parents = [];
+    private NMatrix[] _outerParents = [];
+    private NMatrix[] _world = [];
+    private bool[] _worldDone = [];
+
+    private JointSampler[] _samplers = [];
+
+    public RDTAnimationPreviewViewModel(animAnimSet animSet, RedDocumentViewModel file, ILoggerService loggerService,
+        IModTools modTools) : base(file, "Animation Preview")
+    {
+        _animSet = animSet;
+        _loggerService = loggerService;
+        _modTools = modTools;
+
+        EffectsManager = new DefaultEffectsManager();
+        Camera = new PerspectiveCamera
+        {
+            Position = new System.Windows.Media.Media3D.Point3D(0, 1.2, 3.5),
+            LookDirection = new System.Windows.Media.Media3D.Vector3D(0, -0.3, -3.5),
+            UpDirection = new System.Windows.Media.Media3D.Vector3D(0, 1, 0),
+            NearPlaneDistance = 0.01,
+            FarPlaneDistance = 1000,
+        };
+
+        _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
+        _timer.Tick += OnTick;
+    }
+
+    public override ERedDocumentItemType DocumentItemType => ERedDocumentItemType.W2rcBuffer;
+
+    public EffectsManager EffectsManager { get; }
+
+    public HelixToolkit.Wpf.SharpDX.Camera Camera { get; }
+
+    /// <summary>Asks the view to fit the camera to the skeleton.</summary>
+    public event EventHandler? FitRequested;
+
+    #region properties
+
+    [ObservableProperty] private LineGeometry3D? _boneLines;
+
+    [ObservableProperty] private PointGeometry3D? _jointPoints;
+
+    [ObservableProperty] private LineGeometry3D _gridLines = BuildGrid();
+
+    [ObservableProperty] private string _status = "";
+
+    [ObservableProperty] private bool _isBusy;
+
+    [ObservableProperty] private IReadOnlyList<AnimationPreviewClip> _clips = [];
+
+    [ObservableProperty] private IReadOnlyList<AnimationPreviewClip> _filteredClips = [];
+
+    [ObservableProperty] private string _filterText = "";
+
+    [ObservableProperty] private AnimationPreviewClip? _selectedClip;
+
+    /// <summary>Seconds from the start of the selected animation.</summary>
+    [ObservableProperty] private double _time;
+
+    [ObservableProperty] private double _duration;
+
+    [ObservableProperty] private bool _isPlaying;
+
+    [ObservableProperty] private bool _loop = true;
+
+    [ObservableProperty] private double _speed = 1;
+
+    /// <summary>Plays the root motion (the character moves away from the origin); off keeps it in place.</summary>
+    [ObservableProperty] private bool _rootMotion;
+
+    [ObservableProperty] private string _timeLabel = "";
+
+    public IReadOnlyList<double> Speeds { get; } = [0.1, 0.25, 0.5, 1, 1.5, 2];
+
+    #endregion
+
+    #region lifecycle
+
+    public override void Load()
+    {
+        if (!_loadStarted)
+        {
+            _loadStarted = true;
+            _ = LoadAnimationsAsync();
+            return;
+        }
+
+        if (IsPlaying)
+        {
+            StartClock();
+        }
+    }
+
+    // the tab is hidden: nothing to draw
+    public override void Unload() => StopClock();
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        StopClock();
+        _timer.Tick -= OnTick;
+        EffectsManager.Dispose();
+    }
+
+    #endregion
+
+    #region loading
+
+    private async Task LoadAnimationsAsync()
+    {
+        var keepClip = SelectedClip?.Name;
+        var keepTime = Time;
+
+        IsBusy = true;
+        IsPlaying = false;
+        _decodedRootMotion = RootMotion;
+        Status = "Decoding animations...";
+
+        try
+        {
+            var rigPath = _animSet.Rig.DepotPath;
+            var rigFile = Parent.GetFileFromDepotPathOrCache(rigPath);
+            if (rigFile?.RootChunk is not animRig)
+            {
+                Status = $"Rig not found: {rigPath.GetResolvedText() ?? rigPath.ToString()}";
+                _loggerService.Warning($"Animation preview: {Status}");
+                return;
+            }
+
+            var animsFile = Parent.Cr2wFile;
+            var fileName = FileNameForLog();
+            var rootMotion = _decodedRootMotion;
+
+            var model = await Task.Run(() =>
+            {
+                var gltf = GltfModel.CreateModel();
+                return _modTools.GetAnimation(animsFile, rigFile!, fileName, ref gltf, true, true, rootMotion) ? gltf : null;
+            });
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (model is null || !SetupSkeleton(model))
+            {
+                Status = "The animations could not be decoded (see the log).";
+                return;
+            }
+
+            var kinds = new Dictionary<string, string>();
+            foreach (var entry in _animSet.Animations)
+            {
+                if (entry.Chunk?.Animation.Chunk is { } anim && anim.Name.GetResolvedText() is { } name)
+                {
+                    kinds.TryAdd(name, ((animAnimationType)anim.AnimationType).ToString());
+                }
+            }
+
+            Clips = model.LogicalAnimations
+                .Select(a => new AnimationPreviewClip(
+                    a.Name ?? $"#{a.LogicalIndex}",
+                    a.Channels.Count > 0 ? a.Duration : 0f,
+                    kinds.TryGetValue(a.Name ?? "", out var kind) ? kind : nameof(animAnimationType.Normal),
+                    a))
+                .ToList();
+            ApplyFilter();
+            UpdatePose();
+
+            Status = $"{Clips.Count} animations · {_joints.Length} bones · rig {rigPath.GetResolvedText()}";
+
+            SelectedClip = Clips.FirstOrDefault(c => c.Name == keepClip) ?? FilteredClips.FirstOrDefault();
+            if (SelectedClip is not null && SelectedClip.Name == keepClip)
+            {
+                Time = Math.Min(keepTime, Duration);
+            }
+
+            if (keepClip is null)
+            {
+                FitRequested?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        catch (Exception ex)
+        {
+            Status = $"The animations could not be decoded: {ex.Message}";
+            _loggerService.Error(ex);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        // switched while decoding
+        if (!_disposed && _decodedRootMotion != RootMotion)
+        {
+            await LoadAnimationsAsync();
+        }
+    }
+
+    private string FileNameForLog() =>
+        string.IsNullOrEmpty(RelativeFilePath) ? "animation preview" : System.IO.Path.GetFileName(RelativeFilePath);
+
+    private bool SetupSkeleton(GltfModel model)
+    {
+        var skin = model.LogicalSkins.FirstOrDefault(s => s.Name == "Armature");
+        if (skin is null || skin.JointsCount == 0)
+        {
+            return false;
+        }
+
+        _joints = Enumerable.Range(0, skin.JointsCount).Select(i => skin.GetJoint(i).Joint).ToArray();
+
+        var indices = new Dictionary<GltfNode, int>();
+        for (var i = 0; i < _joints.Length; i++)
+        {
+            indices[_joints[i]] = i;
+        }
+
+        _parents = new int[_joints.Length];
+        _outerParents = new NMatrix[_joints.Length];
+        for (var i = 0; i < _joints.Length; i++)
+        {
+            var parent = _joints[i].VisualParent;
+            _parents[i] = parent is not null && indices.TryGetValue(parent, out var p) ? p : -1;
+            _outerParents[i] = _parents[i] < 0 && parent is not null ? parent.WorldMatrix : NMatrix.Identity;
+        }
+
+        _world = new NMatrix[_joints.Length];
+        _worldDone = new bool[_joints.Length];
+        _samplers = [];
+        return true;
+    }
+
+    partial void OnRootMotionChanged(bool value)
+    {
+        if (_loadStarted && !IsBusy)
+        {
+            _ = LoadAnimationsAsync();
+        }
+    }
+
+    #endregion
+
+    #region clip list
+
+    partial void OnFilterTextChanged(string value) => ApplyFilter();
+
+    private void ApplyFilter()
+    {
+        var filter = FilterText.Trim();
+        FilteredClips = filter.Length == 0
+            ? Clips
+            : Clips.Where(c => c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    partial void OnSelectedClipChanged(AnimationPreviewClip? value)
+    {
+        _samplers = value is null ? [] : _joints.Select(j => new JointSampler(j, value.Animation)).ToArray();
+        Duration = value?.Duration ?? 0;
+        Time = 0;
+        UpdatePose();
+    }
+
+    #endregion
+
+    #region playback
+
+    partial void OnTimeChanged(double value) => UpdatePose();
+
+    partial void OnIsPlayingChanged(bool value)
+    {
+        if (value)
+        {
+            if (!Loop && Time >= Duration)
+            {
+                Time = 0;
+            }
+
+            StartClock();
+        }
+        else
+        {
+            StopClock();
+        }
+    }
+
+    private void StartClock()
+    {
+        _clock.Restart();
+        _lastTick = TimeSpan.Zero;
+        _timer.Start();
+    }
+
+    private void StopClock()
+    {
+        _timer.Stop();
+        _clock.Stop();
+    }
+
+    private void OnTick(object? sender, EventArgs e)
+    {
+        var now = _clock.Elapsed;
+        var step = (now - _lastTick).TotalSeconds * Speed;
+        _lastTick = now;
+
+        if (Duration <= 0)
+        {
+            IsPlaying = false;
+            return;
+        }
+
+        var time = Time + step;
+        if (time >= Duration)
+        {
+            if (Loop)
+            {
+                time %= Duration;
+            }
+            else
+            {
+                time = Duration;
+                IsPlaying = false;
+            }
+        }
+
+        Time = time;
+    }
+
+    [RelayCommand]
+    private void TogglePlay() => IsPlaying = !IsPlaying && SelectedClip is not null;
+
+    [RelayCommand]
+    private void GoToStart()
+    {
+        IsPlaying = false;
+        Time = 0;
+    }
+
+    [RelayCommand]
+    private void PreviousFrame()
+    {
+        IsPlaying = false;
+        Time = Math.Max(0, (Math.Round(Time * FramesPerSecond) - 1) / FramesPerSecond);
+    }
+
+    [RelayCommand]
+    private void NextFrame()
+    {
+        IsPlaying = false;
+        Time = Math.Min(Duration, (Math.Round(Time * FramesPerSecond) + 1) / FramesPerSecond);
+    }
+
+    #endregion
+
+    #region pose
+
+    private void UpdatePose()
+    {
+        if (_joints.Length == 0)
+        {
+            return;
+        }
+
+        Array.Clear(_worldDone);
+        var time = (float)Time;
+        for (var i = 0; i < _joints.Length; i++)
+        {
+            World(i, time);
+        }
+
+        var lines = new Vector3Collection();
+        var lineIndices = new IntCollection();
+        var points = new Vector3Collection(_joints.Length);
+        for (var i = 0; i < _joints.Length; i++)
+        {
+            var position = ToPreview(_world[i].Translation);
+            points.Add(position);
+
+            if (_parents[i] >= 0)
+            {
+                lineIndices.Add(lines.Count);
+                lines.Add(ToPreview(_world[_parents[i]].Translation));
+                lineIndices.Add(lines.Count);
+                lines.Add(position);
+            }
+        }
+
+        BoneLines = new LineGeometry3D { Positions = lines, Indices = lineIndices };
+        JointPoints = new PointGeometry3D { Positions = points };
+
+        var frames = (int)Math.Round(Duration * FramesPerSecond);
+        var frame = (int)Math.Round(Time * FramesPerSecond);
+        TimeLabel = SelectedClip is null
+            ? "bind pose"
+            : $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}";
+    }
+
+    // parents first; the rig usually lists them first, but nothing relies on it
+    private NMatrix World(int index, float time)
+    {
+        if (_worldDone[index])
+        {
+            return _world[index];
+        }
+
+        var local = _samplers.Length == _joints.Length
+            ? _samplers[index].LocalMatrix(time)
+            : _joints[index].LocalMatrix;
+
+        var parent = _parents[index];
+        _world[index] = parent >= 0 ? local * World(parent, time) : local * _outerParents[index];
+        _worldDone[index] = true;
+        return _world[index];
+    }
+
+    // the exported glTF is already in the preview's axes (Y up)
+    private static DxVector3 ToPreview(NVector3 v) => new(v.X, v.Y, v.Z);
+
+    private static LineGeometry3D BuildGrid()
+    {
+        const float half = 2f;
+        const float step = 0.5f;
+
+        var positions = new Vector3Collection();
+        var indices = new IntCollection();
+        for (var v = -half; v <= half + 0.001f; v += step)
+        {
+            indices.Add(positions.Count);
+            positions.Add(new DxVector3(v, 0, -half));
+            indices.Add(positions.Count);
+            positions.Add(new DxVector3(v, 0, half));
+
+            indices.Add(positions.Count);
+            positions.Add(new DxVector3(-half, 0, v));
+            indices.Add(positions.Count);
+            positions.Add(new DxVector3(half, 0, v));
+        }
+
+        return new LineGeometry3D { Positions = positions, Indices = indices };
+    }
+
+    /// <summary>The curves of one joint in one animation; the rig's local transform where a curve is missing.</summary>
+    private sealed class JointSampler
+    {
+        private readonly SharpGLTF.Animations.ICurveSampler<NVector3>? _translation;
+        private readonly SharpGLTF.Animations.ICurveSampler<NQuaternion>? _rotation;
+        private readonly SharpGLTF.Animations.ICurveSampler<NVector3>? _scale;
+
+        private readonly NVector3 _bindTranslation;
+        private readonly NQuaternion _bindRotation;
+        private readonly NVector3 _bindScale;
+
+        public JointSampler(GltfNode joint, GltfAnimation animation)
+        {
+            var bind = joint.LocalTransform;
+            _bindTranslation = bind.Translation;
+            _bindRotation = bind.Rotation;
+            _bindScale = bind.Scale;
+
+            var curves = joint.GetCurveSamplers(animation);
+            _translation = curves.Translation?.CreateCurveSampler(true);
+            _rotation = curves.Rotation?.CreateCurveSampler(true);
+            _scale = curves.Scale?.CreateCurveSampler(true);
+        }
+
+        public NMatrix LocalMatrix(float time)
+        {
+            var t = _translation?.GetPoint(time) ?? _bindTranslation;
+            var r = _rotation?.GetPoint(time) ?? _bindRotation;
+            var s = _scale?.GetPoint(time) ?? _bindScale;
+
+            return NMatrix.CreateScale(s) * NMatrix.CreateFromQuaternion(NQuaternion.Normalize(r)) *
+                   NMatrix.CreateTranslation(t);
+        }
+    }
+
+    #endregion
+}

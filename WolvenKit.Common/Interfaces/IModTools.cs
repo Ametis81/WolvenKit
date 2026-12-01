@@ -76,6 +76,13 @@ namespace WolvenKit.Common.Interfaces
         public bool ExportEntity(CR2WFile entFile, CName appearance, FileInfo outfile);
         public bool ExportMaterials(CR2WFile cr2w, FileInfo outfile, MeshExportArgs meshExportArgs);
 
+        /// <summary>
+        /// Decodes the animations of an .anims file into <paramref name="gltfModel"/> (with the rig as the skin
+        /// "Armature" when <paramref name="includeRig"/> is set), as the glTF export does.
+        /// </summary>
+        public bool GetAnimation(CR2WFile animsFile, CR2WFile rigFile, string animsFileName, ref SharpGLTF.Schema2.ModelRoot gltfModel,
+            bool includeRig = true, bool additiveAddRelative = true, bool incRootMotion = true);
+
         public void ClearFileLookup();
     }
 

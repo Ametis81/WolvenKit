@@ -1,0 +1,199 @@
+<UserControl
+    x:Class="WolvenKit.Views.Documents.RDTAnimationPreviewView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:documents="clr-namespace:WolvenKit.App.ViewModels.Documents;assembly=WolvenKit.App"
+    xmlns:hx="http://helix-toolkit.org/wpf/SharpDX"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DataContext="{d:DesignInstance Type={x:Type documents:RDTAnimationPreviewViewModel}}"
+    d:DesignWidth="900"
+    d:DesignHeight="500">
+    <!-- the animations of an .anims file played on the skeleton of its rig -->
+    <Grid Background="{DynamicResource ContentBackground}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition
+                Width="280"
+                MinWidth="160" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- animation list -->
+        <DockPanel
+            Grid.Column="0"
+            Margin="{DynamicResource WolvenKitMarginSmall}">
+            <TextBox
+                DockPanel.Dock="Top"
+                Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
+                ToolTip="Filter the animations by name" />
+            <TextBlock
+                DockPanel.Dock="Bottom"
+                Margin="0,4,0,0"
+                Text="{Binding Status}"
+                TextWrapping="Wrap"
+                Foreground="{DynamicResource ContentForegroundAlt}" />
+            <ListBox
+                Margin="0,4,0,0"
+                ItemsSource="{Binding FilteredClips}"
+                SelectedItem="{Binding SelectedClip}"
+                VirtualizingPanel.IsVirtualizing="True"
+                VirtualizingPanel.VirtualizationMode="Recycling">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type documents:AnimationPreviewClip}">
+                        <DockPanel>
+                            <TextBlock
+                                DockPanel.Dock="Right"
+                                Margin="8,0,0,0"
+                                Text="{Binding Details}"
+                                Foreground="{DynamicResource ContentForegroundAlt}" />
+                            <TextBlock
+                                Text="{Binding Name}"
+                                TextTrimming="CharacterEllipsis"
+                                ToolTip="{Binding Name}" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+
+        <GridSplitter
+            Grid.Column="1"
+            Width="4"
+            HorizontalAlignment="Stretch"
+            ResizeBehavior="PreviousAndNext" />
+
+        <DockPanel Grid.Column="2">
+            <!-- timeline -->
+            <StackPanel
+                DockPanel.Dock="Bottom"
+                Margin="{DynamicResource WolvenKitMarginSmall}">
+                <Slider
+                    Minimum="0"
+                    Maximum="{Binding Duration}"
+                    Value="{Binding Time}"
+                    IsMoveToPointEnabled="True" />
+                <DockPanel Margin="0,4,0,0">
+                    <StackPanel
+                        DockPanel.Dock="Left"
+                        Orientation="Horizontal">
+                        <Button
+                            Padding="8,2"
+                            Content="|&lt;"
+                            ToolTip="Go to the start"
+                            Command="{Binding GoToStartCommand}" />
+                        <Button
+                            Margin="{DynamicResource WolvenKitMarginTinyLeft}"
+                            Padding="8,2"
+                            Content="&lt;"
+                            ToolTip="Previous frame"
+                            Command="{Binding PreviousFrameCommand}" />
+                        <ToggleButton
+                            Margin="{DynamicResource WolvenKitMarginTinyLeft}"
+                            Padding="12,2"
+                            MinWidth="60"
+                            IsChecked="{Binding IsPlaying}"
+                            ToolTip="Play / pause">
+                            <ToggleButton.Style>
+                                <Style
+                                    TargetType="ToggleButton"
+                                    BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                    <Setter Property="Content" Value="Play" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter Property="Content" Value="Pause" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <Button
+                            Margin="{DynamicResource WolvenKitMarginTinyLeft}"
+                            Padding="8,2"
+                            Content="&gt;"
+                            ToolTip="Next frame"
+                            Command="{Binding NextFrameCommand}" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Loop"
+                            IsChecked="{Binding Loop}" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Root motion"
+                            IsChecked="{Binding RootMotion}"
+                            ToolTip="Move the character with the animation's root motion. Off: it stays in place." />
+                        <TextBlock
+                            Margin="12,0,4,0"
+                            VerticalAlignment="Center"
+                            Text="Speed" />
+                        <ComboBox
+                            MinWidth="60"
+                            ItemsSource="{Binding Speeds}"
+                            SelectedItem="{Binding Speed}"
+                            ItemStringFormat="{}{0}x" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="12,0,0,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Text="{Binding TimeLabel}" />
+                </DockPanel>
+            </StackPanel>
+
+            <Grid>
+                <hx:Viewport3DX
+                    x:Name="hxViewport"
+                    BackgroundColor="{DynamicResource WolvenKitViewportBackgroundColor}"
+                    Camera="{Binding Camera}"
+                    CoordinateSystemLabelForeground="{DynamicResource PrimaryTextColor}"
+                    EffectsManager="{Binding EffectsManager}"
+                    FXAALevel="Low"
+                    ShowCoordinateSystem="True"
+                    ShowViewCube="False"
+                    ZoomExtentsWhenLoaded="False">
+                    <hx:Viewport3DX.InputBindings>
+                        <MouseBinding
+                            Command="hx:ViewportCommands.Rotate"
+                            Gesture="LeftClick" />
+                        <MouseBinding
+                            Command="hx:ViewportCommands.Pan"
+                            Gesture="MiddleClick" />
+                        <MouseBinding
+                            Command="hx:ViewportCommands.Pan"
+                            Gesture="RightClick" />
+                    </hx:Viewport3DX.InputBindings>
+
+                    <hx:AmbientLight3D Color="#FFFFFF" />
+
+                    <hx:LineGeometryModel3D
+                        Geometry="{Binding GridLines}"
+                        Color="#50808080"
+                        Thickness="1"
+                        IsHitTestVisible="False" />
+
+                    <hx:LineGeometryModel3D
+                        Geometry="{Binding BoneLines}"
+                        Color="#FFD8D8D8"
+                        Thickness="2"
+                        IsHitTestVisible="False" />
+
+                    <hx:PointGeometryModel3D
+                        Geometry="{Binding JointPoints}"
+                        Color="#FFFFA040"
+                        Size="5,5"
+                        IsHitTestVisible="False" />
+                </hx:Viewport3DX>
+
+                <TextBlock
+                    Margin="{DynamicResource WolvenKitMarginSmall}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Text="Decoding animations..."
+                    Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </Grid>
+        </DockPanel>
+    </Grid>
+</UserControl>
