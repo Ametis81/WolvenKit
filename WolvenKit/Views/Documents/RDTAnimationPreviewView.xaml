@@ -206,6 +206,45 @@
                         IsHitTestVisible="False" />
                 </hx:Viewport3DX>
 
+                <!-- keyboard shortcuts, as a reminder -->
+                <Border
+                    Margin="{DynamicResource WolvenKitMarginSmall}"
+                    Padding="8,6"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Background="#80000000"
+                    CornerRadius="3"
+                    IsHitTestVisible="False"
+                    Opacity="0.85">
+                    <Grid>
+                        <Grid.Resources>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="11" />
+                                <Setter Property="Foreground" Value="#FFD0D0D0" />
+                                <Setter Property="Margin" Value="0,1" />
+                            </Style>
+                        </Grid.Resources>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition />
+                            <RowDefinition />
+                            <RowDefinition />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="SemiBold" Text="Space" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Margin="10,1,0,1" Text="play / pause" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" FontWeight="SemiBold" Text="A / D" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Margin="10,1,0,1" Text="previous / next frame (pose)" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" FontWeight="SemiBold" Text="Shift+A / D" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Margin="10,1,0,1" Text="first / last frame" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" FontWeight="SemiBold" Text="W / S" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Margin="10,1,0,1" Text="previous / next animation" />
+                    </Grid>
+                </Border>
+
                 <TextBlock
                     Margin="{DynamicResource WolvenKitMarginSmall}"
                     HorizontalAlignment="Center"
