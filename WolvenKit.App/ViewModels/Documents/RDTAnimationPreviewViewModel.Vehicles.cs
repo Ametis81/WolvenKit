@@ -70,12 +70,13 @@ public partial class RDTAnimationPreviewViewModel
     {
         var folder = VehicleFolderOf(rigPath);
         var appPaths = new List<string>();
+        string? entityPath = null;
         if (folder is not null)
         {
             BodyStatus = "Looking for the vehicle's appearances...";
             try
             {
-                appPaths = await Task.Run(() => VehicleAppPaths(folder));
+                (appPaths, entityPath) = await Task.Run(() => (VehicleAppPaths(folder), VehicleEntityPath(folder, rigPath)));
             }
             catch (Exception ex)
             {
@@ -91,7 +92,7 @@ public partial class RDTAnimationPreviewViewModel
         BodyPreset[] presets;
         try
         {
-            presets = VehiclePresets(appPaths);
+            presets = VehiclePresets(appPaths, entityPath);
         }
         catch (Exception ex)
         {
@@ -129,6 +130,63 @@ public partial class RDTAnimationPreviewViewModel
                 .Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// The vehicle's .ent, beside its folder: named like its rig (standard\v_standard2_thorton_galena_01__basic_01.ent
+    /// for rig\v_standard2_thorton_galena_01__basic_01.rig), else the first one named after the vehicle; null without.
+    /// Its slot components (vehicle_slots) say on which bone each slot is.
+    /// </summary>
+    private string? VehicleEntityPath(string folder, string rigPath)
+    {
+        var category = Path.GetDirectoryName(folder.TrimEnd('\\'));
+        if (category is null)
+        {
+            return null;
+        }
+
+        var prefix = category + @"\";
+        var vehicle = Path.GetFileName(folder.TrimEnd('\\'));
+        var entities = _archiveManager.Search((prefix + vehicle).ToLowerInvariant(), ArchiveManagerScope.Everywhere)
+            .Select(f => f.FileName)
+            .Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                        n.EndsWith(".ent", StringComparison.OrdinalIgnoreCase) &&
+                        Path.GetDirectoryName(n)!.Equals(category, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var own = prefix + Path.GetFileNameWithoutExtension(rigPath) + ".ent";
+        return entities.FirstOrDefault(n => n.Equals(own, StringComparison.OrdinalIgnoreCase)) ?? entities.FirstOrDefault();
+    }
+
+    /// <summary>The slot components of the vehicle's .ent (empty without it).</summary>
+    private List<Types.entIComponent> EntitySlotComponents(string? entityPath)
+    {
+        if (entityPath is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            if (Parent.GetFileFromDepotPathOrCache(entityPath)?.RootChunk is not Types.entEntityTemplate template)
+            {
+                return [];
+            }
+
+            var components = template.Components.OfType<Types.entSlotComponent>().Cast<Types.entIComponent>().ToList();
+            if (template.CompiledData.Data is RedPackage package)
+            {
+                components.AddRange(package.Chunks.OfType<Types.entSlotComponent>().Where(c => !components.Contains(c)).ToList());
+            }
+
+            return components;
+        }
+        catch (Exception ex)
+        {
+            _loggerService.Warning($"Animation preview: {entityPath} could not be read ({ex.Message})");
+            return [];
+        }
+    }
+
     /// <summary>zetatech_atlus.app or zetatech_atlus__basic.app for av_zetatech_atlus (the name, or its end after "_").</summary>
     private static bool IsNamedAfter(string vehicle, string appPath)
     {
@@ -148,9 +206,10 @@ public partial class RDTAnimationPreviewViewModel
     /// One body per appearance: the meshes of its components and of its parts (partsValues: a car's body, doors, hood,
     /// wheels... are .ent files of their own). The appearance named "default" first.
     /// </summary>
-    private BodyPreset[] VehiclePresets(IReadOnlyList<string> appPaths)
+    private BodyPreset[] VehiclePresets(IReadOnlyList<string> appPaths, string? entityPath)
     {
         var bones = _joints.Select(j => j.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var entitySlots = EntitySlotComponents(entityPath);
         var presets = new List<BodyPreset>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var partComponents = new Dictionary<string, List<Types.entIComponent>>(StringComparer.OrdinalIgnoreCase);
@@ -168,7 +227,7 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                var (meshes, placements) = AppearanceMeshes(AppearanceComponents(definition, partComponents), bones);
+                var (meshes, placements) = AppearanceMeshes(AppearanceComponents(definition, partComponents), entitySlots, bones);
                 if (meshes.Length == 0)
                 {
                     continue;
@@ -248,10 +307,11 @@ public partial class RDTAnimationPreviewViewModel
     /// A skinned component's mesh follows the rig's bones; a rigid one's sits where its parent puts it.
     /// </summary>
     private static (string[] Meshes, Dictionary<string, MeshPlacement[]> Placements) AppearanceMeshes(
-        List<Types.entIComponent> components, HashSet<string> bones)
+        List<Types.entIComponent> components, List<Types.entIComponent> entitySlots, HashSet<string> bones)
     {
+        // the appearance's components, then the vehicle's own slots (vehicle_slots: bumper_front -> bumper_front_b)
         var byName = new Dictionary<string, Types.entIComponent>(StringComparer.OrdinalIgnoreCase);
-        foreach (var component in components)
+        foreach (var component in components.Concat(entitySlots))
         {
             if (component.Name.GetResolvedText() is { Length: > 0 } name)
             {
