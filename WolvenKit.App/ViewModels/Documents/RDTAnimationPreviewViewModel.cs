@@ -44,8 +44,8 @@ public sealed class AnimationPreviewClip
 
     public GltfAnimation Animation { get; }
 
-    /// <summary>A single frame: a static pose (photo mode, AMM...).</summary>
-    public bool IsPose => Duration < 0.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
+    /// <summary>One frame, or two as Blender exports them: a static pose (photo mode, AMM...).</summary>
+    public bool IsPose => Duration <= 1.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
 
     public string Details
     {
