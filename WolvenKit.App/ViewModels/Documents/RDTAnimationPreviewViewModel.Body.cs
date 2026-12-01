@@ -88,7 +88,7 @@ public partial class RDTAnimationPreviewViewModel
             [NpcBodies + @"woman_average\t0_000_wa_base__full.mesh", NpcHead("wa"),
              NpcWomanFlatFeet, NpcWomanPlatformFlatFeet, NpcWomanFlatFeetHq])),
         // its meshes are in woman_average's _old_to_delete folder: left out where a game version no longer has them
-        (["woman_fat"], new("NPC woman fat (waf)", [NpcWomanFatBody, NpcWomanFatLegs, NpcHead("waf"), NpcWomanPlatformFlatFeet])),
+        (["woman_fat"], new("NPC woman fat (waf)", [NpcWomanFatBody, NpcHead("waf")])),
         (["woman_small"], new("NPC woman small (ws)",
             [NpcBodies + @"woman_small\t0_000_ws_base__full.mesh", NpcHead("ws")])),
         (["woman_big"], new("NPC woman big (wba)",
@@ -116,13 +116,12 @@ public partial class RDTAnimationPreviewViewModel
     /// so it is an optional part: off at first, left out where a game version no longer has it.
     /// </summary>
     // The flat feet are in woman_average's _old_to_delete folder, still used by the game: cs_platform_flat by the crowd
-    // appearances (woman_average.app, woman_fat.app, citizen__*_wa.app), cs_flat_hql by close-ups (Panam's shower).
+    // appearances (woman_average.app, citizen__*_wa.app), cs_flat_hql by close-ups (Panam's shower).
     private const string NpcWomanFlatFeet = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_flat.mesh";
     private const string NpcWomanPlatformFlatFeet = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_platform_flat.mesh";
     private const string NpcWomanFlatFeetHq = NpcBodies + @"woman_average\_old_to_delete\l0_000_wa_base__cs_flat_hql.mesh";
 
     private const string NpcWomanFatBody = NpcBodies + @"woman_average\_old_to_delete\t0_000_waf_base__full.mesh";
-    private const string NpcWomanFatLegs = NpcBodies + @"woman_average\_old_to_delete\l0_000_waf_base__full.mesh";
 
     /// <summary>Parts off at first (left out where missing).</summary>
     private static readonly HashSet<string> s_optionalParts = new(StringComparer.OrdinalIgnoreCase)
@@ -136,7 +135,6 @@ public partial class RDTAnimationPreviewViewModel
     private static readonly HashSet<string> s_partsIfPresent = new(StringComparer.OrdinalIgnoreCase)
     {
         NpcWomanFatBody,
-        NpcWomanFatLegs,
     };
 
     /// <summary>
