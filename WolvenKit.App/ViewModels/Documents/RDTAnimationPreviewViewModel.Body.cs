@@ -277,7 +277,7 @@ public partial class RDTAnimationPreviewViewModel
             .ToList();
         if (paths.Count == 0)
         {
-            BodyStatus = "No body for this rig: add meshes under Parts.";
+            BodyStatus = "No body for this rig";
             BodyDetails = null;
             return;
         }
@@ -321,9 +321,8 @@ public partial class RDTAnimationPreviewViewModel
             var bodyJoint = Enumerable.Range(0, _joints.Length).Select(i => !_helpers[i] && !_roots[i]).ToArray();
             var parents = _parents;
             var deformParents = DeformationParents();
-            // a separate feet or shoes mesh (l0_.., l1_..) replaces the feet of the other meshes
-            var feetMesh = shownParts.Select(p => IsFeetMesh(p.Path)).ToArray();
-            var meshes = shownParts.Select((p, i) => (p.Mesh!, HideFeet: !feetMesh[i] && feetMesh.Any(x => x))).ToList();
+            // a separate legs / feet or shoes mesh (l0_.., l1_..) replaces what it covers of the other meshes
+            var meshes = shownParts.Select(p => (p.Mesh!, IsFeet: IsFeetMesh(p.Path))).ToList();
             var body = await Task.Run(() =>
                 SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformParents));
             if (_disposed || build != _bodyBuild)
@@ -350,9 +349,9 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             details.Add(deformParents.Count > 0 ? "Deformation rig used" : "No deformation rig found");
-            if (body.HiddenFeetParts > 0)
+            if (body.HiddenParts > 0)
             {
-                details.Add($"{body.HiddenFeetParts} feet submeshes hidden (a separate feet mesh is shown)");
+                details.Add($"{body.HiddenParts} submeshes hidden: the legs / feet mesh replaces them");
             }
 
             if (body.UnmappedBones.Count > 0)
@@ -488,9 +487,9 @@ public partial class RDTAnimationPreviewViewModel
 
         public List<string> UnmappedBones { get; } = [];
 
-        public int HiddenFeetParts { get; private set; }
+        public int HiddenParts { get; private set; }
 
-        public static SkinnedBody Build(IEnumerable<(CMesh Mesh, bool HideFeet)> meshes, IReadOnlyDictionary<string, int> joints,
+        public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet)> meshes, IReadOnlyDictionary<string, int> joints,
             NMatrix[] restWorld, bool[] bodyJoint, int[] parents, IReadOnlyDictionary<string, string> deformParents)
         {
             var body = new SkinnedBody();
@@ -500,7 +499,11 @@ public partial class RDTAnimationPreviewViewModel
             var vertexBones = new List<int>();
             var vertexWeights = new List<float>();
 
-            foreach (var (mesh, hideFeet) in meshes)
+            // The bones a legs / feet mesh is mostly skinned to (calves, feet, toes). The other meshes' submeshes on
+            // those bones are what it replaces (the female body's calves and feet for heels under the flat ones).
+            var replaced = ReplacedBones(meshes.Where(m => m.IsFeet).Select(m => m.Mesh));
+
+            foreach (var (mesh, isFeet) in meshes)
             {
                 if (mesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob blob)
                 {
@@ -555,9 +558,9 @@ public partial class RDTAnimationPreviewViewModel
                 var info = MeshTools.GetMeshesinfo(blob, mesh);
                 foreach (var part in MeshTools.ContainRawMesh(stream, info, true))
                 {
-                    if (hideFeet && IsFeetPart(part, names))
+                    if (!isFeet && replaced.Count > 0 && IsReplacedPart(part, names, replaced))
                     {
-                        body.HiddenFeetParts++;
+                        body.HiddenParts++;
                         continue;
                     }
 
@@ -760,16 +763,62 @@ public partial class RDTAnimationPreviewViewModel
             return Math.Max(best, 0);
         }
 
-        /// <summary>A submesh whose vertices (nearly all) follow foot or toe bones most.</summary>
-        private static bool IsFeetPart(RawMeshContainer part, string[] names)
+        /// <summary>The bones that at least 5% of the meshes' vertices follow most (a few seam vertices do not count).</summary>
+        private static HashSet<string> ReplacedBones(IEnumerable<CMesh> meshes)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var total = 0;
+            foreach (var mesh in meshes)
+            {
+                if (mesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob blob ||
+                    MeshTools.GetOrphanRig(mesh)?.Names is not { } names)
+                {
+                    continue;
+                }
+
+                using var stream = new MemoryStream(blob.RenderBuffer.Buffer.GetBytes());
+                foreach (var part in MeshTools.ContainRawMesh(stream, MeshTools.GetMeshesinfo(blob, mesh), true))
+                {
+                    foreach (var bone in DominantBones(part, names))
+                    {
+                        total++;
+                        if (bone is not null)
+                        {
+                            counts[bone] = counts.GetValueOrDefault(bone) + 1;
+                        }
+                    }
+                }
+            }
+
+            return counts.Where(c => c.Value >= total * 0.05).Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>A submesh whose vertices (nearly all) follow the replaced bones most.</summary>
+        private static bool IsReplacedPart(RawMeshContainer part, string[] names, HashSet<string> replaced)
+        {
+            var count = 0;
+            var inside = 0;
+            foreach (var bone in DominantBones(part, names))
+            {
+                count++;
+                if (bone is not null && replaced.Contains(bone))
+                {
+                    inside++;
+                }
+            }
+
+            return count > 0 && inside >= count * 0.8;
+        }
+
+        /// <summary>Per vertex, the name of the bone it follows most (null without weights).</summary>
+        private static IEnumerable<string?> DominantBones(RawMeshContainer part, string[] names)
         {
             if (part.positions is not { Length: > 0 } positions || part.weights is null || part.boneindices is null)
             {
-                return false;
+                yield break;
             }
 
             var weightCount = (int)Math.Min(part.weightCount, (uint)part.weights.GetLength(1));
-            var feet = 0;
             for (var i = 0; i < positions.Length; i++)
             {
                 var best = -1;
@@ -779,23 +828,13 @@ public partial class RDTAnimationPreviewViewModel
                     if (part.weights[i, k] > bestWeight)
                     {
                         bestWeight = part.weights[i, k];
-                        best = (int)part.boneindices[i, k];
+                        best = part.boneindices[i, k];
                     }
                 }
 
-                if (best >= 0 && best < names.Length && IsFootBone(names[best]))
-                {
-                    feet++;
-                }
+                yield return best >= 0 && best < names.Length ? names[best] : null;
             }
-
-            return feet >= positions.Length * 0.9;
         }
-
-        private static bool IsFootBone(string name) =>
-            name.Contains("Foot", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("Toe", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("Heel", StringComparison.OrdinalIgnoreCase);
 
         private static void AddPart(RawMeshContainer part, int boneOffset, int boneCount, List<NVector3> positions,
             List<NVector3> normals, List<int> indices, List<int> vertexBones, List<float> vertexWeights)

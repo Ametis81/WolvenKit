@@ -43,7 +43,7 @@
                         DisplayMemberPath="Name"
                         ToolTip="The rig's bodies: third person, or first person (own torso, neck and arms)" />
                 </DockPanel>
-                <!-- the body's meshes: each can be hidden; other meshes can be entered -->
+                <!-- the body's meshes, each can be hidden -->
                 <Expander
                     Margin="0,4,0,0"
                     Header="Parts"
@@ -61,15 +61,6 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock
-                            Margin="0,6,0,0"
-                            Text="Meshes (separated by ;)"
-                            Foreground="{DynamicResource ContentForegroundAlt}" />
-                        <TextBox
-                            Margin="0,2,0,0"
-                            Text="{Binding BodyMeshPaths, UpdateSourceTrigger=LostFocus}"
-                            TextWrapping="Wrap"
-                            ToolTip="Depot or project paths of the meshes skinned to the rig. Press Enter or leave the box to load them; empty: the rig's default body." />
                     </StackPanel>
                 </Expander>
                 <TextBlock
