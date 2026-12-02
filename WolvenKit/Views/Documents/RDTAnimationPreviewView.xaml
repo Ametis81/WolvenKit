@@ -103,6 +103,64 @@
                     ToolTip="{Binding BodyDetails}"
                     TextTrimming="CharacterEllipsis"
                     Foreground="{DynamicResource ContentForegroundAlt}" />
+                <!-- the animation's float tracks at the current frame (a facial animation's face poses) -->
+                <Expander
+                    Margin="0,4,0,0"
+                    Header="Tracks"
+                    ToolTip="{Binding TracksSummary}">
+                    <Expander.Style>
+                        <Style
+                            TargetType="Expander"
+                            BasedOn="{StaticResource {x:Type Expander}}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasTracks}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Expander.Style>
+                    <StackPanel Margin="4,2,0,0">
+                        <TextBlock
+                            Text="{Binding TracksSummary}"
+                            TextWrapping="Wrap"
+                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <ScrollViewer
+                            MaxHeight="240"
+                            Margin="0,4,0,0"
+                            VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding CurrentTracks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,1" ToolTip="{Binding Name}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Grid.Column="0"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <ProgressBar
+                                                Grid.Column="1"
+                                                Height="6"
+                                                Margin="4,0"
+                                                VerticalAlignment="Center"
+                                                Minimum="0"
+                                                Maximum="1"
+                                                Value="{Binding Bar, Mode=OneWay}" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                HorizontalAlignment="Right"
+                                                Text="{Binding Text}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Expander>
             </StackPanel>
             <TextBlock
                 DockPanel.Dock="Bottom"

@@ -349,6 +349,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             }
 
             LoadRigGraph(rigPath.GetResolvedText());
+            _trackNames = ((animRig)rigFile.RootChunk).TrackNames.Select(n => n.GetResolvedText() ?? "").ToArray();
+            _isFacial = IsHeadRig(rigPath.GetResolvedText());
 
             var kinds = new Dictionary<string, string>();
             foreach (var entry in _animSet.Animations)
@@ -497,9 +499,11 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         Duration = value?.Duration ?? 0;
         ClipEvents = value?.Events ?? [];
+        _clipTracks = TracksOf(value);
         Time = 0;
         UpdatePose();
         UpdateCurrentEvents();
+        UpdateCurrentTracks();
     }
 
     #endregion
@@ -510,6 +514,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     {
         UpdatePose();
         UpdateCurrentEvents();
+        UpdateCurrentTracks();
     }
 
     partial void OnIsPlayingChanged(bool value)

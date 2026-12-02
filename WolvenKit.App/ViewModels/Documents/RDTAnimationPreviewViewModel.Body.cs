@@ -305,8 +305,32 @@ public partial class RDTAnimationPreviewViewModel
     /// The bodies for a rig: the player's (third / first person) for the player rigs; else every NPC body, the rig's
     /// own first.
     /// </summary>
+    /// <summary>
+    /// A head's rig (facial animations): base\characters\head\..\&lt;head&gt;\&lt;head&gt;_skeleton.rig, whose mesh is
+    /// &lt;head&gt;\&lt;head&gt;.mesh beside it; null for other rigs.
+    /// </summary>
+    private static string? HeadMeshOf(string? rigPath)
+    {
+        if (rigPath is null || !IsHeadRig(rigPath) || Path.GetDirectoryName(rigPath) is not { } folder)
+        {
+            return null;
+        }
+
+        return Path.Combine(folder, Path.GetFileName(folder) + ".mesh");
+    }
+
+    private static bool IsHeadRig(string? rigPath) =>
+        rigPath is not null &&
+        rigPath.StartsWith(@"base\characters\head\", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetFileNameWithoutExtension(rigPath).EndsWith("_skeleton", StringComparison.OrdinalIgnoreCase);
+
     private static BodyPreset[] PresetsFor(string? rigPath)
     {
+        if (HeadMeshOf(rigPath) is { } head)
+        {
+            return [new BodyPreset("Head", [head])];
+        }
+
         if (IsVehicleRig(rigPath))
         {
             return [];
