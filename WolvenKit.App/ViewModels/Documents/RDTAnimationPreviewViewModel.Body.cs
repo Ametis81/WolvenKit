@@ -321,9 +321,10 @@ public partial class RDTAnimationPreviewViewModel
 
     /// <summary>
     /// The head's other meshes beside it, named like it with another prefix: he_ eyes, ht_ teeth (and tongue), heb_
-    /// eyebrows (h0_000_wa__basehead -> he_000_wa__basehead). Left out where a head has none.
+    /// eyebrows, hh_ a main character's hair (h0_000_wa__basehead -> he_000_wa__basehead). Left out where a head has
+    /// none.
     /// </summary>
-    private static readonly string[] s_headExtras = ["he_", "ht_", "heb_"];
+    private static readonly string[] s_headExtras = ["he_", "ht_", "heb_", "hh_"];
 
     private static string HeadExtraOf(string head, string prefix)
     {
@@ -334,13 +335,18 @@ public partial class RDTAnimationPreviewViewModel
     private static bool IsHeadExtra(string path)
     {
         var name = Path.GetFileName(path);
-        return path.StartsWith(@"base\characters\head\", StringComparison.OrdinalIgnoreCase) &&
+        return path.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) &&
                s_headExtras.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// A head's rig: base\characters\..\h0_..\h0_.._skeleton.rig, a body type's base head (head\wa\h0_000_wa_c__basehead)
+    /// or a main character's (main_npc\jackie_welles\h0_001_mb_c__jackie_welles).
+    /// </summary>
     private static bool IsHeadRig(string? rigPath) =>
         rigPath is not null &&
-        rigPath.StartsWith(@"base\characters\head\", StringComparison.OrdinalIgnoreCase) &&
+        rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetFileName(Path.GetDirectoryName(rigPath) ?? "").StartsWith("h0_", StringComparison.OrdinalIgnoreCase) &&
         Path.GetFileNameWithoutExtension(rigPath).EndsWith("_skeleton", StringComparison.OrdinalIgnoreCase);
 
     private static BodyPreset[] PresetsFor(string? rigPath)
