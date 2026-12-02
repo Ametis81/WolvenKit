@@ -533,6 +533,9 @@ public partial class RDTAnimationPreviewViewModel
                         ? at.Select(a => (a.Bone is not null && jointIndices.TryGetValue(a.Bone, out var joint) ? joint : rootJoint, a.Local)).ToArray()
                         : []))
                 .ToList();
+            var (props, missingProps) = PropMeshesFor(jointIndices);
+            meshes.AddRange(props);
+            missing.AddRange(missingProps);
             var body = await Task.Run(() =>
                 SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones));
             if (_disposed || build != _bodyBuild)
@@ -578,9 +581,14 @@ public partial class RDTAnimationPreviewViewModel
             {
                 details.Add($"{body.ScaledBones} mesh bones scaled by the deformation rig (its own scale, e.g. the elbows', or a body mod's)");
             }
-            if (body.PlacedMeshes > 0)
+            if (body.PlacedMeshes > props.Count)
             {
-                details.Add($"{body.PlacedMeshes} meshes of rigid components placed on their bones (slots)");
+                details.Add($"{body.PlacedMeshes - props.Count} meshes of rigid components placed on their bones (slots)");
+            }
+
+            if (props.Count > 0)
+            {
+                details.Add($"{props.Count} props placed on their bones");
             }
 
             if (body.HiddenParts > 0)

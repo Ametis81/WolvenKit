@@ -105,6 +105,15 @@
                             Text="{Binding BodyMeshPaths, UpdateSourceTrigger=LostFocus}"
                             TextWrapping="Wrap"
                             ToolTip="The body's meshes, from the project or the game, separated by ';': any meshes skinned to this rig (a vehicle's, an animal's, a mod's body...). Press Enter or leave the box to apply; empty it to go back to the rig's body." />
+                        <TextBlock
+                            Margin="0,6,0,0"
+                            Text="Props"
+                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <TextBox
+                            Margin="0,2,0,0"
+                            Text="{Binding PropMeshes, UpdateSourceTrigger=LostFocus}"
+                            TextWrapping="Wrap"
+                            ToolTip="Meshes held or carried in the animation (a weapon, a cigarette, a phone...), separated by ';', each as 'path @ bone': placed whole on the bone, its origin on the bone's. Without '@ bone', on the right hand's weapon slot (WeaponRight). Kept for the other animations of the tab. Press Enter or leave the box to apply." />
                         <!-- a vehicle has no deformation rig -->
                         <StackPanel>
                             <StackPanel.Style>
