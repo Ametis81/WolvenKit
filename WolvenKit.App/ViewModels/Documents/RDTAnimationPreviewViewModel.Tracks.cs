@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
+using GltfAnimation = SharpGLTF.Schema2.Animation;
 
 namespace WolvenKit.App.ViewModels.Documents;
 
@@ -42,14 +43,7 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The tracks' keys from the clip's extras (trackKeys, constTrackKeys).</summary>
     private Dictionary<int, (float Time, float Value)[]> TracksOf(AnimationPreviewClip? clip)
     {
-        var keys = new Dictionary<int, List<(float Time, float Value)>>();
-        if (clip?.Animation.Extras is JsonObject extras)
-        {
-            Read(extras["constTrackKeys"]);
-            Read(extras["trackKeys"]);
-        }
-
-        var tracks = keys.ToDictionary(k => k.Key, k => k.Value.OrderBy(v => v.Time).ToArray());
+        var tracks = TrackKeysOf(clip?.Animation);
         // used: set to something at some point (a one-frame pose's tracks are constant, but not zero)
         var used = tracks.Count(t => t.Value.Any(v => Math.Abs(v.Value) > 0.005f));
         HasTracks = tracks.Count > 0;
@@ -61,6 +55,19 @@ public partial class RDTAnimationPreviewViewModel
                     : "No .facialsetup found for the head: the face does not move.")
                 : $"{used} of {tracks.Count} tracks used";
         return tracks;
+    }
+
+    /// <summary>An animation's track keys, per track index of its rig, in time order.</summary>
+    private static Dictionary<int, (float Time, float Value)[]> TrackKeysOf(GltfAnimation? animation)
+    {
+        var keys = new Dictionary<int, List<(float Time, float Value)>>();
+        if (animation?.Extras is JsonObject extras)
+        {
+            Read(extras["constTrackKeys"]);
+            Read(extras["trackKeys"]);
+        }
+
+        return keys.ToDictionary(k => k.Key, k => k.Value.OrderBy(v => v.Time).ToArray());
 
         void Read(JsonNode? node)
         {

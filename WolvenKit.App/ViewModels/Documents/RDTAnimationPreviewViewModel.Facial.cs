@@ -133,7 +133,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             var additive = SelectedClip?.Kind.StartsWith("Additive", StringComparison.Ordinal) == true;
             _facialLocals = _facial.Solve(index => _clipTracks.TryGetValue(index, out var keys) ? ValueAt(keys, time) : null,
-                additive, _joints.Select(j => j.LocalMatrix).ToArray());
+                additive, _joints.Select(j => j.LocalMatrix).ToArray(), additive ? BaseTrackValue(time) : null);
         }
         catch (Exception ex)
         {
@@ -242,13 +242,16 @@ public partial class RDTAnimationPreviewViewModel
         /// The used face bones' local transforms (reference with the poses' deltas), from the animation's track values
         /// (an additive animation's are deltas over the rig's reference tracks).
         /// </summary>
-        public NMatrix?[] Solve(Func<int, float?> trackValue, bool additive, NMatrix[] referenceLocals)
+        public NMatrix?[] Solve(Func<int, float?> trackValue, bool additive, NMatrix[] referenceLocals,
+            Func<int, float?>? baseValue = null)
         {
             for (var t = 0; t < _input.Length; t++)
             {
                 var animTrack = _trackOfSetupTrack[t];
                 var value = animTrack >= 0 ? trackValue(animTrack) : null;
-                _input[t] = value is { } v ? (additive ? _referenceTracks[t] + v : v) : _referenceTracks[t];
+                // an additive animation's deltas go over the base animation's values, or the rig's reference ones
+                var under = (animTrack >= 0 ? baseValue?.Invoke(animTrack) : null) ?? _referenceTracks[t];
+                _input[t] = value is { } v ? (additive ? under + v : v) : under;
             }
 
             Array.Copy(_input, _output, _input.Length);

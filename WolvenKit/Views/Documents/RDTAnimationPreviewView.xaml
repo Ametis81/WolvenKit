@@ -32,6 +32,37 @@
             <StackPanel
                 DockPanel.Dock="Bottom"
                 Margin="0,8,0,0">
+                <!-- an additive animation: the animation it is played over -->
+                <StackPanel
+                    Margin="0,0,0,6"
+                    Visibility="{Binding IsAdditive, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <DockPanel>
+                        <TextBlock
+                            DockPanel.Dock="Left"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center"
+                            Text="Base" />
+                        <ComboBox
+                            ItemsSource="{Binding BaseChoices}"
+                            SelectedItem="{Binding SelectedBase}"
+                            DisplayMemberPath="Name"
+                            ToolTip="The animation this additive one is played over (looped under it): the rig's reference pose, one of this file's normal animations, or one of another .anims file entered below" />
+                    </DockPanel>
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Text="Bases from another .anims"
+                        Foreground="{DynamicResource ContentForegroundAlt}" />
+                    <TextBox
+                        Margin="0,2,0,0"
+                        Text="{Binding BaseAnimsPath, UpdateSourceTrigger=LostFocus}"
+                        TextWrapping="Wrap"
+                        ToolTip="Another .anims file to take base animations from (its path in the project or the game, e.g. an idle of the same character); its bones and tracks are matched by name. Press Enter or leave the box to load it." />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Text="{Binding BaseStatus}"
+                        TextWrapping="Wrap"
+                        Foreground="{DynamicResource ContentForegroundAlt}" />
+                </StackPanel>
                 <DockPanel>
                     <TextBlock
                         DockPanel.Dock="Left"

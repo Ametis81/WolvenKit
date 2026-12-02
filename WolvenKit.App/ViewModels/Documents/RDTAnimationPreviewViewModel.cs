@@ -499,6 +499,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         Duration = value?.Duration ?? 0;
+        UpdateBaseChoice();
         ClipEvents = value?.Events ?? [];
         _clipTracks = TracksOf(value);
         Time = 0;
@@ -781,9 +782,11 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             return _world[index];
         }
 
-        var local = _samplers.Length == _joints.Length
-            ? _samplers[index].LocalMatrix(time)
-            : _joints[index].LocalMatrix;
+        var local = _samplers.Length != _joints.Length
+            ? _joints[index].LocalMatrix
+            : _baseClip is { } baseClip
+                ? AdditiveOnBase(index, time, baseClip)
+                : _samplers[index].LocalMatrix(time);
 
         // a face bone of a facial animation: its pose from the head's facial setup
         if (_facialLocals is { } face && index < face.Length && face[index] is { } faceLocal)
@@ -891,15 +894,23 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         /// <summary>Whether the animation moves this joint at all.</summary>
         public bool IsAnimated => _translation is not null || _rotation is not null || _scale is not null;
 
+        public (NVector3 Translation, NQuaternion Rotation, NVector3 Scale) Bind => (_bindTranslation, _bindRotation, _bindScale);
+
+        public (NVector3 Translation, NQuaternion Rotation, NVector3 Scale) Sample(float time) =>
+        (
+            _translation?.Sample(time, NVector3.Lerp) ?? _bindTranslation,
+            NQuaternion.Normalize(_rotation?.Sample(time, NQuaternion.Slerp) ?? _bindRotation),
+            _scale?.Sample(time, NVector3.Lerp) ?? _bindScale
+        );
+
         public NMatrix LocalMatrix(float time)
         {
-            var t = _translation?.Sample(time, NVector3.Lerp) ?? _bindTranslation;
-            var r = _rotation?.Sample(time, NQuaternion.Slerp) ?? _bindRotation;
-            var s = _scale?.Sample(time, NVector3.Lerp) ?? _bindScale;
-
-            return NMatrix.CreateScale(s) * NMatrix.CreateFromQuaternion(NQuaternion.Normalize(r)) *
-                   NMatrix.CreateTranslation(t);
+            var (t, r, s) = Sample(time);
+            return Compose(t, r, s);
         }
+
+        public static NMatrix Compose(NVector3 t, NQuaternion r, NVector3 s) =>
+            NMatrix.CreateScale(s) * NMatrix.CreateFromQuaternion(r) * NMatrix.CreateTranslation(t);
     }
 
     private sealed class Curve<T> where T : struct
