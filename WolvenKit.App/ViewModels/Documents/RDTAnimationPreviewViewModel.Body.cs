@@ -350,7 +350,7 @@ public partial class RDTAnimationPreviewViewModel
             return [new BodyPreset("Head", [head, .. s_headExtras.Select(prefix => HeadExtraOf(head, prefix))])];
         }
 
-        if (IsVehicleRig(rigPath))
+        if (IsVehicleRig(rigPath) || IsPropRig(rigPath))
         {
             return [];
         }
@@ -392,7 +392,7 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        IsVehicle = IsVehicleRig(rigPath);
+        IsVehicle = IsVehicleRig(rigPath) || IsPropRig(rigPath);
         if (IsVehicle)
         {
             _ = SetVehicleBodyAsync(rigPath!);

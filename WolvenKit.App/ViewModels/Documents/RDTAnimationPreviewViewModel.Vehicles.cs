@@ -33,8 +33,17 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>Mesh names off at first on a vehicle: overlays and helpers that would cover the body in the preview.</summary>
     private static readonly string[] s_vehicleExtras = ["decal", "sticker", "light", "siren", "proxy", "shadow", "cutout", "collider", "_fx", "fx_"];
 
-    /// <summary>A vehicle's rig: no deformation rig nor muscles.</summary>
+    /// <summary>A vehicle's or a prop's rig (bodies from its entity): no deformation rig nor muscles.</summary>
     [ObservableProperty] private bool _isVehicle;
+
+    /// <summary>
+    /// A prop's rig (an item, a quest object: base\items\quest\q302__old_phone\q302__old_phone_skeleton.rig): not a
+    /// character's nor a vehicle's. Its body is the mesh components of the entity that uses it.
+    /// </summary>
+    private static bool IsPropRig(string? rigPath) =>
+        rigPath is { Length: > 0 } &&
+        !IsVehicleRig(rigPath) &&
+        !rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsVehicleRig(string? rigPath) =>
         rigPath?.StartsWith(VehiclesFolder, StringComparison.OrdinalIgnoreCase) == true;
@@ -71,7 +80,25 @@ public partial class RDTAnimationPreviewViewModel
         var folder = VehicleFolderOf(rigPath);
         var appPaths = new List<string>();
         string? entityPath = null;
-        if (folder is not null)
+        if (IsPropRig(rigPath))
+        {
+            BodyStatus = "Looking for the entity that uses this rig...";
+            try
+            {
+                var candidates = await Task.Run(() => PropEntityPaths(rigPath));
+                if (_disposed || _rigPath != rigPath)
+                {
+                    return;
+                }
+
+                entityPath = PropEntityPath(candidates, rigPath);
+            }
+            catch (Exception ex)
+            {
+                _loggerService.Error(ex);
+            }
+        }
+        else if (folder is not null)
         {
             BodyStatus = "Looking for the vehicle's appearances...";
             try
@@ -227,6 +254,18 @@ public partial class RDTAnimationPreviewViewModel
         var presets = new List<BodyPreset>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var partComponents = new Dictionary<string, List<Types.entIComponent>>(StringComparer.OrdinalIgnoreCase);
+
+        // the entity's own mesh components (a prop's: no appearances)
+        if (entity is not null && entityPath is not null)
+        {
+            var (ownMeshes, ownPlacements) = AppearanceMeshes(EntityComponents(entity), entitySlots, bones);
+            if (ownMeshes.Length > 0)
+            {
+                var own = new BodyPreset(Path.GetFileNameWithoutExtension(entityPath), ownMeshes) { Placements = ownPlacements };
+                seen.Add(own.Paths);
+                presets.Add(own);
+            }
+        }
         foreach (var appPath in appPaths)
         {
             if (Parent.GetFileFromDepotPathOrCache(appPath)?.RootChunk is not Types.appearanceAppearanceResource app)
@@ -339,6 +378,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             if (component is not Types.IRedMeshComponent meshComponent ||
                 component is Types.entAppearanceProxyMeshComponent ||
+                IsDisabled(component) ||
                 meshComponent.Mesh.DepotPath.GetResolvedText() is not { } path ||
                 !path.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase) ||
                 path.Contains(@"\proxy\", StringComparison.OrdinalIgnoreCase))
@@ -428,5 +468,65 @@ public partial class RDTAnimationPreviewViewModel
         var q = new NQuaternion(rotation.I, rotation.K, -rotation.J, rotation.R);
         q = q.LengthSquared() > 1e-8f ? NQuaternion.Normalize(q) : NQuaternion.Identity;
         return NMatrix.CreateFromQuaternion(q) * NMatrix.CreateTranslation(x, z, -y);
+    }
+
+    /// <summary>A component turned off in the entity (isEnabled = false): not shown in the game either.</summary>
+    private static bool IsDisabled(Types.entIComponent component) =>
+        component.GetType().GetProperty("IsEnabled")?.GetValue(component) is Types.CBool enabled && !enabled;
+
+    /// <summary>All the entity's components: its own and the compiled ones.</summary>
+    private static List<Types.entIComponent> EntityComponents(Types.entEntityTemplate template)
+    {
+        var components = template.Components.ToList();
+        if (template.CompiledData.Data is RedPackage package)
+        {
+            components.AddRange(package.Chunks.OfType<Types.entIComponent>().Where(c => !components.Contains(c)).ToList());
+        }
+
+        return components;
+    }
+
+    /// <summary>
+    /// The .ent files that may use a prop's rig: beside its folder and named like it
+    /// (base\items\quest\q302__old_phone.ent for q302__old_phone\q302__old_phone_skeleton.rig), then the ones in its folder.
+    /// </summary>
+    private List<string> PropEntityPaths(string rigPath)
+    {
+        var folder = Path.GetDirectoryName(rigPath);
+        var parent = folder is null ? null : Path.GetDirectoryName(folder);
+        if (folder is null || parent is null)
+        {
+            return [];
+        }
+
+        var name = Path.GetFileName(folder);
+        var beside = parent + @"\" + name;
+        return _archiveManager.Search(beside.ToLowerInvariant(), ArchiveManagerScope.Everywhere)
+            .Select(f => f.FileName)
+            .Where(n => n.EndsWith(".ent", StringComparison.OrdinalIgnoreCase) &&
+                        (n.StartsWith(folder + @"\", StringComparison.OrdinalIgnoreCase) ||
+                         (n.StartsWith(beside, StringComparison.OrdinalIgnoreCase) &&
+                          string.Equals(Path.GetDirectoryName(n), parent, StringComparison.OrdinalIgnoreCase))))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n.Equals(beside + ".ent", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .ToList();
+    }
+
+    /// <summary>The first of these entities whose animated component has this rig.</summary>
+    private string? PropEntityPath(IEnumerable<string> candidates, string rigPath)
+    {
+        foreach (var path in candidates)
+        {
+            if (ReadEntity(path) is { } entity &&
+                EntityComponents(entity).OfType<Types.entAnimatedComponent>()
+                    .Any(a => string.Equals(a.Rig.DepotPath.GetResolvedText(), rigPath, StringComparison.OrdinalIgnoreCase)))
+            {
+                return path;
+            }
+        }
+
+        return null;
     }
 }
