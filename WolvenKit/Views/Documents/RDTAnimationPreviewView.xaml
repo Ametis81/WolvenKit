@@ -248,6 +248,13 @@
                     Background="Transparent"
                     ClipToBounds="True"
                     Visibility="Collapsed" />
+                <!-- the play range (I / O; drawn in code: see RedrawRange) -->
+                <Canvas
+                    x:Name="rangeCanvas"
+                    Height="3"
+                    Margin="0,0,0,1"
+                    ClipToBounds="True"
+                    Visibility="Collapsed" />
                 <Slider
                     x:Name="timeSlider"
                     Minimum="0"
@@ -523,6 +530,8 @@
                             <RowDefinition />
                             <RowDefinition />
                             <RowDefinition />
+                            <RowDefinition />
+                            <RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="SemiBold" Text="Space" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Margin="10,1,0,1" Text="play / pause" />
@@ -532,6 +541,10 @@
                         <TextBlock Grid.Row="2" Grid.Column="1" Margin="10,1,0,1" Text="first / last frame" />
                         <TextBlock Grid.Row="3" Grid.Column="0" FontWeight="SemiBold" Text="W / S" />
                         <TextBlock Grid.Row="3" Grid.Column="1" Margin="10,1,0,1" Text="previous / next animation" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" FontWeight="SemiBold" Text="I / O" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Margin="10,1,0,1" Text="play range start / end here" />
+                        <TextBlock Grid.Row="5" Grid.Column="0" FontWeight="SemiBold" Text="Shift+I / O" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Margin="10,1,0,1" Text="clear the range's start / end" />
                     </Grid>
                 </Border>
 

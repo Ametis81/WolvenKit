@@ -499,6 +499,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         Duration = value?.Duration ?? 0;
+        KeepRange();
         UpdateBaseChoice();
         ClipEvents = value?.Events ?? [];
         _clipTracks = TracksOf(value);
@@ -523,9 +524,10 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     {
         if (value)
         {
-            if (!Loop && Time >= Duration)
+            // from the range's start when outside it, or at its end without the loop
+            if (Time < PlayStart || Time > PlayEnd || (!Loop && Time >= PlayEnd))
             {
-                Time = 0;
+                Time = PlayStart;
             }
 
             StartClock();
@@ -562,15 +564,17 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         var time = Time + step;
-        if (time >= Duration)
+        var end = PlayEnd;
+        if (time >= end)
         {
-            if (Loop)
+            var span = end - PlayStart;
+            if (Loop && span > 0)
             {
-                time %= Duration;
+                time = PlayStart + ((time - end) % span);
             }
             else
             {
-                time = Duration;
+                time = end;
                 IsPlaying = false;
             }
         }
@@ -654,7 +658,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         IsPlaying = false;
-        Time = direction < 0 ? 0 : Duration;
+        Time = direction < 0 ? PlayStart : PlayEnd;
     }
 
     private static int IndexOf(IReadOnlyList<AnimationPreviewClip> clips, AnimationPreviewClip clip)
@@ -732,7 +736,9 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         {
             null => "bind pose",
             { IsPose: true } => "static pose",
-            _ => $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}",
+            _ => $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}" + (HasRange
+                ? $"   ·   loop {Math.Round(PlayStart * FramesPerSecond)}–{Math.Round(PlayEnd * FramesPerSecond)}"
+                : ""),
         };
     }
 

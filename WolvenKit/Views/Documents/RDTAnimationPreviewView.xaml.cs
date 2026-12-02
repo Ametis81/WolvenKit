@@ -30,6 +30,7 @@ namespace WolvenKit.Views.Documents
 
             eventsCanvas.SizeChanged += (_, _) => RequestRedrawEvents();
             timeSlider.SizeChanged += (_, _) => RequestRedrawEvents();
+            rangeCanvas.SizeChanged += (_, _) => RequestRedrawEvents();
 
             // the tab gives the focus to its first text box, the filter: Space, A / D... would type there. The viewport
             // takes it instead, so the keys work at once; a click in the filter still types there
@@ -63,7 +64,8 @@ namespace WolvenKit.Views.Documents
 
         private void OnViewModelChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName is nameof(RDTAnimationPreviewViewModel.ClipEvents) or nameof(RDTAnimationPreviewViewModel.Duration))
+            if (e.PropertyName is nameof(RDTAnimationPreviewViewModel.ClipEvents) or nameof(RDTAnimationPreviewViewModel.Duration)
+                or nameof(RDTAnimationPreviewViewModel.RangeStart) or nameof(RDTAnimationPreviewViewModel.RangeEnd))
             {
                 RequestRedrawEvents();
             }
@@ -94,6 +96,7 @@ namespace WolvenKit.Views.Documents
             {
                 _redrawPending = false;
                 RedrawEvents();
+                RedrawRange();
             }, DispatcherPriority.Background);
         }
 
@@ -154,17 +157,51 @@ namespace WolvenKit.Views.Documents
             }
         }
 
-        /// <summary>Where the thumb's center goes from the start to the end, in the canvas.</summary>
-        private (double Left, double Width) TrackSpan()
+        /// <summary>The play range (I / O) as a bar under the events, where the thumb is at its ends.</summary>
+        private void RedrawRange()
         {
+            rangeCanvas.Children.Clear();
+            var duration = _viewModel?.Duration ?? 0;
+            if (_viewModel is not { HasRange: true } || duration <= 0)
+            {
+                rangeCanvas.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
+                return;
+            }
+
+            rangeCanvas.SetCurrentValue(VisibilityProperty, Visibility.Visible);
+            var (left, width) = TrackSpan(rangeCanvas);
+            if (width <= 0)
+            {
+                return;
+            }
+
+            var x0 = left + width * Math.Clamp(_viewModel.PlayStart / duration, 0, 1);
+            var x1 = left + width * Math.Clamp(_viewModel.PlayEnd / duration, 0, 1);
+            var bar = new Rectangle
+            {
+                Width = Math.Max(2, x1 - x0),
+                Height = rangeCanvas.Height,
+                Fill = s_rangeBrush,
+                ToolTip = "Play range: I / O set its start / end, Shift+I / O clear them",
+            };
+            Canvas.SetLeft(bar, x0);
+            rangeCanvas.Children.Add(bar);
+        }
+
+        private static readonly Brush s_rangeBrush = Frozen(Color.FromRgb(0x3C, 0xC8, 0xB4));
+
+        /// <summary>Where the thumb's center goes from the start to the end, in the canvas.</summary>
+        private (double Left, double Width) TrackSpan(Canvas canvas = null)
+        {
+            canvas ??= eventsCanvas;
             if (timeSlider.Template?.FindName("PART_Track", timeSlider) is Track { ActualWidth: > 0 } track)
             {
                 var half = (track.Thumb?.ActualWidth ?? 0) / 2;
-                var origin = track.TranslatePoint(new Point(0, 0), eventsCanvas);
+                var origin = track.TranslatePoint(new Point(0, 0), canvas);
                 return (origin.X + half, track.ActualWidth - (2 * half));
             }
 
-            return (0, eventsCanvas.ActualWidth);
+            return (0, canvas.ActualWidth);
         }
 
         private static Brush BrushOf(AnimationEventCategory category)
@@ -232,6 +269,18 @@ namespace WolvenKit.Views.Documents
                     break;
                 case Key.S when !shift:
                     _viewModel.SwitchClip(1);
+                    break;
+                case Key.I when shift:
+                    _viewModel.ClearRangeStart();
+                    break;
+                case Key.O when shift:
+                    _viewModel.ClearRangeEnd();
+                    break;
+                case Key.I:
+                    _viewModel.SetRangeStart();
+                    break;
+                case Key.O:
+                    _viewModel.SetRangeEnd();
                     break;
                 default:
                     return;
