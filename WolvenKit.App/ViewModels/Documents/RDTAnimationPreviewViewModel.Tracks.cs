@@ -56,8 +56,9 @@ public partial class RDTAnimationPreviewViewModel
         TracksSummary = !HasTracks
             ? ""
             : _isFacial
-                ? $"Facial animation: {used} of {tracks.Count} pose tracks used. The face itself is moved from them " +
-                  "by the head's .facialsetup (not in the preview yet): its bones barely move."
+                ? $"Facial animation: {used} of {tracks.Count} pose tracks used. " + (HasFacialSetup
+                    ? "The head's .facialsetup moves the face from them (the Face option)."
+                    : "No .facialsetup found for the head: the face does not move.")
                 : $"{used} of {tracks.Count} tracks used";
         return tracks;
 

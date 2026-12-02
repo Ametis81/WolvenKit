@@ -294,6 +294,26 @@
                                 </Style>
                             </CheckBox.Style>
                         </CheckBox>
+                        <!-- only for a head with a facial setup: its face moved from the pose tracks -->
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Face"
+                            IsChecked="{Binding ShowFace}"
+                            ToolTip="{Binding FacialDetails}">
+                            <CheckBox.Style>
+                                <Style
+                                    TargetType="CheckBox"
+                                    BasedOn="{StaticResource {x:Type CheckBox}}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasFacialSetup}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </CheckBox.Style>
+                        </CheckBox>
                         <!-- only for a vehicle whose animation graph has constraints (a motorbike's swingarm) -->
                         <CheckBox
                             Margin="12,0,0,0"

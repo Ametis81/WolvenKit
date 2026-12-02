@@ -351,6 +351,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             LoadRigGraph(rigPath.GetResolvedText());
             _trackNames = ((animRig)rigFile.RootChunk).TrackNames.Select(n => n.GetResolvedText() ?? "").ToArray();
             _isFacial = IsHeadRig(rigPath.GetResolvedText());
+            LoadFacialSetup(rigPath.GetResolvedText(), (animRig)rigFile.RootChunk);
 
             var kinds = new Dictionary<string, string>();
             foreach (var entry in _animSet.Animations)
@@ -681,6 +682,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         Array.Clear(_worldDone);
         var time = (float)Time;
+        UpdateFacial(time);
         for (var i = 0; i < _joints.Length; i++)
         {
             World(i, time);
@@ -782,6 +784,12 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         var local = _samplers.Length == _joints.Length
             ? _samplers[index].LocalMatrix(time)
             : _joints[index].LocalMatrix;
+
+        // a face bone of a facial animation: its pose from the head's facial setup
+        if (_facialLocals is { } face && index < face.Length && face[index] is { } faceLocal)
+        {
+            local = faceLocal;
+        }
 
         var parent = _parents[index];
         _world[index] = parent >= 0 ? local * World(parent, time) : local * _outerParents[index];
