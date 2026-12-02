@@ -271,6 +271,9 @@ public partial class RDTAnimationPreviewViewModel
         OnPropertyChanged(nameof(IsBodySeeThrough));
     }
 
+    /// <summary>What the skinned meshes are called: a head rig's are a head, a vehicle's or prop's a model.</summary>
+    [ObservableProperty] private string _bodyLabel = "Body";
+
     partial void OnShowBodyChanged(bool value) => UpdatePose();
 
     partial void OnBodyMeshPathsChanged(string value)
@@ -399,6 +402,7 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         IsVehicle = IsVehicleRig(rigPath) || IsPropRig(rigPath);
+        BodyLabel = IsVehicle ? "Model" : IsHeadRig(rigPath) ? "Head" : "Body";
         if (IsVehicle || IsHeadRig(rigPath))
         {
             // its entities' bodies (the resources database), else the folders'

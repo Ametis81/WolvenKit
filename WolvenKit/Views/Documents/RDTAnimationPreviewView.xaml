@@ -37,7 +37,7 @@
                         DockPanel.Dock="Left"
                         Margin="0,0,6,0"
                         VerticalAlignment="Center"
-                        Text="Body" />
+                        Text="{Binding BodyLabel}" />
                     <ComboBox
                         ItemsSource="{Binding BodyPresets}"
                         SelectedItem="{Binding SelectedBodyPreset}"
@@ -271,7 +271,7 @@
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
-                            Content="Body"
+                            Content="{Binding BodyLabel}"
                             IsChecked="{Binding ShowBody}"
                             ToolTip="Show the body skinned to the skeleton (see-through while the skeleton is shown)" />
                         <!-- only for a body with muscle bones the deformation graph moves -->
