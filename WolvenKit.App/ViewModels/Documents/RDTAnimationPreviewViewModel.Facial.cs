@@ -616,7 +616,7 @@ public partial class RDTAnimationPreviewViewModel
 
             var blended = current + ((target - current) * weight);
             var length = blended.Length();
-            return length >= 1e-8f ? blended / length : current;
+            return length >= 1e-8f ? blended * (1f / length) : current;
         }
 
         private sealed class Poses
