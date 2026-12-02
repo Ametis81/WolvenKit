@@ -236,7 +236,8 @@ public partial class RDTAnimationPreviewViewModel
     /// One body per appearance: the meshes of its components and of its parts (partsValues: a car's body, doors, hood,
     /// wheels... are .ent files of their own). The appearance named "default" first.
     /// </summary>
-    private BodyPreset[] VehiclePresets(IReadOnlyList<string> foundAppPaths, string? entityPath)
+    private BodyPreset[] VehiclePresets(IReadOnlyList<string> foundAppPaths, string? entityPath, string? prefix = null,
+        bool onlyEntityAppearances = false)
     {
         var bones = _joints.Select(j => j.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var entity = ReadEntity(entityPath);
@@ -247,10 +248,29 @@ public partial class RDTAnimationPreviewViewModel
             .Select(a => a.AppearanceResource.DepotPath.GetResolvedText())
             .OfType<string>()
             .Where(n => n.Length > 0)
-            .Concat(foundAppPaths)
+            .Concat(onlyEntityAppearances ? [] : foundAppPaths)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MaxVehicleApps)
             .ToList();
+
+        // an entity found by its rig: only the appearances it names, per .app
+        var entityAppearances = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        if (onlyEntityAppearances && entity is not null)
+        {
+            foreach (var appearance in entity.Appearances)
+            {
+                if (appearance.AppearanceResource.DepotPath.GetResolvedText() is { Length: > 0 } app &&
+                    appearance.AppearanceName.GetResolvedText() is { Length: > 0 } name)
+                {
+                    if (!entityAppearances.TryGetValue(app, out var names))
+                    {
+                        entityAppearances[app] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    names.Add(name);
+                }
+            }
+        }
         var presets = new List<BodyPreset>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var partComponents = new Dictionary<string, List<Types.entIComponent>>(StringComparer.OrdinalIgnoreCase);
@@ -261,7 +281,7 @@ public partial class RDTAnimationPreviewViewModel
             var (ownMeshes, ownPlacements) = AppearanceMeshes(EntityComponents(entity), entitySlots, bones);
             if (ownMeshes.Length > 0)
             {
-                var own = new BodyPreset(Path.GetFileNameWithoutExtension(entityPath), ownMeshes) { Placements = ownPlacements };
+                var own = new BodyPreset(prefix ?? Path.GetFileNameWithoutExtension(entityPath), ownMeshes) { Placements = ownPlacements };
                 seen.Add(own.Paths);
                 presets.Add(own);
             }
@@ -275,7 +295,9 @@ public partial class RDTAnimationPreviewViewModel
 
             foreach (var handle in app.Appearances)
             {
-                if (handle.Chunk is not { } definition)
+                if (handle.Chunk is not { } definition ||
+                    (entityAppearances.TryGetValue(appPath, out var named) &&
+                     !named.Contains(definition.Name.GetResolvedText() ?? "")))
                 {
                     continue;
                 }
@@ -286,11 +308,10 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                var preset = new BodyPreset(
-                    appPaths.Count > 1
-                        ? $"{Path.GetFileNameWithoutExtension(appPath)}: {definition.Name.GetResolvedText()}"
-                        : definition.Name.GetResolvedText() ?? "?",
-                    meshes)
+                var appearanceName = appPaths.Count > 1
+                    ? $"{Path.GetFileNameWithoutExtension(appPath)}: {definition.Name.GetResolvedText()}"
+                    : definition.Name.GetResolvedText() ?? "?";
+                var preset = new BodyPreset(prefix is null ? appearanceName : $"{prefix}: {appearanceName}", meshes)
                 {
                     Placements = placements,
                 };

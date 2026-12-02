@@ -399,9 +399,10 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         IsVehicle = IsVehicleRig(rigPath) || IsPropRig(rigPath);
-        if (IsVehicle)
+        if (IsVehicle || IsHeadRig(rigPath))
         {
-            _ = SetVehicleBodyAsync(rigPath!);
+            // its entities' bodies (the resources database), else the folders'
+            _ = SetEntityBodyAsync(rigPath!);
             return;
         }
 
