@@ -50,14 +50,15 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         var tracks = keys.ToDictionary(k => k.Key, k => k.Value.OrderBy(v => v.Time).ToArray());
-        var moving = tracks.Count(t => t.Value.Any(v => Math.Abs(v.Value - t.Value[0].Value) > 1e-4f));
+        // used: set to something at some point (a one-frame pose's tracks are constant, but not zero)
+        var used = tracks.Count(t => t.Value.Any(v => Math.Abs(v.Value) > 0.005f));
         HasTracks = tracks.Count > 0;
         TracksSummary = !HasTracks
             ? ""
             : _isFacial
-                ? $"Facial animation: {moving} of {tracks.Count} pose tracks animated. The face itself is moved from them " +
+                ? $"Facial animation: {used} of {tracks.Count} pose tracks used. The face itself is moved from them " +
                   "by the head's .facialsetup (not in the preview yet): its bones barely move."
-                : $"{moving} of {tracks.Count} tracks animated";
+                : $"{used} of {tracks.Count} tracks used";
         return tracks;
 
         void Read(JsonNode? node)
