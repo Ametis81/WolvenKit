@@ -319,6 +319,25 @@ public partial class RDTAnimationPreviewViewModel
         return Path.Combine(folder, Path.GetFileName(folder) + ".mesh");
     }
 
+    /// <summary>
+    /// The head's other meshes beside it, named like it with another prefix: he_ eyes, ht_ teeth (and tongue), heb_
+    /// eyebrows (h0_000_wa__basehead -> he_000_wa__basehead). Left out where a head has none.
+    /// </summary>
+    private static readonly string[] s_headExtras = ["he_", "ht_", "heb_"];
+
+    private static string HeadExtraOf(string head, string prefix)
+    {
+        var name = Path.GetFileName(head);
+        return Path.Combine(Path.GetDirectoryName(head) ?? "", prefix + name[(name.IndexOf('_') + 1)..]);
+    }
+
+    private static bool IsHeadExtra(string path)
+    {
+        var name = Path.GetFileName(path);
+        return path.StartsWith(@"base\characters\head\", StringComparison.OrdinalIgnoreCase) &&
+               s_headExtras.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static bool IsHeadRig(string? rigPath) =>
         rigPath is not null &&
         rigPath.StartsWith(@"base\characters\head\", StringComparison.OrdinalIgnoreCase) &&
@@ -328,7 +347,7 @@ public partial class RDTAnimationPreviewViewModel
     {
         if (HeadMeshOf(rigPath) is { } head)
         {
-            return [new BodyPreset("Head", [head])];
+            return [new BodyPreset("Head", [head, .. s_headExtras.Select(prefix => HeadExtraOf(head, prefix))])];
         }
 
         if (IsVehicleRig(rigPath))
@@ -424,7 +443,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             var (found, mesh) = FindMesh(path);
             var optional = IsOptionalPart(path);
-            if (mesh is null && (optional || s_partsIfPresent.Contains(path)))
+            if (mesh is null && (optional || s_partsIfPresent.Contains(path) || IsHeadExtra(path)))
             {
                 continue;
             }
