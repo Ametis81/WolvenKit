@@ -48,6 +48,9 @@ public sealed class AnimationPreviewClip
     /// <summary>Its events (sounds, effects, foot plants...), as marks of the timeline.</summary>
     public IReadOnlyList<AnimationEventMark> Events { get; init; } = [];
 
+    /// <summary>When a workspot item is equipped (held) or unequipped, in seconds, in time order.</summary>
+    public IReadOnlyList<(double Time, bool Held)> PropChanges { get; init; } = [];
+
     /// <summary>One frame, or two as Blender exports them: a static pose (photo mode, AMM...).</summary>
     public bool IsPose => Duration <= 1.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
 
@@ -349,6 +352,9 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             }
 
             LoadRigGraph(rigPath.GetResolvedText());
+            _trackNames = ((animRig)rigFile.RootChunk).TrackNames.Select(n => n.GetResolvedText() ?? "").ToArray();
+            _isFacial = IsHeadRig(rigPath.GetResolvedText());
+            LoadFacialSetup(rigPath.GetResolvedText(), (animRig)rigFile.RootChunk);
 
             var kinds = new Dictionary<string, string>();
             foreach (var entry in _animSet.Animations)
@@ -371,6 +377,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
                         a)
                     {
                         Events = EventMarksOf(eventContainers.GetValueOrDefault(a.Name ?? ""), duration),
+                        PropChanges = PropChangesOf(eventContainers.GetValueOrDefault(a.Name ?? "")),
                     };
                 })
                 .ToList();
@@ -496,10 +503,14 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         Duration = value?.Duration ?? 0;
+        KeepRange();
+        UpdateBaseChoice();
         ClipEvents = value?.Events ?? [];
+        _clipTracks = TracksOf(value);
         Time = 0;
         UpdatePose();
         UpdateCurrentEvents();
+        UpdateCurrentTracks();
     }
 
     #endregion
@@ -510,15 +521,17 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     {
         UpdatePose();
         UpdateCurrentEvents();
+        UpdateCurrentTracks();
     }
 
     partial void OnIsPlayingChanged(bool value)
     {
         if (value)
         {
-            if (!Loop && Time >= Duration)
+            // from the range's start when outside it, or at its end without the loop
+            if (Time < PlayStart || Time > PlayEnd || (!Loop && Time >= PlayEnd))
             {
-                Time = 0;
+                Time = PlayStart;
             }
 
             StartClock();
@@ -555,15 +568,17 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         var time = Time + step;
-        if (time >= Duration)
+        var end = PlayEnd;
+        if (time >= end)
         {
-            if (Loop)
+            var span = end - PlayStart;
+            if (Loop && span > 0)
             {
-                time %= Duration;
+                time = PlayStart + ((time - end) % span);
             }
             else
             {
-                time = Duration;
+                time = end;
                 IsPlaying = false;
             }
         }
@@ -647,7 +662,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         IsPlaying = false;
-        Time = direction < 0 ? 0 : Duration;
+        Time = direction < 0 ? PlayStart : PlayEnd;
     }
 
     private static int IndexOf(IReadOnlyList<AnimationPreviewClip> clips, AnimationPreviewClip clip)
@@ -676,6 +691,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         Array.Clear(_worldDone);
         var time = (float)Time;
+        UpdateFacial(time);
         for (var i = 0; i < _joints.Length; i++)
         {
             World(i, time);
@@ -724,7 +740,9 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         {
             null => "bind pose",
             { IsPose: true } => "static pose",
-            _ => $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}",
+            _ => $"{Time:0.00} / {Duration:0.00} s   ·   frame {frame} / {frames}" + (HasRange
+                ? $"   ·   loop {Math.Round(PlayStart * FramesPerSecond)}–{Math.Round(PlayEnd * FramesPerSecond)}"
+                : ""),
         };
     }
 
@@ -774,9 +792,17 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             return _world[index];
         }
 
-        var local = _samplers.Length == _joints.Length
-            ? _samplers[index].LocalMatrix(time)
-            : _joints[index].LocalMatrix;
+        var local = _samplers.Length != _joints.Length
+            ? _joints[index].LocalMatrix
+            : _baseClip is { } baseClip
+                ? AdditiveOnBase(index, time, baseClip)
+                : _samplers[index].LocalMatrix(time);
+
+        // a face bone of a facial animation: its pose from the head's facial setup
+        if (_facialLocals is { } face && index < face.Length && face[index] is { } faceLocal)
+        {
+            local = faceLocal;
+        }
 
         var parent = _parents[index];
         _world[index] = parent >= 0 ? local * World(parent, time) : local * _outerParents[index];
@@ -878,15 +904,23 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         /// <summary>Whether the animation moves this joint at all.</summary>
         public bool IsAnimated => _translation is not null || _rotation is not null || _scale is not null;
 
+        public (NVector3 Translation, NQuaternion Rotation, NVector3 Scale) Bind => (_bindTranslation, _bindRotation, _bindScale);
+
+        public (NVector3 Translation, NQuaternion Rotation, NVector3 Scale) Sample(float time) =>
+        (
+            _translation?.Sample(time, NVector3.Lerp) ?? _bindTranslation,
+            NQuaternion.Normalize(_rotation?.Sample(time, NQuaternion.Slerp) ?? _bindRotation),
+            _scale?.Sample(time, NVector3.Lerp) ?? _bindScale
+        );
+
         public NMatrix LocalMatrix(float time)
         {
-            var t = _translation?.Sample(time, NVector3.Lerp) ?? _bindTranslation;
-            var r = _rotation?.Sample(time, NQuaternion.Slerp) ?? _bindRotation;
-            var s = _scale?.Sample(time, NVector3.Lerp) ?? _bindScale;
-
-            return NMatrix.CreateScale(s) * NMatrix.CreateFromQuaternion(NQuaternion.Normalize(r)) *
-                   NMatrix.CreateTranslation(t);
+            var (t, r, s) = Sample(time);
+            return Compose(t, r, s);
         }
+
+        public static NMatrix Compose(NVector3 t, NQuaternion r, NVector3 s) =>
+            NMatrix.CreateScale(s) * NMatrix.CreateFromQuaternion(r) * NMatrix.CreateTranslation(t);
     }
 
     private sealed class Curve<T> where T : struct

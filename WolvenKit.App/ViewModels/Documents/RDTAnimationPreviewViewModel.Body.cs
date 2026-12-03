@@ -271,6 +271,9 @@ public partial class RDTAnimationPreviewViewModel
         OnPropertyChanged(nameof(IsBodySeeThrough));
     }
 
+    /// <summary>What the skinned meshes are called: a head rig's are a head, a vehicle's or prop's a model.</summary>
+    [ObservableProperty] private string _bodyLabel = "Body";
+
     partial void OnShowBodyChanged(bool value) => UpdatePose();
 
     partial void OnBodyMeshPathsChanged(string value)
@@ -305,9 +308,58 @@ public partial class RDTAnimationPreviewViewModel
     /// The bodies for a rig: the player's (third / first person) for the player rigs; else every NPC body, the rig's
     /// own first.
     /// </summary>
+    /// <summary>
+    /// A head's rig (facial animations): base\characters\head\..\&lt;head&gt;\&lt;head&gt;_skeleton.rig, whose mesh is
+    /// &lt;head&gt;\&lt;head&gt;.mesh beside it; null for other rigs.
+    /// </summary>
+    private static string? HeadMeshOf(string? rigPath)
+    {
+        if (rigPath is null || !IsHeadRig(rigPath) || Path.GetDirectoryName(rigPath) is not { } folder)
+        {
+            return null;
+        }
+
+        return Path.Combine(folder, Path.GetFileName(folder) + ".mesh");
+    }
+
+    /// <summary>
+    /// The head's other meshes beside it, named like it with another prefix: he_ eyes, ht_ teeth (and tongue), heb_
+    /// eyebrows, hh_ a main character's hair (h0_000_wa__basehead -> he_000_wa__basehead). Left out where a head has
+    /// none.
+    /// </summary>
+    private static readonly string[] s_headExtras = ["he_", "ht_", "heb_", "hh_"];
+
+    private static string HeadExtraOf(string head, string prefix)
+    {
+        var name = Path.GetFileName(head);
+        return Path.Combine(Path.GetDirectoryName(head) ?? "", prefix + name[(name.IndexOf('_') + 1)..]);
+    }
+
+    private static bool IsHeadExtra(string path)
+    {
+        var name = Path.GetFileName(path);
+        return path.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) &&
+               s_headExtras.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// A head's rig: base\characters\..\h0_..\h0_.._skeleton.rig, a body type's base head (head\wa\h0_000_wa_c__basehead)
+    /// or a main character's (main_npc\jackie_welles\h0_001_mb_c__jackie_welles).
+    /// </summary>
+    private static bool IsHeadRig(string? rigPath) =>
+        rigPath is not null &&
+        rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetFileName(Path.GetDirectoryName(rigPath) ?? "").StartsWith("h0_", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetFileNameWithoutExtension(rigPath).EndsWith("_skeleton", StringComparison.OrdinalIgnoreCase);
+
     private static BodyPreset[] PresetsFor(string? rigPath)
     {
-        if (IsVehicleRig(rigPath))
+        if (HeadMeshOf(rigPath) is { } head)
+        {
+            return [new BodyPreset("Head", [head, .. s_headExtras.Select(prefix => HeadExtraOf(head, prefix))])];
+        }
+
+        if (IsVehicleRig(rigPath) || IsPropRig(rigPath))
         {
             return [];
         }
@@ -349,10 +401,12 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        IsVehicle = IsVehicleRig(rigPath);
-        if (IsVehicle)
+        IsVehicle = IsVehicleRig(rigPath) || IsPropRig(rigPath);
+        BodyLabel = IsVehicle ? "Model" : IsHeadRig(rigPath) ? "Head" : "Body";
+        if (IsVehicle || IsHeadRig(rigPath))
         {
-            _ = SetVehicleBodyAsync(rigPath!);
+            // its entities' bodies (the resources database), else the folders'
+            _ = SetEntityBodyAsync(rigPath!);
             return;
         }
 
@@ -400,7 +454,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             var (found, mesh) = FindMesh(path);
             var optional = IsOptionalPart(path);
-            if (mesh is null && (optional || s_partsIfPresent.Contains(path)))
+            if (mesh is null && (optional || s_partsIfPresent.Contains(path) || IsHeadExtra(path)))
             {
                 continue;
             }
@@ -479,8 +533,12 @@ public partial class RDTAnimationPreviewViewModel
                         ? at.Select(a => (a.Bone is not null && jointIndices.TryGetValue(a.Bone, out var joint) ? joint : rootJoint, a.Local)).ToArray()
                         : []))
                 .ToList();
+            var (props, missingProps) = PropMeshesFor(jointIndices);
+            var firstProp = meshes.Count;
+            meshes.AddRange(props);
+            missing.AddRange(missingProps);
             var body = await Task.Run(() =>
-                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones));
+                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones, firstProp));
             if (_disposed || build != _bodyBuild)
             {
                 return;
@@ -524,9 +582,14 @@ public partial class RDTAnimationPreviewViewModel
             {
                 details.Add($"{body.ScaledBones} mesh bones scaled by the deformation rig (its own scale, e.g. the elbows', or a body mod's)");
             }
-            if (body.PlacedMeshes > 0)
+            if (body.PlacedMeshes > props.Count)
             {
-                details.Add($"{body.PlacedMeshes} meshes of rigid components placed on their bones (slots)");
+                details.Add($"{body.PlacedMeshes - props.Count} meshes of rigid components placed on their bones (slots)");
+            }
+
+            if (props.Count > 0)
+            {
+                details.Add($"{props.Count} props placed on their bones");
             }
 
             if (body.HiddenParts > 0)
@@ -754,7 +817,7 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        _body.Skin(world, deformed, out var positions, out var normals);
+        _body.Skin(world, deformed, !PropsHeldAt(Time), out var positions, out var normals);
         geometry.Positions = positions;
         geometry.Normals = normals;
     }
@@ -820,6 +883,9 @@ public partial class RDTAnimationPreviewViewModel
 
         public int HiddenParts { get; private set; }
 
+        /// <summary>The first bone of the props (the meshes entered under Props, placed last): hidden while not held.</summary>
+        public int PropBoneStart { get; private set; } = int.MaxValue;
+
         /// <summary>Meshes of rigid components, placed on a bone.</summary>
         public int PlacedMeshes { get; private set; }
 
@@ -832,9 +898,10 @@ public partial class RDTAnimationPreviewViewModel
         public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> meshes,
             IReadOnlyDictionary<string, int> joints,
             NMatrix[] restWorld, bool[] bodyJoint, int[] parents, DeformationRig deformRig,
-            IReadOnlyDictionary<string, int>? deformBones)
+            IReadOnlyDictionary<string, int>? deformBones, int firstProp = int.MaxValue)
         {
             var body = new SkinnedBody();
+            var meshIndex = -1;
             var positions = new List<NVector3>();
             var normals = new List<NVector3>();
             var indices = new List<int>();
@@ -849,6 +916,11 @@ public partial class RDTAnimationPreviewViewModel
 
             foreach (var (mesh, isFeet, placements) in meshes)
             {
+                if (++meshIndex == firstProp)
+                {
+                    body.PropBoneStart = body._bones.Count;
+                }
+
                 if (mesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob blob)
                 {
                     continue;
@@ -1345,11 +1417,19 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         /// <summary>Linear blend skinning with the joints' world matrices of the current pose.</summary>
-        public void Skin(NMatrix[] world, NMatrix[]? deformed, out Vector3Collection positions, out Vector3Collection normals)
+        public void Skin(NMatrix[] world, NMatrix[]? deformed, bool hideProps, out Vector3Collection positions,
+            out Vector3Collection normals)
         {
             var skin = new NMatrix[_bones.Count];
             for (var b = 0; b < _bones.Count; b++)
             {
+                // a prop not held: folded to a point
+                if (hideProps && b >= PropBoneStart)
+                {
+                    skin[b] = NMatrix.CreateScale(0f);
+                    continue;
+                }
+
                 var (joint, inverseBind, deformBone, deformInverseBind) = _bones[b];
                 skin[b] = deformed is not null && deformBone >= 0 && deformBone < deformed.Length
                     ? deformInverseBind * deformed[deformBone]

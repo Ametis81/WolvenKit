@@ -32,12 +32,43 @@
             <StackPanel
                 DockPanel.Dock="Bottom"
                 Margin="0,8,0,0">
+                <!-- an additive animation: the animation it is played over -->
+                <StackPanel
+                    Margin="0,0,0,6"
+                    Visibility="{Binding IsAdditive, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <DockPanel>
+                        <TextBlock
+                            DockPanel.Dock="Left"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center"
+                            Text="Base" />
+                        <ComboBox
+                            ItemsSource="{Binding BaseChoices}"
+                            SelectedItem="{Binding SelectedBase}"
+                            DisplayMemberPath="Name"
+                            ToolTip="The animation this additive one is played over (looped under it): the rig's reference pose, one of this file's normal animations, or one of another .anims file entered below" />
+                    </DockPanel>
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Text="Bases from another .anims"
+                        Foreground="{DynamicResource ContentForegroundAlt}" />
+                    <TextBox
+                        Margin="0,2,0,0"
+                        Text="{Binding BaseAnimsPath, UpdateSourceTrigger=LostFocus}"
+                        TextWrapping="Wrap"
+                        ToolTip="Another .anims file to take base animations from (its path in the project or the game, e.g. an idle of the same character); its bones and tracks are matched by name. Press Enter or leave the box to load it." />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Text="{Binding BaseStatus}"
+                        TextWrapping="Wrap"
+                        Foreground="{DynamicResource ContentForegroundAlt}" />
+                </StackPanel>
                 <DockPanel>
                     <TextBlock
                         DockPanel.Dock="Left"
                         Margin="0,0,6,0"
                         VerticalAlignment="Center"
-                        Text="Body" />
+                        Text="{Binding BodyLabel}" />
                     <ComboBox
                         ItemsSource="{Binding BodyPresets}"
                         SelectedItem="{Binding SelectedBodyPreset}"
@@ -74,6 +105,15 @@
                             Text="{Binding BodyMeshPaths, UpdateSourceTrigger=LostFocus}"
                             TextWrapping="Wrap"
                             ToolTip="The body's meshes, from the project or the game, separated by ';': any meshes skinned to this rig (a vehicle's, an animal's, a mod's body...). Press Enter or leave the box to apply; empty it to go back to the rig's body." />
+                        <TextBlock
+                            Margin="0,6,0,0"
+                            Text="Props"
+                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <TextBox
+                            Margin="0,2,0,0"
+                            Text="{Binding PropMeshes, UpdateSourceTrigger=LostFocus}"
+                            TextWrapping="Wrap"
+                            ToolTip="Props held or carried in the animation (a weapon, a bottle, a phone...), separated by ';', each as 'path @ bone rot X Y Z pos X Y Z' (all but the path optional). The path is a mesh or a prop's .ent (its meshes where its components put them). The prop's root goes on the bone, as a scene attaches a prop to a performer's slot (WeaponRight / WeaponLeft); rot (degrees) and pos (meters) are an offset in the game's axes, like the scene's custom offset. Without a bone: WeaponRight. Shown only while held when the animation equips / unequips a workspot item. Kept for the other animations of the tab. Press Enter or leave the box to apply." />
                         <!-- a vehicle has no deformation rig -->
                         <StackPanel>
                             <StackPanel.Style>
@@ -103,6 +143,64 @@
                     ToolTip="{Binding BodyDetails}"
                     TextTrimming="CharacterEllipsis"
                     Foreground="{DynamicResource ContentForegroundAlt}" />
+                <!-- the animation's float tracks at the current frame (a facial animation's face poses) -->
+                <Expander
+                    Margin="0,4,0,0"
+                    Header="Tracks"
+                    ToolTip="{Binding TracksSummary}">
+                    <Expander.Style>
+                        <Style
+                            TargetType="Expander"
+                            BasedOn="{StaticResource {x:Type Expander}}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasTracks}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Expander.Style>
+                    <StackPanel Margin="4,2,0,0">
+                        <TextBlock
+                            Text="{Binding TracksSummary}"
+                            TextWrapping="Wrap"
+                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <ScrollViewer
+                            MaxHeight="240"
+                            Margin="0,4,0,0"
+                            VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding CurrentTracks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,1" ToolTip="{Binding Name}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Grid.Column="0"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <ProgressBar
+                                                Grid.Column="1"
+                                                Height="6"
+                                                Margin="4,0"
+                                                VerticalAlignment="Center"
+                                                Minimum="0"
+                                                Maximum="1"
+                                                Value="{Binding Bar, Mode=OneWay}" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                HorizontalAlignment="Right"
+                                                Text="{Binding Text}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Expander>
             </StackPanel>
             <TextBlock
                 DockPanel.Dock="Bottom"
@@ -159,6 +257,13 @@
                     Background="Transparent"
                     ClipToBounds="True"
                     Visibility="Collapsed" />
+                <!-- the play range (I / O; drawn in code: see RedrawRange) -->
+                <Canvas
+                    x:Name="rangeCanvas"
+                    Height="3"
+                    Margin="0,0,0,1"
+                    ClipToBounds="True"
+                    Visibility="Collapsed" />
                 <Slider
                     x:Name="timeSlider"
                     Minimum="0"
@@ -213,7 +318,7 @@
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
-                            Content="Body"
+                            Content="{Binding BodyLabel}"
                             IsChecked="{Binding ShowBody}"
                             ToolTip="Show the body skinned to the skeleton (see-through while the skeleton is shown)" />
                         <!-- only for a body with muscle bones the deformation graph moves -->
@@ -230,6 +335,26 @@
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasMuscles}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </CheckBox.Style>
+                        </CheckBox>
+                        <!-- only for a head with a facial setup: its face moved from the pose tracks -->
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Face"
+                            IsChecked="{Binding ShowFace}"
+                            ToolTip="{Binding FacialDetails}">
+                            <CheckBox.Style>
+                                <Style
+                                    TargetType="CheckBox"
+                                    BasedOn="{StaticResource {x:Type CheckBox}}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasFacialSetup}" Value="True">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -414,6 +539,8 @@
                             <RowDefinition />
                             <RowDefinition />
                             <RowDefinition />
+                            <RowDefinition />
+                            <RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="SemiBold" Text="Space" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Margin="10,1,0,1" Text="play / pause" />
@@ -423,6 +550,10 @@
                         <TextBlock Grid.Row="2" Grid.Column="1" Margin="10,1,0,1" Text="first / last frame" />
                         <TextBlock Grid.Row="3" Grid.Column="0" FontWeight="SemiBold" Text="W / S" />
                         <TextBlock Grid.Row="3" Grid.Column="1" Margin="10,1,0,1" Text="previous / next animation" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" FontWeight="SemiBold" Text="I / O" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Margin="10,1,0,1" Text="play range start / end here" />
+                        <TextBlock Grid.Row="5" Grid.Column="0" FontWeight="SemiBold" Text="Shift+I / O" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Margin="10,1,0,1" Text="clear the range's start / end" />
                     </Grid>
                 </Border>
 
