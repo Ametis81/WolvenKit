@@ -46,16 +46,19 @@ namespace WolvenKit.Modkit.RED4.Animation
         public static AnimAdditionalTracksSerializable ToSerializable(animAdditionalFloatTrackContainer? container) =>
             new(
                 container?.OverwriteExistingValues ?? false,
-                container?.Entries.Select(entry => new AnimAdditionalTrackSerializable(
-                    entry.Name.GetResolvedText() ?? "",
-                    entry.TrackInfo.Name.GetResolvedText() ?? "",
-                    entry.TrackInfo.ReferenceValue,
-                    entry.Values.InterpolationType.ToString(),
-                    entry.Values.LinkType.ToString(),
-                    entry.Values.OfType<CurvePoint<CFloat>>()
-                        .Select(point => new AnimCurveKeySerializable(point.Point, point.Value))
-                        .ToList()
-                )).ToList() ?? new List<AnimAdditionalTrackSerializable>()
+                // an entry's curve (and track info) is null when the file has none: facial animations' entries
+                container?.Entries
+                    .Where(entry => entry is not null)
+                    .Select(entry => new AnimAdditionalTrackSerializable(
+                        entry.Name.GetResolvedText() ?? "",
+                        entry.TrackInfo is { } info ? info.Name.GetResolvedText() ?? "" : "",
+                        entry.TrackInfo is { } reference ? (float)reference.ReferenceValue : 0f,
+                        (entry.Values?.InterpolationType ?? Enums.EInterpolationType.Linear).ToString(),
+                        (entry.Values?.LinkType ?? Enums.ESegmentsLinkType.ESLT_Normal).ToString(),
+                        entry.Values?.OfType<CurvePoint<CFloat>>()
+                            .Select(point => new AnimCurveKeySerializable(point.Point, point.Value))
+                            .ToList() ?? new List<AnimCurveKeySerializable>()
+                    )).ToList() ?? new List<AnimAdditionalTrackSerializable>()
             );
 
         public static List<AnimAdditionalTransformSerializable> ToSerializable(animAdditionalTransformContainer? container) =>
