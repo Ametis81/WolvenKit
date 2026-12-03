@@ -13,7 +13,8 @@ namespace WolvenKit.App.ViewModels.Documents;
 /// <summary>
 /// A workspot item event of a clip: an equip (held, on the slot's bone with the action's custom offset) or an unequip.
 /// </summary>
-public sealed record AnimationPropChange(double Time, bool Held, string? Bone, NMatrix Offset, string? ItemId = null);
+public sealed record AnimationPropChange(double Time, bool Held, string? Bone, NMatrix Offset, string? ItemId = null,
+    string? ItemRecord = null);
 
 /// <summary>
 /// Props held or carried in the animation (a weapon, a bottle, a phone...), entered as "path @ bone rot X Y Z pos X Y Z".
@@ -306,8 +307,10 @@ public partial class RDTAnimationPreviewViewModel
                             ? OffsetOf(a.CustomOffsetPos, a.CustomOffsetRot)
                             : NMatrix.Identity,
                         a.ItemId.GetResolvedText()),
-                    workEquipItemToSlotAction a => new AnimationPropChange(time, true, SlotBone(a.ItemSlot), NMatrix.Identity),
-                    workEquipInventoryWeaponAction => new AnimationPropChange(time, true, null, NMatrix.Identity),
+                    workEquipItemToSlotAction a => new AnimationPropChange(time, true, SlotBone(a.ItemSlot), NMatrix.Identity,
+                        ItemRecord: Record(a.Item)),
+                    workEquipInventoryWeaponAction a => new AnimationPropChange(time, true, SlotBone(a.FallbackSlot), NMatrix.Identity,
+                        ItemRecord: Record(a.FallbackItem)),
                     workUnequipPropAction or workUnequipItemAction or workUnequipFromSlotAction =>
                         new AnimationPropChange(time, false, null, NMatrix.Identity),
                     _ => null,
@@ -321,6 +324,8 @@ public partial class RDTAnimationPreviewViewModel
 
         return [.. changes.OrderBy(c => c.Time)];
     }
+
+    private static string? Record(TweakDBID record) => record.GetResolvedText() is { Length: > 0 } text && text != "None" ? text : null;
 
     /// <summary>A slot's bone: AttachmentSlots.WeaponRight -> WeaponRight (a character's slots sit on bones so named).</summary>
     private static string? SlotBone(TweakDBID slot)
