@@ -1,28 +1,34 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using WolvenKit.RED4.Types;
 using NMatrix = System.Numerics.Matrix4x4;
+using NQuaternion = System.Numerics.Quaternion;
+using NVector3 = System.Numerics.Vector3;
 
 namespace WolvenKit.App.ViewModels.Documents;
 
 /// <summary>
-/// Props held or carried in the animation (a weapon, a cigarette, a cup, a phone...): meshes entered as
-/// "path @ bone", each placed whole on that bone, its origin on the bone's (in the game an item sits on its slot the
-/// same way). Without a bone, the right hand's weapon slot. They are kept for the other animations and bodies of the tab.
+/// Props held or carried in the animation (a weapon, a bottle, a phone...), entered as "path @ bone rot X Y Z pos X Y Z".
+/// The path is a mesh, or a prop's .ent: its meshes where its components put them (its slots, on its own rig's bones at
+/// rest). The prop's root goes on the bone, as a scene attaches a prop to a performer's slot (AttachPropToPerformer:
+/// WeaponRight / WeaponLeft, the slot on the bone of the same name); rot (degrees) and pos (meters) are a custom offset in
+/// the game's axes, as the scene's customOffsetRot / customOffsetPos. Without a bone, the right hand's weapon slot.
+/// Kept for the other animations and bodies of the tab.
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
 {
     /// <summary>The bones a prop goes on without one entered, the first the rig has.</summary>
     private static readonly string[] s_propBones = ["WeaponRight", "RightHand", "r_hand", "Hand_R"];
 
-    /// <summary>"path @ bone; path; ..."</summary>
+    /// <summary>"path @ bone rot X Y Z pos X Y Z; path; ..."</summary>
     [ObservableProperty] private string _propMeshes = "";
 
     partial void OnPropMeshesChanged(string value) => _ = BuildBodyAsync();
 
-    /// <summary>The entered props, found ones placed on their bones, and the entries that could not be used.</summary>
+    /// <summary>The entered props' meshes, placed on their bones, and the entries that could not be used.</summary>
     private (List<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> Props, List<string> Missing)
         PropMeshesFor(IReadOnlyDictionary<string, int> jointIndices)
     {
@@ -32,29 +38,176 @@ public partial class RDTAnimationPreviewViewModel
 
         foreach (var entry in PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var at = entry.LastIndexOf('@');
-            var path = (at >= 0 ? entry[..at] : entry).Trim().Trim('"');
-            var bone = at >= 0 ? entry[(at + 1)..].Trim() : defaultBone;
+            if (!TryParseProp(entry, defaultBone, out var path, out var bone, out var offset))
+            {
+                missing.Add($"{entry} (rot / pos take three numbers)");
+                continue;
+            }
+
             if (path.Length == 0)
             {
                 continue;
             }
 
+            var name = System.IO.Path.GetFileName(path);
             if (bone is null || !jointIndices.TryGetValue(bone, out var joint))
             {
-                missing.Add($"{System.IO.Path.GetFileName(path)} (no bone {bone ?? "for it"})");
+                missing.Add($"{name} (no bone {bone ?? "for it"})");
                 continue;
             }
 
-            if (FindMesh(path).Mesh is not { } mesh)
+            if (path.EndsWith(".ent", StringComparison.OrdinalIgnoreCase))
             {
-                missing.Add(System.IO.Path.GetFileName(path));
+                var placed = PropEntityMeshes(path);
+                if (placed.Count == 0)
+                {
+                    missing.Add($"{name} (no meshes found in it)");
+                }
+
+                foreach (var (mesh, locals) in placed)
+                {
+                    props.Add((mesh, false, locals.Select(l => (joint, l * offset)).ToArray()));
+                }
+
                 continue;
             }
 
-            props.Add((mesh, false, [(joint, NMatrix.Identity)]));
+            if (FindMesh(path).Mesh is not { } single)
+            {
+                missing.Add(name);
+                continue;
+            }
+
+            props.Add((single, false, [(joint, offset)]));
         }
 
         return (props, missing);
+    }
+
+    /// <summary>"path @ bone rot X Y Z pos X Y Z" (all but the path optional); false for a malformed rot / pos.</summary>
+    private static bool TryParseProp(string entry, string? defaultBone, out string path, out string? bone, out NMatrix offset)
+    {
+        offset = NMatrix.Identity;
+
+        // the path, then the rest: after '@', or from " rot " / " pos " when no bone is written
+        var at = entry.LastIndexOf('@');
+        string head;
+        string tail;
+        if (at >= 0)
+        {
+            head = entry[..at];
+            tail = entry[(at + 1)..];
+        }
+        else
+        {
+            var start = new[] { " rot ", " pos " }
+                .Select(k => entry.IndexOf(k, StringComparison.OrdinalIgnoreCase))
+                .Where(i => i >= 0)
+                .DefaultIfEmpty(entry.Length)
+                .Min();
+            head = entry[..start];
+            tail = entry[start..];
+        }
+
+        path = head.Trim().Trim('"');
+        var tokens = tail.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var index = 0;
+        bone = defaultBone;
+        if (tokens.Length > 0 && !IsKeyword(tokens[0]))
+        {
+            bone = tokens[0];
+            index = 1;
+        }
+
+        var rotation = NVector3.Zero;
+        var position = NVector3.Zero;
+        while (index < tokens.Length)
+        {
+            if (!IsKeyword(tokens[index]) || index + 3 >= tokens.Length ||
+                !TryNumber(tokens[index + 1], out var x) || !TryNumber(tokens[index + 2], out var y) ||
+                !TryNumber(tokens[index + 3], out var z))
+            {
+                return false;
+            }
+
+            if (tokens[index].Equals("rot", StringComparison.OrdinalIgnoreCase))
+            {
+                rotation = new NVector3(x, y, z);
+            }
+            else
+            {
+                position = new NVector3(x, y, z);
+            }
+
+            index += 4;
+        }
+
+        // the game's X / Y / Z axes are the preview's X / -Z / Y; turned about X, then Y, then Z
+        const float toRadians = MathF.PI / 180f;
+        var turn = NQuaternion.CreateFromAxisAngle(NVector3.UnitX, rotation.X * toRadians) *
+                   NQuaternion.CreateFromAxisAngle(-NVector3.UnitZ, rotation.Y * toRadians) *
+                   NQuaternion.CreateFromAxisAngle(NVector3.UnitY, rotation.Z * toRadians);
+        offset = NMatrix.CreateFromQuaternion(NQuaternion.Normalize(turn)) *
+                 NMatrix.CreateTranslation(position.X, position.Z, -position.Y);
+        return true;
+
+        static bool IsKeyword(string token) =>
+            token.Equals("rot", StringComparison.OrdinalIgnoreCase) || token.Equals("pos", StringComparison.OrdinalIgnoreCase);
+
+        static bool TryNumber(string token, out float value) =>
+            float.TryParse(token.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    /// <summary>A prop .ent's meshes, each where its components put it relative to the entity's root.</summary>
+    private List<(CMesh Mesh, NMatrix[] Locals)> PropEntityMeshes(string entityPath)
+    {
+        var result = new List<(CMesh, NMatrix[])>();
+        if (ReadEntity(entityPath) is not { } entity)
+        {
+            return result;
+        }
+
+        var components = EntityComponents(entity);
+        var rest = new Dictionary<string, NMatrix>(StringComparer.OrdinalIgnoreCase);
+        foreach (var animated in components.OfType<entAnimatedComponent>())
+        {
+            if (Parent.GetFileFromDepotPathOrCache(animated.Rig.DepotPath)?.RootChunk is animRig rig)
+            {
+                AddRestBones(rig, rest);
+            }
+        }
+
+        var (meshes, placements) = AppearanceMeshes(components, EntitySlotComponents(entity), [], rest);
+        foreach (var path in meshes)
+        {
+            if (FindMesh(path).Mesh is { } mesh)
+            {
+                result.Add((mesh, placements.TryGetValue(path, out var at)
+                    ? at.Select(p => p.Local).ToArray()
+                    : [NMatrix.Identity]));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Where a rig's bones are at rest, relative to its root, in the preview's axes.</summary>
+    private static void AddRestBones(animRig rig, Dictionary<string, NMatrix> rest)
+    {
+        var world = new NMatrix[rig.BoneTransforms.Count];
+        for (var i = 0; i < world.Length; i++)
+        {
+            var t = rig.BoneTransforms[i];
+            var q = new NQuaternion(t.Rotation.I, t.Rotation.K, -t.Rotation.J, t.Rotation.R);
+            q = q.LengthSquared() > 1e-8f ? NQuaternion.Normalize(q) : NQuaternion.Identity;
+            var local = NMatrix.CreateFromQuaternion(q) *
+                        NMatrix.CreateTranslation(t.Translation.X, t.Translation.Z, -t.Translation.Y);
+            var parent = i < rig.BoneParentIndexes.Count ? (int)rig.BoneParentIndexes[i] : -1;
+            world[i] = parent >= 0 && parent < i ? local * world[parent] : local;
+            if (i < rig.BoneNames.Count && rig.BoneNames[i].GetResolvedText() is { Length: > 0 } name)
+            {
+                rest.TryAdd(name, world[i]);
+            }
+        }
     }
 }

@@ -381,7 +381,8 @@ public partial class RDTAnimationPreviewViewModel
     /// A skinned component's mesh follows the rig's bones; a rigid one's sits where its parent puts it.
     /// </summary>
     private static (string[] Meshes, Dictionary<string, MeshPlacement[]> Placements) AppearanceMeshes(
-        List<Types.entIComponent> components, List<Types.entIComponent> entitySlots, HashSet<string> bones)
+        List<Types.entIComponent> components, List<Types.entIComponent> entitySlots, HashSet<string> bones,
+        IReadOnlyDictionary<string, NMatrix>? rest = null)
     {
         // the appearance's components, then the vehicle's own slots (vehicle_slots: bumper_front -> bumper_front_b)
         var byName = new Dictionary<string, Types.entIComponent>(StringComparer.OrdinalIgnoreCase);
@@ -422,7 +423,7 @@ public partial class RDTAnimationPreviewViewModel
                 placements[path] = at = [];
             }
 
-            at.Add(PlacementOf(component, byName, bones, 0));
+            at.Add(PlacementOf(component, byName, bones, 0, rest));
         }
 
         return ([.. meshes], placements.ToDictionary(p => p.Key, p => p.Value.ToArray(), StringComparer.OrdinalIgnoreCase));
@@ -434,8 +435,13 @@ public partial class RDTAnimationPreviewViewModel
     /// shadow follow the door). A parent that is not among the appearance's components (the vehicle's own vehicle_slots,
     /// in its .ent) is taken as a slot named like the bone.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="rest"/>: where the bones of the entity's own rig are at rest (a prop's), for slots and bones
+    /// that are not in <paramref name="bones"/>: placed relative to the entity's root then.
+    /// </remarks>
     private static MeshPlacement PlacementOf(Types.entIComponent component,
-        Dictionary<string, Types.entIComponent> byName, HashSet<string> bones, int depth)
+        Dictionary<string, Types.entIComponent> byName, HashSet<string> bones, int depth,
+        IReadOnlyDictionary<string, NMatrix>? rest = null)
     {
         var local = component is Types.entIPlacedComponent placed ? MatrixOf(placed.LocalTransform) : NMatrix.Identity;
         if (depth > 16 || component is not Types.entIPlacedComponent { ParentTransform.Chunk: Types.entHardTransformBinding binding })
@@ -466,7 +472,12 @@ public partial class RDTAnimationPreviewViewModel
                 return new MeshPlacement(bone, local * offset);
             }
 
-            var onSlots = PlacementOf(slots, byName, bones, depth + 1);
+            if (bone is not null && rest is not null && rest.TryGetValue(bone, out var boneRest))
+            {
+                offset *= boneRest;
+            }
+
+            var onSlots = PlacementOf(slots, byName, bones, depth + 1, rest);
             return onSlots with { Local = local * offset * onSlots.Local };
         }
 
@@ -476,7 +487,12 @@ public partial class RDTAnimationPreviewViewModel
             return new MeshPlacement(slot, local);
         }
 
-        var onParent = PlacementOf(parent, byName, bones, depth + 1);
+        if (parent is Types.entAnimatedComponent && slot is not null && rest is not null && rest.TryGetValue(slot, out var slotBone))
+        {
+            local *= slotBone;
+        }
+
+        var onParent = PlacementOf(parent, byName, bones, depth + 1, rest);
         return onParent with { Local = local * onParent.Local };
     }
 
