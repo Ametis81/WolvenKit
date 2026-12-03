@@ -35,8 +35,8 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The factories' entity names and .ent files, read once.</summary>
     private static Dictionary<string, string>? s_factoryEntities;
 
-    /// <summary>The TweakDB's item records (Items.*), read once.</summary>
-    private static List<string>? s_itemRecords;
+    /// <summary>The TweakDB's record names, read once.</summary>
+    private static List<string>? s_records;
 
     /// <summary>Animset tags that do not name an item.</summary>
     private static readonly HashSet<string> s_genericTags = new(StringComparer.OrdinalIgnoreCase)
@@ -44,10 +44,10 @@ public partial class RDTAnimationPreviewViewModel
         "locomotion", "combat", "crowd", "gameplay", "cinematic", "scene", "facial", "additive", "None",
     };
 
-    /// <summary>The item record named after a word: Items.{word}..., the shortest name first (Items.cigarette_i_stick).</summary>
-    private static string? ItemRecordNamed(string word)
+    /// <summary>The TweakDB's record names with a prefix.</summary>
+    private static IEnumerable<string> Records(string prefix)
     {
-        var records = s_itemRecords;
+        var records = s_records;
         if (records is null)
         {
             try
@@ -55,23 +55,28 @@ public partial class RDTAnimationPreviewViewModel
                 records = TweakDBService.GetRecords()
                     .Select(r => r.GetResolvedText())
                     .OfType<string>()
-                    .Where(n => n.StartsWith("Items.", StringComparison.Ordinal))
                     .ToList();
             }
             catch (Exception)
             {
                 // the TweakDB not loaded (yet)
-                return null;
+                return [];
             }
 
             // kept once there are some (an empty list: the TweakDB not loaded yet)
             if (records.Count > 0)
             {
-                s_itemRecords = records;
+                s_records = records;
             }
         }
 
-        return records
+        return records.Where(n => n.StartsWith(prefix, StringComparison.Ordinal));
+    }
+
+    /// <summary>The item record named after a word: Items.{word}..., the shortest name first (Items.cigarette_i_stick).</summary>
+    private static string? ItemRecordNamed(string word)
+    {
+        return Records("Items.")
             .Where(n => n.StartsWith($"Items.{word}", StringComparison.OrdinalIgnoreCase))
             .OrderBy(n => n.Length)
             .ThenBy(n => n, StringComparer.Ordinal)
@@ -235,6 +240,20 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
+        // 6. still nothing, and the animations hold a weapon (2h_rifle, pistol...): the character's own weapon, as a
+        // quest's "primary weapon" node equips it: Character.<name>.primaryEquipment -> its items
+        if (props.Count == 0 && HoldsWeapon() && CharacterName() is { } character)
+        {
+            foreach (var (record, weapon) in CharacterWeapons(character))
+            {
+                if (ItemEntity(weapon) is { } entity)
+                {
+                    Add(entity, null, $"{weapon}: {Path.GetFileName(entity)} (a guess: {record}'s weapon)");
+                    break;
+                }
+            }
+        }
+
         PropsSource = string.Join("; ", sources);
         if (props.Count > 0 && PropMeshes.Trim().Length == 0)
         {
@@ -308,6 +327,89 @@ public partial class RDTAnimationPreviewViewModel
         catch (Exception ex)
         {
             _loggerService.Warning($"Animation preview: {path} could not be read ({ex.Message})");
+            return null;
+        }
+    }
+
+    private static readonly string[] s_weaponWords =
+        ["rifle", "sniper", "pistol", "handgun", "revolver", "shotgun", "smg", "gun", "weapon", "katana", "blade", "knife"];
+
+    /// <summary>Whether the file's or its animations' names say a weapon is held.</summary>
+    private bool HoldsWeapon() =>
+        Clips.Select(c => c.Name).Append(Path.GetFileNameWithoutExtension(Parent.RelativePath))
+            .Any(n => s_weaponWords.Any(w => n.Contains(w, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// The character the file animates: the folder after main_characters (…\main_characters\panam\…), else the
+    /// first part of an animation's name (panam__stand__2h_rifle__01).
+    /// </summary>
+    private string? CharacterName()
+    {
+        var folders = Parent.RelativePath.Split('\\');
+        var index = Array.FindIndex(folders, f => f.Equals("main_characters", StringComparison.OrdinalIgnoreCase));
+        if (index >= 0 && index + 1 < folders.Length - 1)
+        {
+            return folders[index + 1];
+        }
+
+        return Clips.Select(c => c.Name.Split("__")[0])
+            .FirstOrDefault(n => n.Length > 2 && !n.Contains('_') && n != "synced");
+    }
+
+    /// <summary>A character record's weapons: Character.{name} (any case), its primary then secondary equipment's items.</summary>
+    private static IEnumerable<(string Record, string Weapon)> CharacterWeapons(string name)
+    {
+        var record = Records("Character.").FirstOrDefault(r => r.Equals($"Character.{name}", StringComparison.OrdinalIgnoreCase));
+        if (record is null)
+        {
+            yield break;
+        }
+
+        foreach (var equipment in new[] { "primaryEquipment", "secondaryEquipment" })
+        {
+            if (Flat($"{record}.{equipment}") is TweakDBID group && Record(group) is { } groupName)
+            {
+                foreach (var item in EquipmentItems(groupName, 0))
+                {
+                    yield return (record, item);
+                }
+            }
+        }
+    }
+
+    /// <summary>The items of an equipment group or item record (NPCEquipmentGroup.equipmentItems, NPCEquipmentItem.item).</summary>
+    private static IEnumerable<string> EquipmentItems(string record, int depth)
+    {
+        if (depth > 3)
+        {
+            yield break;
+        }
+
+        if (Flat($"{record}.item") is TweakDBID item && Record(item) is { } itemName)
+        {
+            yield return itemName;
+        }
+
+        if (Flat($"{record}.equipmentItems") is IEnumerable<TweakDBID> children)
+        {
+            foreach (var child in children.Select(Record).OfType<string>())
+            {
+                foreach (var found in EquipmentItems(child, depth + 1))
+                {
+                    yield return found;
+                }
+            }
+        }
+    }
+
+    private static IRedType? Flat(string path)
+    {
+        try
+        {
+            return TweakDBService.GetFlat(path);
+        }
+        catch (Exception)
+        {
             return null;
         }
     }
