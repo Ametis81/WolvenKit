@@ -55,6 +55,18 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The selected base, ready to sample (null: the reference pose, or not an additive animation).</summary>
     private BaseClip? _baseClip;
 
+    /// <summary>The base was picked in the list (else a face's gestures get the facial idle by themselves).</summary>
+    private bool _basePickedByUser;
+
+    /// <summary>The base is being set here, not in the list.</summary>
+    private bool _settingBase;
+
+    /// <summary>
+    /// The facial idles a workspot plays a face's gestures over (its facialIdleFemaleAnimation / facialIdleMaleAnimation):
+    /// the base of an additive facial animation in the game.
+    /// </summary>
+    private static readonly string[] s_facialIdles = ["idle__neutral__female", "idle__neutral__male"];
+
     /// <summary>Whether the selected animation is additive: the base list is shown.</summary>
     [ObservableProperty] private bool _isAdditive;
 
@@ -88,18 +100,49 @@ public partial class RDTAnimationPreviewViewModel
         BaseChoices = [s_referencePose, .. own, .. _otherBases];
 
         var keep = BaseChoices.FirstOrDefault(b => b.Name == chosen) ?? s_referencePose;
-        if (ReferenceEquals(keep, SelectedBase))
+
+        // a face's gesture: over the facial idle, as a workspot plays it, unless a base was picked
+        var idle = _isFacial ? FacialIdleFor(SelectedClip!.Name) : null;
+        if (!_basePickedByUser && idle is not null)
         {
-            OnSelectedBaseChanged(keep);
+            keep = BaseChoices.FirstOrDefault(b => b.Clip is not null &&
+                                                   (b.Name == idle || b.Name.EndsWith(": " + idle, StringComparison.Ordinal))) ?? keep;
         }
-        else
+
+        _settingBase = true;
+        try
         {
-            SelectedBase = keep;
+            if (ReferenceEquals(keep, SelectedBase))
+            {
+                OnSelectedBaseChanged(keep);
+            }
+            else
+            {
+                SelectedBase = keep;
+            }
+        }
+        finally
+        {
+            _settingBase = false;
+        }
+
+        if (_isFacial && keep.Clip is null && idle is not null && BaseStatus.Length == 0)
+        {
+            BaseStatus = $"In the game a workspot plays face gestures over {idle}: enter the .anims that has it below";
         }
     }
 
+    /// <summary>The facial idle for a gesture: the female one for a female clip, else the male one.</summary>
+    private static string FacialIdleFor(string clip) =>
+        clip.Contains("female", StringComparison.OrdinalIgnoreCase) ? s_facialIdles[0] : s_facialIdles[1];
+
     partial void OnSelectedBaseChanged(AnimationBaseChoice? value)
     {
+        if (!_settingBase && value is not null)
+        {
+            _basePickedByUser = true;
+        }
+
         try
         {
             _baseClip = IsAdditive && value is not null ? BaseClip.Create(value, this) : null;
@@ -189,7 +232,12 @@ public partial class RDTAnimationPreviewViewModel
             _otherBases.AddRange(added);
             BaseStatus = $"{added.Count} animations from {Path.GetFileName(path)}";
             UpdateBaseChoice();
-            SelectedBase = added[0];
+
+            // the facial idle among them is picked by itself (a face's gesture); else the file's first animation
+            if (SelectedBase is null || !added.Contains(SelectedBase))
+            {
+                SelectedBase = added[0];
+            }
         }
         catch (Exception ex)
         {

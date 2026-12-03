@@ -11,12 +11,18 @@ using NVector3 = System.Numerics.Vector3;
 namespace WolvenKit.App.ViewModels.Documents;
 
 /// <summary>
+/// A workspot item event of a clip: an equip (held, on the slot's bone with the action's custom offset) or an unequip.
+/// </summary>
+public sealed record AnimationPropChange(double Time, bool Held, string? Bone, NMatrix Offset);
+
+/// <summary>
 /// Props held or carried in the animation (a weapon, a bottle, a phone...), entered as "path @ bone rot X Y Z pos X Y Z".
 /// The path is a mesh, or a prop's .ent: its meshes where its components put them (its slots, on its own rig's bones at
 /// rest). The prop's root goes on the bone, as a scene attaches a prop to a performer's slot (AttachPropToPerformer:
 /// WeaponRight / WeaponLeft, the slot on the bone of the same name); rot (degrees) and pos (meters) are a custom offset in
-/// the game's axes, as the scene's customOffsetRot / customOffsetPos. Without a bone, the right hand's weapon slot.
-/// Kept for the other animations and bodies of the tab.
+/// the game's axes, as the scene's customOffsetRot / customOffsetPos. Without a bone, where the clip's own equip
+/// actions put the item (their slot's bone, with their custom offset; a copy per slot, shown while that slot holds it),
+/// else the right hand's weapon slot. Kept for the other animations and bodies of the tab.
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
 {
@@ -28,17 +34,50 @@ public partial class RDTAnimationPreviewViewModel
 
     partial void OnPropMeshesChanged(string value) => _ = BuildBodyAsync();
 
+    /// <summary>The slots the body's props were placed for (the clip's equip slots then), to build again on a change.</summary>
+    private string _builtPropSlots = "";
+
+    /// <summary>The clip's equip slots: bone and offset, each once, in their order in the clip.</summary>
+    private static List<(string Bone, NMatrix Offset)> PropSlotsOf(AnimationPreviewClip? clip)
+    {
+        var slots = new List<(string Bone, NMatrix Offset)>();
+        foreach (var change in clip?.PropChanges ?? [])
+        {
+            if (change is { Held: true, Bone: { } bone } && !slots.Any(s => s.Bone == bone && s.Offset.Equals(change.Offset)))
+            {
+                slots.Add((bone, change.Offset));
+            }
+        }
+
+        return slots;
+    }
+
+    private static string KeyOf(List<(string Bone, NMatrix Offset)> slots) =>
+        string.Join("|", slots.Select(s => $"{s.Bone}:{s.Offset}"));
+
+    /// <summary>Another clip: the props built again when it equips them on other slots.</summary>
+    private void UpdatePropSlots()
+    {
+        if (PropMeshes.Trim().Length > 0 && KeyOf(PropSlotsOf(SelectedClip)) != _builtPropSlots)
+        {
+            _ = BuildBodyAsync();
+        }
+    }
+
     /// <summary>The entered props' meshes, placed on their bones, and the entries that could not be used.</summary>
-    private (List<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> Props, List<string> Missing)
+    private (List<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> Props, List<int> Groups, List<string> Missing)
         PropMeshesFor(IReadOnlyDictionary<string, int> jointIndices)
     {
         var props = new List<(CMesh, bool, (int, NMatrix)[])>();
+        var groups = new List<int>();
         var missing = new List<string>();
         var defaultBone = s_propBones.FirstOrDefault(jointIndices.ContainsKey);
+        var slots = PropSlotsOf(SelectedClip);
+        _builtPropSlots = KeyOf(slots);
 
         foreach (var entry in PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!TryParseProp(entry, defaultBone, out var path, out var bone, out var offset))
+            if (!TryParseProp(entry, null, out var path, out var bone, out var offset))
             {
                 missing.Add($"{entry} (rot / pos take three numbers)");
                 continue;
@@ -49,39 +88,68 @@ public partial class RDTAnimationPreviewViewModel
                 continue;
             }
 
+            // where it goes: the bone entered; else each of the clip's equip slots; else the default bone
             var name = System.IO.Path.GetFileName(path);
-            if (bone is null || !jointIndices.TryGetValue(bone, out var joint))
+            var targets = new List<(int Joint, NMatrix Offset, int Group)>();
+            if (bone is not null)
             {
-                missing.Add($"{name} (no bone {bone ?? "for it"})");
+                if (jointIndices.TryGetValue(bone, out var joint))
+                {
+                    targets.Add((joint, offset, -1));
+                }
+            }
+            else if (slots.Count > 0)
+            {
+                for (var i = 0; i < slots.Count; i++)
+                {
+                    if (jointIndices.TryGetValue(slots[i].Bone, out var joint))
+                    {
+                        targets.Add((joint, offset * slots[i].Offset, i));
+                    }
+                }
+            }
+            else if (defaultBone is not null && jointIndices.TryGetValue(defaultBone, out var joint))
+            {
+                targets.Add((joint, offset, -1));
+            }
+
+            if (targets.Count == 0)
+            {
+                var wanted = bone ?? (slots.Count > 0 ? string.Join(" / ", slots.Select(s => s.Bone)) : defaultBone);
+                missing.Add($"{name} (no bone {wanted ?? "for it"})");
                 continue;
             }
 
+            List<(CMesh Mesh, NMatrix[] Locals)> placed;
             if (path.EndsWith(".ent", StringComparison.OrdinalIgnoreCase))
             {
-                var placed = PropEntityMeshes(path);
+                placed = PropEntityMeshes(path);
                 if (placed.Count == 0)
                 {
                     missing.Add($"{name} (no meshes found in it)");
                 }
-
-                foreach (var (mesh, locals) in placed)
-                {
-                    props.Add((mesh, false, locals.Select(l => (joint, l * offset)).ToArray()));
-                }
-
-                continue;
             }
-
-            if (FindMesh(path).Mesh is not { } single)
+            else if (FindMesh(path).Mesh is { } single)
+            {
+                placed = [(single, [NMatrix.Identity])];
+            }
+            else
             {
                 missing.Add(name);
                 continue;
             }
 
-            props.Add((single, false, [(joint, offset)]));
+            foreach (var (joint, at, group) in targets)
+            {
+                foreach (var (mesh, locals) in placed)
+                {
+                    props.Add((mesh, false, locals.Select(l => (joint, l * at)).ToArray()));
+                    groups.Add(group);
+                }
+            }
         }
 
-        return (props, missing);
+        return (props, groups, missing);
     }
 
     /// <summary>"path @ bone rot X Y Z pos X Y Z" (all but the path optional); false for a malformed rot / pos.</summary>
@@ -218,58 +286,100 @@ public partial class RDTAnimationPreviewViewModel
     /// When the clip's workspot item events (animAnimEvent_WorkspotItem) equip or unequip an item: the props are shown
     /// only while held.
     /// </summary>
-    private static IReadOnlyList<(double Time, bool Held)> PropChangesOf(animEventsContainer? container)
+    private static IReadOnlyList<AnimationPropChange> PropChangesOf(animEventsContainer? container)
     {
         if (container is null)
         {
             return [];
         }
 
-        var changes = new List<(double, bool)>();
+        var changes = new List<AnimationPropChange>();
         foreach (var item in container.Events.Select(h => h.Chunk).OfType<animAnimEvent_WorkspotItem>())
         {
             var time = (uint)item.StartFrame / FramesPerSecond;
             foreach (var action in item.Actions.Select(h => h.Chunk))
             {
-                bool? held = action switch
+                var change = action switch
                 {
-                    workEquipPropToSlotAction or workEquipItemToSlotAction or workEquipInventoryWeaponAction => true,
-                    workUnequipPropAction or workUnequipItemAction or workUnequipFromSlotAction => false,
+                    workEquipPropToSlotAction a => new AnimationPropChange(time, true, SlotBone(a.ItemSlot),
+                        (Enums.workPropAttachMethod)a.AttachMethod == Enums.workPropAttachMethod.Custom
+                            ? OffsetOf(a.CustomOffsetPos, a.CustomOffsetRot)
+                            : NMatrix.Identity),
+                    workEquipItemToSlotAction a => new AnimationPropChange(time, true, SlotBone(a.ItemSlot), NMatrix.Identity),
+                    workEquipInventoryWeaponAction => new AnimationPropChange(time, true, null, NMatrix.Identity),
+                    workUnequipPropAction or workUnequipItemAction or workUnequipFromSlotAction =>
+                        new AnimationPropChange(time, false, null, NMatrix.Identity),
                     _ => null,
                 };
-                if (held is { } h)
+                if (change is not null)
                 {
-                    changes.Add((time, h));
+                    changes.Add(change);
                 }
             }
         }
 
-        return [.. changes.OrderBy(c => c.Item1)];
+        return [.. changes.OrderBy(c => c.Time)];
+    }
+
+    /// <summary>A slot's bone: AttachmentSlots.WeaponRight -> WeaponRight (a character's slots sit on bones so named).</summary>
+    private static string? SlotBone(TweakDBID slot)
+    {
+        var text = slot.GetResolvedText();
+        if (string.IsNullOrEmpty(text) || text == "None")
+        {
+            return null;
+        }
+
+        var dot = text.LastIndexOf('.');
+        return dot >= 0 ? text[(dot + 1)..] : text;
+    }
+
+    /// <summary>A custom offset (the game's axes) as a local transform in the preview's.</summary>
+    private static NMatrix OffsetOf(Vector3 position, Quaternion rotation)
+    {
+        var q = new NQuaternion(rotation.I, rotation.K, -rotation.J, rotation.R);
+        q = q.LengthSquared() > 1e-8f ? NQuaternion.Normalize(q) : NQuaternion.Identity;
+        return NMatrix.CreateFromQuaternion(q) * NMatrix.CreateTranslation(position.X, position.Z, -position.Y);
     }
 
     /// <summary>
     /// Whether the props are held at the time: as the last equip / unequip before it says; before the first one, the
     /// opposite of it (held until an unequip, not held until an equip); always without such events.
     /// </summary>
-    private bool PropsHeldAt(double time)
+    /// <summary>Held or not, and on which of the clip's equip slots (an index of <see cref="PropSlotsOf"/>).</summary>
+    private (bool Held, int Slot) PropStateAt(double time)
     {
         if (SelectedClip is not { PropChanges: { Count: > 0 } changes })
         {
-            return true;
+            return (true, 0);
         }
 
+        var slots = PropSlotsOf(SelectedClip);
         var held = !changes[0].Held;
-        foreach (var (at, isHeld) in changes)
+        var slot = 0;
+        foreach (var change in changes)
         {
-            if (at > time + 1e-6)
+            if (change.Time > time + 1e-6)
             {
                 break;
             }
 
-            held = isHeld;
+            held = change.Held;
+            if (change is { Held: true, Bone: { } bone })
+            {
+                slot = Math.Max(0, slots.FindIndex(s => s.Bone == bone && s.Offset.Equals(change.Offset)));
+            }
         }
 
-        return held;
+        return (held, slot);
+    }
+
+    /// <summary>Whether a prop placement shows now: while held, and for a copy per slot, while that slot holds it.</summary>
+    private Func<int, bool> PropShownAt(double time)
+    {
+        var (held, slot) = PropStateAt(time);
+        IReadOnlyList<int> groups = _body?.PropGroups ?? [];
+        return index => held && (index >= groups.Count || groups[index] < 0 || groups[index] == slot);
     }
 
     /// <summary>Where a rig's bones are at rest, relative to its root, in the preview's axes.</summary>

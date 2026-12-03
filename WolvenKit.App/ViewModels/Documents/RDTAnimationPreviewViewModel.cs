@@ -49,7 +49,7 @@ public sealed class AnimationPreviewClip
     public IReadOnlyList<AnimationEventMark> Events { get; init; } = [];
 
     /// <summary>When a workspot item is equipped (held) or unequipped, in seconds, in time order.</summary>
-    public IReadOnlyList<(double Time, bool Held)> PropChanges { get; init; } = [];
+    public IReadOnlyList<AnimationPropChange> PropChanges { get; init; } = [];
 
     /// <summary>One frame, or two as Blender exports them: a static pose (photo mode, AMM...).</summary>
     public bool IsPose => Duration <= 1.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
@@ -510,6 +510,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         Duration = value?.Duration ?? 0;
         KeepRange();
+        UpdatePropSlots();
         UpdateBaseChoice();
         ClipEvents = value?.Events ?? [];
         _clipTracks = TracksOf(value);

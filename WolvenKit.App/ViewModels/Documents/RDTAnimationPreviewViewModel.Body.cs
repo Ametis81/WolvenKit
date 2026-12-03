@@ -533,12 +533,13 @@ public partial class RDTAnimationPreviewViewModel
                         ? at.Select(a => (a.Bone is not null && jointIndices.TryGetValue(a.Bone, out var joint) ? joint : rootJoint, a.Local)).ToArray()
                         : []))
                 .ToList();
-            var (props, missingProps) = PropMeshesFor(jointIndices);
+            var (props, propGroups, missingProps) = PropMeshesFor(jointIndices);
             var firstProp = meshes.Count;
             meshes.AddRange(props);
             missing.AddRange(missingProps);
             var body = await Task.Run(() =>
-                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones, firstProp));
+                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones, firstProp,
+                    propGroups));
             if (_disposed || build != _bodyBuild)
             {
                 return;
@@ -817,7 +818,7 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        _body.Skin(world, deformed, !PropsHeldAt(Time), out var positions, out var normals);
+        _body.Skin(world, deformed, PropShownAt(Time), out var positions, out var normals);
         geometry.Positions = positions;
         geometry.Normals = normals;
     }
@@ -886,6 +887,9 @@ public partial class RDTAnimationPreviewViewModel
         /// <summary>The first bone of the props (the meshes entered under Props, placed last): hidden while not held.</summary>
         public int PropBoneStart { get; private set; } = int.MaxValue;
 
+        /// <summary>The group of each prop bone (from <see cref="PropBoneStart"/> on): -1, or its equip slot's index.</summary>
+        public List<int> PropGroups { get; } = [];
+
         /// <summary>Meshes of rigid components, placed on a bone.</summary>
         public int PlacedMeshes { get; private set; }
 
@@ -898,7 +902,8 @@ public partial class RDTAnimationPreviewViewModel
         public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> meshes,
             IReadOnlyDictionary<string, int> joints,
             NMatrix[] restWorld, bool[] bodyJoint, int[] parents, DeformationRig deformRig,
-            IReadOnlyDictionary<string, int>? deformBones, int firstProp = int.MaxValue)
+            IReadOnlyDictionary<string, int>? deformBones, int firstProp = int.MaxValue,
+            IReadOnlyList<int>? propGroups = null)
         {
             var body = new SkinnedBody();
             var meshIndex = -1;
@@ -935,6 +940,15 @@ public partial class RDTAnimationPreviewViewModel
                     {
                         var offset = body._bones.Count;
                         body._bones.Add((joint, local, -1, NMatrix.Identity));
+                        if (meshIndex >= firstProp)
+                        {
+                            // a prop's placement: its group, in the props' bone order
+                            var group = propGroups is not null && meshIndex - firstProp < propGroups.Count
+                                ? propGroups[meshIndex - firstProp]
+                                : -1;
+                            body.PropGroups.Add(group);
+                        }
+
                         foreach (var part in rigidParts)
                         {
                             AddPart(part, offset, 1, positions, normals, indices, vertexBones, vertexWeights, rigid: true);
@@ -1417,14 +1431,14 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         /// <summary>Linear blend skinning with the joints' world matrices of the current pose.</summary>
-        public void Skin(NMatrix[] world, NMatrix[]? deformed, bool hideProps, out Vector3Collection positions,
+        public void Skin(NMatrix[] world, NMatrix[]? deformed, Func<int, bool> propShown, out Vector3Collection positions,
             out Vector3Collection normals)
         {
             var skin = new NMatrix[_bones.Count];
             for (var b = 0; b < _bones.Count; b++)
             {
-                // a prop not held: folded to a point
-                if (hideProps && b >= PropBoneStart)
+                // a prop not held (or held on another slot): folded to a point
+                if (b >= PropBoneStart && !propShown(b - PropBoneStart))
                 {
                     skin[b] = NMatrix.CreateScale(0f);
                     continue;
