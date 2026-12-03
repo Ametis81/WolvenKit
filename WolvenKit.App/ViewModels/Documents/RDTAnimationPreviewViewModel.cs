@@ -459,6 +459,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         _samplers = [];
+        FindCameraJoint();
         return true;
     }
 
@@ -733,6 +734,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         HelperPoints = ShowHelperBones && helperPoints.Count > 0 ? new PointGeometry3D { Positions = helperPoints } : null;
 
         SkinBody();
+        UpdateFirstPersonCamera();
 
         var frames = (int)Math.Round(Duration * FramesPerSecond);
         var frame = (int)Math.Round(Time * FramesPerSecond);

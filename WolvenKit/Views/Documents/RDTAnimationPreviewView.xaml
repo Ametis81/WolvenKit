@@ -389,6 +389,21 @@
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
+                            Content="First person"
+                            IsChecked="{Binding FirstPerson}"
+                            Visibility="{Binding HasCameraBone, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="The view from the rig's camera bone (fppCamera), as in the game; orbiting is off meanwhile. Best with the first-person body." />
+                        <ComboBox
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            ItemsSource="{Binding FieldOfViews}"
+                            SelectedItem="{Binding FirstPersonFieldOfView}"
+                            ItemStringFormat="FOV {0}"
+                            Visibility="{Binding FirstPerson, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="The first-person camera's horizontal field of view, in degrees (the game's setting)" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
                             Content="Helper bones"
                             IsChecked="{Binding ShowHelperBones}"
                             ToolTip="Also show the rig's helper bones (IK targets, control groups, weapon slots, trajectory), dimmed" />
@@ -430,6 +445,9 @@
                     Focusable="True"
                     BackgroundColor="{DynamicResource WolvenKitViewportBackgroundColor}"
                     Camera="{Binding Camera}"
+                    IsRotationEnabled="{Binding CanOrbit}"
+                    IsPanEnabled="{Binding CanOrbit}"
+                    IsZoomEnabled="{Binding CanOrbit}"
                     CoordinateSystemLabelForeground="{DynamicResource PrimaryTextColor}"
                     EffectsManager="{Binding EffectsManager}"
                     FXAALevel="Low"
