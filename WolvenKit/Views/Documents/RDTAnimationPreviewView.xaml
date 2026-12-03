@@ -165,8 +165,12 @@
                             Text="{Binding TracksSummary}"
                             TextWrapping="Wrap"
                             Foreground="{DynamicResource ContentForegroundAlt}" />
-                        <TextBox
+                        <TextBlock
                             Margin="0,4,0,0"
+                            Text="Filter by name"
+                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <TextBox
+                            Margin="0,2,0,0"
                             Text="{Binding TrackFilter, UpdateSourceTrigger=PropertyChanged}"
                             ToolTip="Tracks whose name has this (e.g. jaw, blink, lips): all of them listed by name, whatever their value now. Empty: the tracks with a value now, the largest first." />
                         <ScrollViewer

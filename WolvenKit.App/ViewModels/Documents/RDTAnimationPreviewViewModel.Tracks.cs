@@ -183,7 +183,8 @@ public partial class RDTAnimationPreviewViewModel
             {
                 var t = CurvePoints > 1 ? i / (float)(CurvePoints - 1) : 0f;
                 var value = ValueAt(keys, t * duration);
-                var point = new Point(t * CurveWidth, CurveHeight * (1 - ((value - low) / (high - low))));
+                // 2 px kept free above and below: a track held at 0 or 1 stays visible
+                var point = new Point(t * CurveWidth, 2 + ((CurveHeight - 4) * (1 - ((value - low) / (high - low)))));
                 if (i == 0)
                 {
                     context.BeginFigure(point, false, false);
