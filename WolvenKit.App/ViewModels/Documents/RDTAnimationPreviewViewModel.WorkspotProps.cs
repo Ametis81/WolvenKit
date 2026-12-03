@@ -35,6 +35,49 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The factories' entity names and .ent files, read once.</summary>
     private static Dictionary<string, string>? s_factoryEntities;
 
+    /// <summary>The TweakDB's item records (Items.*), read once.</summary>
+    private static List<string>? s_itemRecords;
+
+    /// <summary>Animset tags that do not name an item.</summary>
+    private static readonly HashSet<string> s_genericTags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "locomotion", "combat", "crowd", "gameplay", "cinematic", "scene", "facial", "additive", "None",
+    };
+
+    /// <summary>The item record named after a word: Items.{word}..., the shortest name first (Items.cigarette_i_stick).</summary>
+    private static string? ItemRecordNamed(string word)
+    {
+        var records = s_itemRecords;
+        if (records is null)
+        {
+            try
+            {
+                records = TweakDBService.GetRecords()
+                    .Select(r => r.GetResolvedText())
+                    .OfType<string>()
+                    .Where(n => n.StartsWith("Items.", StringComparison.Ordinal))
+                    .ToList();
+            }
+            catch (Exception)
+            {
+                // the TweakDB not loaded (yet)
+                return null;
+            }
+
+            // kept once there are some (an empty list: the TweakDB not loaded yet)
+            if (records.Count > 0)
+            {
+                s_itemRecords = records;
+            }
+        }
+
+        return records
+            .Where(n => n.StartsWith($"Items.{word}", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(n => n.Length)
+            .ThenBy(n => n, StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
+
     /// <summary>The props this file's animations hold, from their own equip actions, the workspots and the scenes that
     /// play them, entered in the empty Props box.</summary>
     private async Task FindWorkspotPropsAsync()
@@ -159,6 +202,22 @@ public partial class RDTAnimationPreviewViewModel
         if (missing.Count > 0 && props.Count == 0)
         {
             sources.Add($"{string.Join(", ", missing)}: no workspot playing this file has it as a prop");
+        }
+
+        // 5. nothing found (crowd locomotion: the crowd system hands out the item): a guess from the animset's tags,
+        // "cigarette" -> the item record named after it
+        if (props.Count == 0)
+        {
+            foreach (var tag in _animSet.Tags.Tags.Select(t => t.GetResolvedText()).OfType<string>())
+            {
+                if (s_genericTags.Contains(tag) || ItemRecordNamed(tag) is not { } record || ItemEntity(record) is not { } entity)
+                {
+                    continue;
+                }
+
+                Add(entity, null, $"{record}: {Path.GetFileName(entity)} (a guess from the animset's tag \"{tag}\")");
+                break;
+            }
         }
 
         PropsSource = string.Join("; ", sources);
