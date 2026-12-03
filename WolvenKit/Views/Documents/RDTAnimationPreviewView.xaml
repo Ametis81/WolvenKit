@@ -392,7 +392,14 @@
                             Content="First person"
                             IsChecked="{Binding FirstPerson}"
                             Visibility="{Binding HasCameraBone, Converter={StaticResource BooleanToVisibilityConverter}}"
-                            ToolTip="The view from the rig's camera bone (fppCamera), as in the game; orbiting is off meanwhile. Best with the first-person body." />
+                            ToolTip="The view from the eyes, turning with the head (or from the rig's camera bone, fppCamera, if chosen); orbiting is off meanwhile. Hide the body or pick the first-person one if the head is in the way." />
+                        <CheckBox
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Eyes"
+                            IsChecked="{Binding CameraFromEyes}"
+                            Visibility="{Binding HasCameraChoice, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="On: from the eyes, turning with the head. Off: from the rig's camera bone (fppCamera); in many animations it does not move." />
                         <ComboBox
                             Margin="6,0,0,0"
                             VerticalAlignment="Center"
