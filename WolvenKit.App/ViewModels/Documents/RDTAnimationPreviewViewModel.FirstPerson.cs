@@ -10,8 +10,8 @@ namespace WolvenKit.App.ViewModels.Documents;
 
 /// <summary>
 /// The first-person view: from the eyes, turning with the head, or from the rig's camera bone (fppCamera), at the chosen
-/// field of view. Which way is forward is taken from the rest pose, where the character faces the preview's +Z: so any
-/// bone's own axes do. Orbiting is off meanwhile; leaving it puts the orbit camera back where it was.
+/// field of view. Which way is forward is taken from the rest pose, where the character faces the game's +Y (the
+/// preview's -Z): so any bone's own axes do. Orbiting is off meanwhile; leaving it puts the orbit camera back where it was.
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
 {
@@ -111,14 +111,14 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        // forward and up in the bone's own axes, from the rest pose (facing +Z, Y up), then as the bone turns now
+        // forward and up in the bone's own axes, from the rest pose (facing -Z, Y up), then as the bone turns now
         if (!NMatrix.Invert(_joints[joint].WorldMatrix, out var restInverse))
         {
             return;
         }
 
         var bone = _world[joint];
-        var forward = NVector3.TransformNormal(NVector3.TransformNormal(NVector3.UnitZ, restInverse), bone);
+        var forward = NVector3.TransformNormal(NVector3.TransformNormal(-NVector3.UnitZ, restInverse), bone);
         var up = NVector3.TransformNormal(NVector3.TransformNormal(NVector3.UnitY, restInverse), bone);
         if (forward.LengthSquared() < 1e-8f || up.LengthSquared() < 1e-8f)
         {
