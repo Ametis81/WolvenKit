@@ -130,7 +130,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
     public override ERedDocumentItemType DocumentItemType => ERedDocumentItemType.W2rcBuffer;
 
-    public EffectsManager EffectsManager { get; }
+    /// <summary>Null once disposed: the viewport lets it go before it is disposed.</summary>
+    [ObservableProperty] private EffectsManager? _effectsManager;
 
     public HelixToolkit.Wpf.SharpDX.Camera Camera { get; }
 
@@ -283,7 +284,12 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         _disposed = true;
         StopClock();
         _timer.Tick -= OnTick;
-        EffectsManager.Dispose();
+
+        // the viewport first lets go of it (and stops drawing with it): disposed under it, a frame still being drawn
+        // (closing WolvenKit) fails in Helix's PostRender
+        var effects = EffectsManager;
+        EffectsManager = null;
+        effects?.Dispose();
     }
 
     #endregion
