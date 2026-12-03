@@ -109,6 +109,12 @@
                             Margin="0,6,0,0"
                             Text="Props"
                             Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <TextBlock
+                            Margin="0,0,0,2"
+                            Text="{Binding PropsSource}"
+                            TextWrapping="Wrap"
+                            Foreground="{DynamicResource ContentForegroundAlt}"
+                            ToolTip="The props of the workspots that play this file, by the ids its animations equip (found in the Wolvenkit Resources database)" />
                         <TextBox
                             Margin="0,2,0,0"
                             Text="{Binding PropMeshes, UpdateSourceTrigger=LostFocus}"

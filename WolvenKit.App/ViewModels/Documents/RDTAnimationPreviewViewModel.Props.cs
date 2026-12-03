@@ -13,7 +13,7 @@ namespace WolvenKit.App.ViewModels.Documents;
 /// <summary>
 /// A workspot item event of a clip: an equip (held, on the slot's bone with the action's custom offset) or an unequip.
 /// </summary>
-public sealed record AnimationPropChange(double Time, bool Held, string? Bone, NMatrix Offset);
+public sealed record AnimationPropChange(double Time, bool Held, string? Bone, NMatrix Offset, string? ItemId = null);
 
 /// <summary>
 /// Props held or carried in the animation (a weapon, a bottle, a phone...), entered as "path @ bone rot X Y Z pos X Y Z".
@@ -304,7 +304,8 @@ public partial class RDTAnimationPreviewViewModel
                     workEquipPropToSlotAction a => new AnimationPropChange(time, true, SlotBone(a.ItemSlot),
                         (Enums.workPropAttachMethod)a.AttachMethod == Enums.workPropAttachMethod.Custom
                             ? OffsetOf(a.CustomOffsetPos, a.CustomOffsetRot)
-                            : NMatrix.Identity),
+                            : NMatrix.Identity,
+                        a.ItemId.GetResolvedText()),
                     workEquipItemToSlotAction a => new AnimationPropChange(time, true, SlotBone(a.ItemSlot), NMatrix.Identity),
                     workEquipInventoryWeaponAction => new AnimationPropChange(time, true, null, NMatrix.Identity),
                     workUnequipPropAction or workUnequipItemAction or workUnequipFromSlotAction =>

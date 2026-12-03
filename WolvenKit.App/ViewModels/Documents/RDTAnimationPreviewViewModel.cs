@@ -390,6 +390,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             ApplyFilter();
             UpdatePose();
             SetDefaultBody(rigPath.GetResolvedText());
+            _ = FindWorkspotPropsAsync();
 
             Status = $"{Clips.Count} animations · {System.IO.Path.GetFileName(rigPath.GetResolvedText())}";
             StatusDetails = $"{Clips.Count} animations · {_joints.Length} bones ({_helpers.Count(h => h)} helpers) · rig {rigPath.GetResolvedText()}";
