@@ -167,7 +167,9 @@ public partial class RDTAnimationPreviewViewModel
             return result;
         }
 
+        // its own components, and its default appearance's (an item's mesh is in its .app)
         var components = EntityComponents(entity);
+        components.AddRange(DefaultAppearanceComponents(entity));
         var rest = new Dictionary<string, NMatrix>(StringComparer.OrdinalIgnoreCase);
         foreach (var animated in components.OfType<entAnimatedComponent>())
         {
@@ -189,6 +191,27 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         return result;
+    }
+
+    /// <summary>The components of the entity's default appearance (else its first one), from its .app.</summary>
+    private List<entIComponent> DefaultAppearanceComponents(entEntityTemplate entity)
+    {
+        var wanted = entity.DefaultAppearance.GetResolvedText();
+        var appearance = entity.Appearances.FirstOrDefault(a => a.Name.GetResolvedText() == wanted) ??
+                         entity.Appearances.FirstOrDefault();
+        if (appearance is null ||
+            Parent.GetFileFromDepotPathOrCache(appearance.AppearanceResource.DepotPath)?.RootChunk is not appearanceAppearanceResource app)
+        {
+            return [];
+        }
+
+        var name = appearance.AppearanceName.GetResolvedText();
+        var definition = app.Appearances.Select(h => h.Chunk).OfType<appearanceAppearanceDefinition>()
+                             .FirstOrDefault(d => d.Name.GetResolvedText() == name) ??
+                         app.Appearances.Select(h => h.Chunk).OfType<appearanceAppearanceDefinition>().FirstOrDefault();
+        return definition is null
+            ? []
+            : AppearanceComponents(definition, new Dictionary<string, List<entIComponent>>(StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>Where a rig's bones are at rest, relative to its root, in the preview's axes.</summary>
