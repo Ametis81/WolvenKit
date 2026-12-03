@@ -119,7 +119,7 @@ public partial class RDTAnimationPreviewViewModel
             }
             else
             {
-                sources.Add($"{record}: no .ent found (TweakDB loaded?)");
+                sources.Add($"{record}: {WhyNoEntity(record)}");
             }
         }
 
@@ -143,7 +143,7 @@ public partial class RDTAnimationPreviewViewModel
         var foundIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in users?.Workspots ?? [])
         {
-            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not workWorkspotResource { WorkspotTree.Chunk: { } tree })
+            if (TryRead(path) is not workWorkspotResource { WorkspotTree.Chunk: { } tree })
             {
                 continue;
             }
@@ -173,6 +173,10 @@ public partial class RDTAnimationPreviewViewModel
                         {
                             Add(item, SlotBone(a.ItemSlot), $"{record}: {Path.GetFileName(item)} (initial action of {name})");
                         }
+                        else
+                        {
+                            sources.Add($"{record} (initial action of {name}): {WhyNoEntity(record)}");
+                        }
 
                         break;
                     case workEquipPropToSlotAction a when a.ItemId.GetResolvedText() is { } id && globals.TryGetValue(id, out var prop):
@@ -186,9 +190,20 @@ public partial class RDTAnimationPreviewViewModel
         var clipNames = Clips.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var path in users?.Scenes ?? [])
         {
-            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is scnSceneResource scene)
+            if (TryRead(path) is scnSceneResource scene)
             {
-                foreach (var (record, bone) in ScenePropsOf(scene, clipNames))
+                List<(string Record, string? Bone)> attached;
+                try
+                {
+                    attached = ScenePropsOf(scene, clipNames);
+                }
+                catch (Exception ex)
+                {
+                    _loggerService.Warning($"Animation preview: the props of {path} could not be read ({ex.Message})");
+                    continue;
+                }
+
+                foreach (var (record, bone) in attached)
                 {
                     if (ItemEntity(record) is { } entity)
                     {
@@ -283,6 +298,40 @@ public partial class RDTAnimationPreviewViewModel
             paths.Where(p => p.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList());
     }
 
+    /// <summary>A file's root, null when it cannot be read.</summary>
+    private RedBaseClass? TryRead(string path)
+    {
+        try
+        {
+            return Parent.GetFileFromDepotPathOrCache(path)?.RootChunk;
+        }
+        catch (Exception ex)
+        {
+            _loggerService.Warning($"Animation preview: {path} could not be read ({ex.Message})");
+            return null;
+        }
+    }
+
+    /// <summary>Why an item record gave no .ent, for the Props note.</summary>
+    private string WhyNoEntity(string record)
+    {
+        try
+        {
+            if (TweakDBService.GetRecord(record) is null)
+            {
+                return "not in the TweakDB (not loaded yet? open the Tweak Browser once)";
+            }
+
+            return TweakDBService.GetFlat($"{record}.entityName") is CName name && name.GetResolvedText() is { Length: > 0 } entityName
+                ? $"its entity name {entityName} is in no entity factory"
+                : "it has no entityTemplatePath nor entityName";
+        }
+        catch (Exception ex)
+        {
+            return $"the TweakDB could not be read ({ex.Message})";
+        }
+    }
+
     /// <summary>An item record's .ent: its entityTemplatePath, else its entityName in the factories.</summary>
     private string? ItemEntity(string record)
     {
@@ -321,27 +370,54 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         var entities = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // the factories: the ones factories.csv lists, and every .csv in a factories folder (base, ep1)
+        var factories = new List<string>();
         if (Parent.GetFileFromDepotPathOrCache(FactoriesList)?.RootChunk is C2dArray list)
         {
-            var factories = list.Data
-                .SelectMany(row => row.Select(cell => cell.ToString() ?? ""))
-                .Where(cell => cell.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase);
-            foreach (var factory in factories)
-            {
-                if (Parent.GetFileFromDepotPathOrCache(factory)?.RootChunk is not C2dArray table)
-                {
-                    continue;
-                }
+            factories.AddRange(list.Data
+                .SelectMany(row => row.Select(cell => cell.ToString()))
+                .Where(cell => cell.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)));
+        }
 
-                foreach (var row in table.Data)
+        try
+        {
+            if (_archiveManager.GetGroupedFiles(ArchiveManagerScope.Everywhere).TryGetValue(".csv", out var csvFiles))
+            {
+                factories.AddRange(csvFiles
+                    .Select(f => f.FileName)
+                    .Where(f => f.Contains(@"\factories\", StringComparison.OrdinalIgnoreCase)));
+            }
+        }
+        catch (Exception ex)
+        {
+            _loggerService.Warning($"Animation preview: the entity factories could not be listed ({ex.Message})");
+        }
+
+        foreach (var factory in factories.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            C2dArray? table = null;
+            try
+            {
+                table = Parent.GetFileFromDepotPathOrCache(factory)?.RootChunk as C2dArray;
+            }
+            catch (Exception)
+            {
+                // not a readable table: skipped
+            }
+
+            if (table is null)
+            {
+                continue;
+            }
+
+            foreach (var row in table.Data)
+            {
+                var cells = row.Select(cell => cell.ToString()).ToList();
+                var ent = cells.FirstOrDefault(c => c.EndsWith(".ent", StringComparison.OrdinalIgnoreCase));
+                if (ent is not null && cells.Count > 0 && cells[0].Length > 0)
                 {
-                    var cells = row.Select(cell => cell.ToString() ?? "").ToList();
-                    var ent = cells.FirstOrDefault(c => c.EndsWith(".ent", StringComparison.OrdinalIgnoreCase));
-                    if (ent is not null && cells.Count > 0 && cells[0].Length > 0)
-                    {
-                        entities.TryAdd(cells[0], ent);
-                    }
+                    entities.TryAdd(cells[0], ent);
                 }
             }
         }
