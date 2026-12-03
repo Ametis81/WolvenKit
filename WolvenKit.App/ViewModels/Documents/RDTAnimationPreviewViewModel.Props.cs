@@ -328,9 +328,11 @@ public partial class RDTAnimationPreviewViewModel
     private static string? Record(TweakDBID record) => record.GetResolvedText() is { Length: > 0 } text && text != "None" ? text : null;
 
     /// <summary>A slot's bone: AttachmentSlots.WeaponRight -> WeaponRight (a character's slots sit on bones so named).</summary>
-    private static string? SlotBone(TweakDBID slot)
+    private static string? SlotBone(TweakDBID slot) => SlotBone(slot.GetResolvedText());
+
+    /// <summary>A slot's bone from its name (a TweakDB slot, or a scene's slot name).</summary>
+    private static string? SlotBone(string? text)
     {
-        var text = slot.GetResolvedText();
         if (string.IsNullOrEmpty(text) || text == "None")
         {
             return null;

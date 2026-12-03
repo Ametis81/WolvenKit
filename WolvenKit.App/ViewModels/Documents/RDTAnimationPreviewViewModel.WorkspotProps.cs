@@ -35,9 +35,15 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The factories' entity names and .ent files, read once.</summary>
     private static Dictionary<string, string>? s_factoryEntities;
 
-    /// <summary>The workspots' props for the items this file's animations equip, entered in the empty Props box.</summary>
+    /// <summary>The props this file's animations hold, from their own equip actions, the workspots and the scenes that
+    /// play them, entered in the empty Props box.</summary>
     private async Task FindWorkspotPropsAsync()
     {
+        if (PropMeshes.Trim().Length > 0 || Clips.Count == 0)
+        {
+            return;
+        }
+
         var items = Clips.SelectMany(c => c.PropChanges)
             .Select(c => c.ItemId)
             .Where(i => !string.IsNullOrEmpty(i) && i != "None")
@@ -47,19 +53,26 @@ public partial class RDTAnimationPreviewViewModel
             .Select(c => c.ItemRecord)
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if ((items.Count == 0 && records.Count == 0) || PropMeshes.Trim().Length > 0)
+
+        // prop entries ("path" or "path @ bone") and where each came from
+        var props = new List<string>();
+        var sources = new List<string>();
+        void Add(string entity, string? bone, string source)
         {
-            return;
+            var entry = bone is null ? entity : $"{entity} @ {bone}";
+            if (!props.Contains(entry, StringComparer.OrdinalIgnoreCase))
+            {
+                props.Add(entry);
+                sources.Add(source);
+            }
         }
 
-        var sources = new List<string>();
-        var props = new List<string>();
+        // 1. the clips' own equip actions of inventory items (their slot comes from the clip)
         foreach (var record in records)
         {
             if (ItemEntity(record) is { } entity)
             {
-                sources.Add($"{record}: {Path.GetFileName(entity)}");
-                props.Add(entity);
+                Add(entity, null, $"{record}: {Path.GetFileName(entity)}");
             }
             else
             {
@@ -67,22 +80,16 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        if (items.Count == 0)
-        {
-            Apply();
-            return;
-        }
-
-        List<string>? workspots;
+        (List<string> Workspots, List<string> Scenes)? users;
         try
         {
             var animsPath = Parent.RelativePath;
-            workspots = await Task.Run(() => WorkspotPaths(animsPath));
+            users = await Task.Run(() => UserPaths(animsPath));
         }
         catch (Exception ex)
         {
             _loggerService.Warning($"Animation preview: the resources database could not be searched ({ex.Message})");
-            return;
+            users = null;
         }
 
         if (_disposed || PropMeshes.Trim().Length > 0)
@@ -90,49 +97,131 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
-        workspots ??= [];
-
-        var found = new Dictionary<string, (string Prop, string Workspot)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in workspots)
+        var foundIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in users?.Workspots ?? [])
         {
             if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not workWorkspotResource { WorkspotTree.Chunk: { } tree })
             {
                 continue;
             }
 
-            foreach (var prop in tree.GlobalProps)
+            var name = Path.GetFileName(path);
+            var globals = tree.GlobalProps
+                .Where(g => g.Id.GetResolvedText() is { Length: > 0 } && g.Prop.DepotPath.GetResolvedText() is { Length: > 0 })
+                .GroupBy(g => g.Id.GetResolvedText()!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Prop.DepotPath.GetResolvedText()!, StringComparer.OrdinalIgnoreCase);
+
+            // 2. the global props the clips' equip actions name (their slot comes from the clip)
+            foreach (var id in items)
             {
-                if (prop.Id.GetResolvedText() is { } id && items.Contains(id) &&
-                    prop.Prop.DepotPath.GetResolvedText() is { Length: > 0 } entity)
+                if (globals.TryGetValue(id, out var entity) && foundIds.Add(id))
                 {
-                    found.TryAdd(id, (entity, path));
+                    Add(entity, null, $"{id}: {Path.GetFileName(entity)} (from {name})");
                 }
             }
 
-            if (found.Count == items.Count)
+            // 3. what the workspot puts in the hand when it starts (its initial actions): held all along
+            foreach (var action in tree.InitialActions.Select(h => h.Chunk))
             {
-                break;
+                switch (action)
+                {
+                    case workEquipItemToSlotAction a when Record(a.Item) is { } record:
+                        if (ItemEntity(record) is { } item)
+                        {
+                            Add(item, SlotBone(a.ItemSlot), $"{record}: {Path.GetFileName(item)} (initial action of {name})");
+                        }
+
+                        break;
+                    case workEquipPropToSlotAction a when a.ItemId.GetResolvedText() is { } id && globals.TryGetValue(id, out var prop):
+                        Add(prop, SlotBone(a.ItemSlot), $"{id}: {Path.GetFileName(prop)} (initial action of {name})");
+                        break;
+                }
             }
         }
 
-        sources.AddRange(found.Select(f => $"{f.Key}: {Path.GetFileName(f.Value.Prop)} (from {Path.GetFileName(f.Value.Workspot)})"));
-        props.AddRange(found.Values.Select(f => f.Prop));
-        var missing = items.Where(i => !found.ContainsKey(i)).ToList();
-        if (missing.Count > 0)
+        // 4. the props a scene attaches to the performers that play these clips
+        var clipNames = Clips.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in users?.Scenes ?? [])
+        {
+            if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is scnSceneResource scene)
+            {
+                foreach (var (record, bone) in ScenePropsOf(scene, clipNames))
+                {
+                    if (ItemEntity(record) is { } entity)
+                    {
+                        Add(entity, bone, $"{record}: {Path.GetFileName(entity)} (attached in {Path.GetFileName(path)})");
+                    }
+                }
+            }
+        }
+
+        var missing = items.Where(i => !foundIds.Contains(i)).ToList();
+        if (missing.Count > 0 && props.Count == 0)
         {
             sources.Add($"{string.Join(", ", missing)}: no workspot playing this file has it as a prop");
         }
 
-        Apply();
-
-        void Apply()
+        PropsSource = string.Join("; ", sources);
+        if (props.Count > 0 && PropMeshes.Trim().Length == 0)
         {
-            PropsSource = string.Join("; ", sources);
-            if (props.Count > 0 && PropMeshes.Trim().Length == 0)
-            {
-                PropMeshes = string.Join("; ", props.Distinct(StringComparer.OrdinalIgnoreCase));
-            }
+            PropMeshes = string.Join("; ", props);
         }
+    }
+
+    /// <summary>
+    /// A scene's props attached (AttachPropToPerformer) to a performer that plays one of the clips: their prop record
+    /// (specPropRecordId) and the slot's bone, the one used most for each record.
+    /// </summary>
+    private static List<(string Record, string? Bone)> ScenePropsOf(scnSceneResource scene, HashSet<string> clipNames)
+    {
+        var events = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? [])
+            .OfType<scnSectionNode>()
+            .SelectMany(n => n.Events.Select(e => e.Chunk))
+            .ToList();
+
+        var performers = events.OfType<scnPlaySkAnimEvent>()
+            .Where(e => e.AnimName.Chunk?.Unk1.Any(n => n.GetResolvedText() is { } name && clipNames.Contains(name)) == true)
+            .Select(e => (uint)e.Performer.Id)
+            .ToHashSet();
+        if (performers.Count == 0)
+        {
+            return [];
+        }
+
+        var records = scene.Props
+            .Where(p => Record(p.SpecPropRecordId) is not null)
+            .ToDictionary(p => (uint)p.PropId.Id, p => Record(p.SpecPropRecordId)!);
+
+        return events.OfType<scneventsAttachPropToPerformer>()
+            .Where(e => performers.Contains((uint)e.PerformerId.Id) && records.ContainsKey((uint)e.PropId.Id))
+            .Select(e => (Record: records[(uint)e.PropId.Id], Bone: SlotBone(e.Slot.GetResolvedText())))
+            .GroupBy(a => a.Record, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (g.Key, g.GroupBy(a => a.Bone).OrderByDescending(b => b.Count()).First().Key))
+            .ToList();
+    }
+
+    /// <summary>The .workspot and .scene files that use the .anims file; null without the database.</summary>
+    private (List<string> Workspots, List<string> Scenes)? UserPaths(string animsPath)
+    {
+        using var db = new RedDBContext();
+        if (!File.Exists(db.DbPath) || db.Files is null)
+        {
+            return null;
+        }
+
+        ulong animsHash = (ResourcePath)animsPath;
+        var paths = db.Files.Include("Uses")
+            .Where(f => f.Uses != null && f.Uses.Any(u => u.Hash == animsHash))
+            .Select(f => f.Hash)
+            .ToList()
+            .Select(hash => _archiveManager.Lookup(hash, ArchiveManagerScope.Everywhere))
+            .Where(f => f.HasValue)
+            .Select(f => f.Value.FileName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return (
+            paths.Where(p => p.EndsWith(".workspot", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList(),
+            paths.Where(p => p.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList());
     }
 
     /// <summary>An item record's .ent: its entityTemplatePath, else its entityName in the factories.</summary>
@@ -205,27 +294,5 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         return entities;
-    }
-
-    /// <summary>The .workspot files that use the .anims file; null without the database.</summary>
-    private List<string>? WorkspotPaths(string animsPath)
-    {
-        using var db = new RedDBContext();
-        if (!File.Exists(db.DbPath) || db.Files is null)
-        {
-            return null;
-        }
-
-        ulong animsHash = (ResourcePath)animsPath;
-        return db.Files.Include("Uses")
-            .Where(f => f.Uses != null && f.Uses.Any(u => u.Hash == animsHash))
-            .Select(f => f.Hash)
-            .ToList()
-            .Select(hash => _archiveManager.Lookup(hash, ArchiveManagerScope.Everywhere))
-            .Where(f => f.HasValue && f.Value.FileName.EndsWith(".workspot", StringComparison.OrdinalIgnoreCase))
-            .Select(f => f.Value.FileName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(MaxWorkspots)
-            .ToList();
     }
 }
