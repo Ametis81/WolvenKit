@@ -534,10 +534,11 @@ public partial class RDTAnimationPreviewViewModel
                         : []))
                 .ToList();
             var (props, missingProps) = PropMeshesFor(jointIndices);
+            var firstProp = meshes.Count;
             meshes.AddRange(props);
             missing.AddRange(missingProps);
             var body = await Task.Run(() =>
-                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones));
+                SkinnedBody.Build(meshes, jointIndices, restWorld, bodyJoint, parents, deformRig, deformBones, firstProp));
             if (_disposed || build != _bodyBuild)
             {
                 return;
@@ -816,7 +817,7 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        _body.Skin(world, deformed, out var positions, out var normals);
+        _body.Skin(world, deformed, !PropsHeldAt(Time), out var positions, out var normals);
         geometry.Positions = positions;
         geometry.Normals = normals;
     }
@@ -882,6 +883,9 @@ public partial class RDTAnimationPreviewViewModel
 
         public int HiddenParts { get; private set; }
 
+        /// <summary>The first bone of the props (the meshes entered under Props, placed last): hidden while not held.</summary>
+        public int PropBoneStart { get; private set; } = int.MaxValue;
+
         /// <summary>Meshes of rigid components, placed on a bone.</summary>
         public int PlacedMeshes { get; private set; }
 
@@ -894,9 +898,10 @@ public partial class RDTAnimationPreviewViewModel
         public static SkinnedBody Build(IReadOnlyList<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> meshes,
             IReadOnlyDictionary<string, int> joints,
             NMatrix[] restWorld, bool[] bodyJoint, int[] parents, DeformationRig deformRig,
-            IReadOnlyDictionary<string, int>? deformBones)
+            IReadOnlyDictionary<string, int>? deformBones, int firstProp = int.MaxValue)
         {
             var body = new SkinnedBody();
+            var meshIndex = -1;
             var positions = new List<NVector3>();
             var normals = new List<NVector3>();
             var indices = new List<int>();
@@ -911,6 +916,11 @@ public partial class RDTAnimationPreviewViewModel
 
             foreach (var (mesh, isFeet, placements) in meshes)
             {
+                if (++meshIndex == firstProp)
+                {
+                    body.PropBoneStart = body._bones.Count;
+                }
+
                 if (mesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob blob)
                 {
                     continue;
@@ -1407,11 +1417,19 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         /// <summary>Linear blend skinning with the joints' world matrices of the current pose.</summary>
-        public void Skin(NMatrix[] world, NMatrix[]? deformed, out Vector3Collection positions, out Vector3Collection normals)
+        public void Skin(NMatrix[] world, NMatrix[]? deformed, bool hideProps, out Vector3Collection positions,
+            out Vector3Collection normals)
         {
             var skin = new NMatrix[_bones.Count];
             for (var b = 0; b < _bones.Count; b++)
             {
+                // a prop not held: folded to a point
+                if (hideProps && b >= PropBoneStart)
+                {
+                    skin[b] = NMatrix.CreateScale(0f);
+                    continue;
+                }
+
                 var (joint, inverseBind, deformBone, deformInverseBind) = _bones[b];
                 skin[b] = deformed is not null && deformBone >= 0 && deformBone < deformed.Length
                     ? deformInverseBind * deformed[deformBone]

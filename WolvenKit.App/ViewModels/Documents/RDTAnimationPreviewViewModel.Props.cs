@@ -214,6 +214,64 @@ public partial class RDTAnimationPreviewViewModel
             : AppearanceComponents(definition, new Dictionary<string, List<entIComponent>>(StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// When the clip's workspot item events (animAnimEvent_WorkspotItem) equip or unequip an item: the props are shown
+    /// only while held.
+    /// </summary>
+    private static IReadOnlyList<(double Time, bool Held)> PropChangesOf(animEventsContainer? container)
+    {
+        if (container is null)
+        {
+            return [];
+        }
+
+        var changes = new List<(double, bool)>();
+        foreach (var item in container.Events.Select(h => h.Chunk).OfType<animAnimEvent_WorkspotItem>())
+        {
+            var time = (uint)item.StartFrame / FramesPerSecond;
+            foreach (var action in item.Actions.Select(h => h.Chunk))
+            {
+                bool? held = action switch
+                {
+                    workEquipPropToSlotAction or workEquipItemToSlotAction or workEquipInventoryWeaponAction => true,
+                    workUnequipPropAction or workUnequipItemAction or workUnequipFromSlotAction => false,
+                    _ => null,
+                };
+                if (held is { } h)
+                {
+                    changes.Add((time, h));
+                }
+            }
+        }
+
+        return [.. changes.OrderBy(c => c.Item1)];
+    }
+
+    /// <summary>
+    /// Whether the props are held at the time: as the last equip / unequip before it says; before the first one, the
+    /// opposite of it (held until an unequip, not held until an equip); always without such events.
+    /// </summary>
+    private bool PropsHeldAt(double time)
+    {
+        if (SelectedClip is not { PropChanges: { Count: > 0 } changes })
+        {
+            return true;
+        }
+
+        var held = !changes[0].Held;
+        foreach (var (at, isHeld) in changes)
+        {
+            if (at > time + 1e-6)
+            {
+                break;
+            }
+
+            held = isHeld;
+        }
+
+        return held;
+    }
+
     /// <summary>Where a rig's bones are at rest, relative to its root, in the preview's axes.</summary>
     private static void AddRestBones(animRig rig, Dictionary<string, NMatrix> rest)
     {
