@@ -49,6 +49,90 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The events at the current frame (empty without).</summary>
     [ObservableProperty] private string _currentEvents = "";
 
+    /// <summary>The selected animation's events of the kinds shown, in as few lanes as they need.</summary>
+    [ObservableProperty] private IReadOnlyList<AnimationEventMark> _shownEvents = [];
+
+    [ObservableProperty] private bool _showSoundEvents = true;
+
+    [ObservableProperty] private bool _showEffectEvents = true;
+
+    [ObservableProperty] private bool _showFootEvents = true;
+
+    [ObservableProperty] private bool _showOtherEvents = true;
+
+    /// <summary>Events of each kind in the selected animation (a grouped mark counts all of its events).</summary>
+    [ObservableProperty] private int _soundEventCount;
+
+    [ObservableProperty] private int _effectEventCount;
+
+    [ObservableProperty] private int _footEventCount;
+
+    [ObservableProperty] private int _otherEventCount;
+
+    partial void OnClipEventsChanged(IReadOnlyList<AnimationEventMark> value)
+    {
+        SoundEventCount = CountOf(AnimationEventCategory.Sound);
+        EffectEventCount = CountOf(AnimationEventCategory.Effect);
+        FootEventCount = CountOf(AnimationEventCategory.Foot);
+        OtherEventCount = CountOf(AnimationEventCategory.Other);
+        UpdateShownEvents();
+
+        int CountOf(AnimationEventCategory category) => value.Where(m => m.Category == category).Sum(m => m.Count);
+    }
+
+    partial void OnShowSoundEventsChanged(bool value) => UpdateShownEvents();
+
+    partial void OnShowEffectEventsChanged(bool value) => UpdateShownEvents();
+
+    partial void OnShowFootEventsChanged(bool value) => UpdateShownEvents();
+
+    partial void OnShowOtherEventsChanged(bool value) => UpdateShownEvents();
+
+    private bool IsShown(AnimationEventCategory category)
+    {
+        if (category == AnimationEventCategory.Sound)
+        {
+            return ShowSoundEvents;
+        }
+
+        if (category == AnimationEventCategory.Effect)
+        {
+            return ShowEffectEvents;
+        }
+
+        return category == AnimationEventCategory.Foot ? ShowFootEvents : ShowOtherEvents;
+    }
+
+    /// <summary>The shown kinds' marks, their lanes closed up (a hidden kind leaves no empty lane).</summary>
+    private void UpdateShownEvents()
+    {
+        var shown = ClipEvents.Where(m => IsShown(m.Category)).ToList();
+        var lanes = shown.Select(m => m.Lane).Distinct().Order().Select((lane, index) => (lane, index))
+            .ToDictionary(l => l.lane, l => l.index);
+        ShownEvents = shown.Select(m => m with { Lane = lanes[m.Lane] }).ToList();
+        UpdateCurrentEvents();
+    }
+
+    /// <summary>The previous / next shown event's start (Q / E), paused.</summary>
+    public void JumpToEvent(int direction)
+    {
+        if (ShownEvents.Count == 0)
+        {
+            return;
+        }
+
+        var frame = (int)Math.Round(Time * FramesPerSecond);
+        var starts = ShownEvents.Select(m => m.StartFrame).Distinct().Order().ToList();
+        int? target = direction < 0
+            ? starts.LastOrDefault(s => s < frame, -1) is var before and >= 0 ? before : null
+            : starts.FirstOrDefault(s => s > frame, -1) is var after and >= 0 ? after : null;
+        if (target is { } start)
+        {
+            IsPlaying = false;
+            Time = Math.Min(start / FramesPerSecond, Duration);
+        }
+    }
+
     /// <summary>The events of each animation of the file, by name.</summary>
     private Dictionary<string, Types.animEventsContainer> ReadEventContainers()
     {
@@ -178,7 +262,7 @@ public partial class RDTAnimationPreviewViewModel
             Types.animAnimEvent_FootPhase x => ((Types.Enums.animEFootPhase)x.Phase).ToString(),
             Types.animAnimEvent_FootIK x => ((Types.Enums.animLeg)x.Leg).ToString(),
             Types.animAnimEvent_Valued x => ((float)x.Value).ToString("0.###", CultureInfo.InvariantCulture),
-            Types.animAnimEvent_WorkspotItem x => $"{x.Actions.Count} actions",
+            Types.animAnimEvent_WorkspotItem x => string.Join(", ", x.Actions.Select(a => DescribeItemAction(a.Chunk))),
             _ => null,
         };
 
@@ -188,17 +272,30 @@ public partial class RDTAnimationPreviewViewModel
         static string? Text(Types.CName value) => value.GetResolvedText();
     }
 
+    /// <summary>"equip drink → AttachmentSlots.WeaponRight", "unequip drink"...</summary>
+    private static string DescribeItemAction(Types.workIWorkspotItemAction? action) => action switch
+    {
+        Types.workEquipPropToSlotAction a => $"equip {a.ItemId.GetResolvedText()} → {a.ItemSlot.GetResolvedText()}",
+        Types.workEquipItemToSlotAction a => $"equip {a.Item.GetResolvedText()} → {a.ItemSlot.GetResolvedText()}",
+        Types.workEquipInventoryWeaponAction a => $"equip weapon ({a.WeaponType})",
+        Types.workUnequipPropAction a => $"unequip {a.ItemId.GetResolvedText()}",
+        Types.workUnequipItemAction a => $"unequip {a.Item.GetResolvedText()}",
+        Types.workUnequipFromSlotAction a => $"unequip from {a.ItemSlot.GetResolvedText()}",
+        null => "?",
+        _ => action.GetType().Name.Replace("work", "", StringComparison.Ordinal),
+    };
+
     /// <summary>The events that start on the current frame or last over it.</summary>
     private void UpdateCurrentEvents()
     {
-        if (ClipEvents.Count == 0)
+        if (ShownEvents.Count == 0)
         {
             CurrentEvents = "";
             return;
         }
 
         var frame = (int)Math.Round(Time * FramesPerSecond);
-        var now = ClipEvents
+        var now = ShownEvents
             .Where(m => m.IsInstant ? m.StartFrame == frame : m.StartFrame <= frame && frame < m.StartFrame + m.Frames)
             .Select(m => m.Label)
             .ToList();
