@@ -49,7 +49,7 @@ public sealed class AnimationPreviewClip
     public IReadOnlyList<AnimationEventMark> Events { get; init; } = [];
 
     /// <summary>When a workspot item is equipped (held) or unequipped, in seconds, in time order.</summary>
-    public IReadOnlyList<(double Time, bool Held)> PropChanges { get; init; } = [];
+    public IReadOnlyList<AnimationPropChange> PropChanges { get; init; } = [];
 
     /// <summary>One frame, or two as Blender exports them: a static pose (photo mode, AMM...).</summary>
     public bool IsPose => Duration <= 1.5 / RDTAnimationPreviewViewModel.FramesPerSecond;
@@ -130,7 +130,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
     public override ERedDocumentItemType DocumentItemType => ERedDocumentItemType.W2rcBuffer;
 
-    public EffectsManager EffectsManager { get; }
+    /// <summary>Null once disposed: the viewport lets it go before it is disposed.</summary>
+    [ObservableProperty] private EffectsManager? _effectsManager;
 
     public HelixToolkit.Wpf.SharpDX.Camera Camera { get; }
 
@@ -283,7 +284,12 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         _disposed = true;
         StopClock();
         _timer.Tick -= OnTick;
-        EffectsManager.Dispose();
+
+        // the viewport first lets go of it (and stops drawing with it): disposed under it, a frame still being drawn
+        // (closing WolvenKit) fails in Helix's PostRender
+        var effects = EffectsManager;
+        EffectsManager = null;
+        effects?.Dispose();
     }
 
     #endregion
@@ -355,6 +361,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             _trackNames = ((animRig)rigFile.RootChunk).TrackNames.Select(n => n.GetResolvedText() ?? "").ToArray();
             _isFacial = IsHeadRig(rigPath.GetResolvedText());
             LoadFacialSetup(rigPath.GetResolvedText(), (animRig)rigFile.RootChunk);
+            _relaxedFingers = RelaxedFingersOf((animRig)rigFile.RootChunk);
 
             var kinds = new Dictionary<string, string>();
             foreach (var entry in _animSet.Animations)
@@ -384,6 +391,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             ApplyFilter();
             UpdatePose();
             SetDefaultBody(rigPath.GetResolvedText());
+            _ = FindWorkspotPropsAsync();
 
             Status = $"{Clips.Count} animations · {System.IO.Path.GetFileName(rigPath.GetResolvedText())}";
             StatusDetails = $"{Clips.Count} animations · {_joints.Length} bones ({_helpers.Count(h => h)} helpers) · rig {rigPath.GetResolvedText()}";
@@ -459,6 +467,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         _samplers = [];
+        FindCameraJoint();
         return true;
     }
 
@@ -493,6 +502,10 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             if (value is not null)
             {
                 ClipStatus = $"{_samplers.Count(j => j.IsAnimated)} of {_joints.Length} bones animated";
+                if (RelaxFingers(value) is > 0 and var relaxed)
+                {
+                    ClipStatus += $" · fingers relaxed ({relaxed} bones at the rig's rest all along)";
+                }
             }
         }
         catch (Exception ex)
@@ -504,6 +517,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
 
         Duration = value?.Duration ?? 0;
         KeepRange();
+        UpdatePropSlots();
         UpdateBaseChoice();
         ClipEvents = value?.Events ?? [];
         _clipTracks = TracksOf(value);
@@ -733,6 +747,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         HelperPoints = ShowHelperBones && helperPoints.Count > 0 ? new PointGeometry3D { Positions = helperPoints } : null;
 
         SkinBody();
+        UpdateFirstPersonCamera();
 
         var frames = (int)Math.Round(Duration * FramesPerSecond);
         var frame = (int)Math.Round(Time * FramesPerSecond);
@@ -873,6 +888,64 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         public void Error(Exception exception) => _log.Error(exception);
     }
 
+    /// <summary>Per joint: a finger's rotation in the rig's A-pose (a relaxed hand), else null.</summary>
+    private NQuaternion?[] _relaxedFingers = [];
+
+    private static readonly System.Text.RegularExpressions.Regex s_fingerBone =
+        new("^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)[0-9]$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The fingers' rotations in the rig's A-pose, by joint (in the preview's axes, as the keys are exported).</summary>
+    private NQuaternion?[] RelaxedFingersOf(animRig rig)
+    {
+        var byName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < rig.BoneNames.Count; i++)
+        {
+            if (rig.BoneNames[i].GetResolvedText() is { Length: > 0 } name)
+            {
+                byName.TryAdd(name, i);
+            }
+        }
+
+        var relaxed = new NQuaternion?[_joints.Length];
+        for (var i = 0; i < _joints.Length; i++)
+        {
+            if (_joints[i].Name is { } name && s_fingerBone.IsMatch(name) &&
+                byName.TryGetValue(name, out var bone) && bone < rig.APoseLS.Count)
+            {
+                var r = rig.APoseLS[bone].Rotation;
+                var q = new NQuaternion(r.I, r.K, -r.J, r.R);
+                relaxed[i] = q.LengthSquared() > 1e-8f ? NQuaternion.Normalize(q) : null;
+            }
+        }
+
+        return relaxed;
+    }
+
+    /// <summary>
+    /// A clip that leaves the fingers at the rig's rest (straight and spread) all along: in the game the hands come
+    /// from another layer then (a scene's synced__ animations: their finger keys are all the rest pose); the preview
+    /// shows them in the rig's A-pose, a relaxed hand. Not for additive clips (rest there means no change).
+    /// </summary>
+    private int RelaxFingers(AnimationPreviewClip clip)
+    {
+        if (IsAdditiveKind(clip.Kind) || _relaxedFingers.Length != _samplers.Length)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        for (var i = 0; i < _samplers.Length; i++)
+        {
+            if (_relaxedFingers[i] is { } relaxed && _samplers[i].RotationAtBind)
+            {
+                _samplers[i].RotationOverride = relaxed;
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>The curves of one joint in one animation; the rig's local transform where a curve is missing.</summary>
     /// <remarks>
     /// Sampled from the keys directly (step, linear, or the values of cubic spline keys): SharpGLTF's curve samplers
@@ -901,6 +974,13 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             _scale = Curve<NVector3>.From(curves.Scale);
         }
 
+        /// <summary>A rotation shown instead of the animation's (a finger it leaves at rest: relaxed).</summary>
+        public NQuaternion? RotationOverride { get; set; }
+
+        /// <summary>Whether the joint's rotation is the rig's rest all along (no curve, or every key at rest).</summary>
+        public bool RotationAtBind =>
+            _rotation is null || _rotation.All(q => MathF.Abs(NQuaternion.Dot(NQuaternion.Normalize(q), _bindRotation)) > 0.9999f);
+
         /// <summary>Whether the animation moves this joint at all.</summary>
         public bool IsAnimated => _translation is not null || _rotation is not null || _scale is not null;
 
@@ -909,7 +989,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         public (NVector3 Translation, NQuaternion Rotation, NVector3 Scale) Sample(float time) =>
         (
             _translation?.Sample(time, NVector3.Lerp) ?? _bindTranslation,
-            NQuaternion.Normalize(_rotation?.Sample(time, NQuaternion.Slerp) ?? _bindRotation),
+            RotationOverride ?? NQuaternion.Normalize(_rotation?.Sample(time, NQuaternion.Slerp) ?? _bindRotation),
             _scale?.Sample(time, NVector3.Lerp) ?? _bindScale
         );
 
@@ -958,6 +1038,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
                 keys.Select(k => k.Value).ToArray(),
                 sampler.InterpolationMode == SharpGLTF.Schema2.AnimationInterpolationMode.STEP);
         }
+
+        public bool All(Func<T, bool> predicate) => _values.All(predicate);
 
         public T Sample(float time, Func<T, T, float, T> interpolate)
         {

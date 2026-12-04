@@ -109,11 +109,23 @@
                             Margin="0,6,0,0"
                             Text="Props"
                             Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <CheckBox
+                            Margin="0,2,0,2"
+                            Content="Found props"
+                            IsChecked="{Binding UseFoundProps}"
+                            Visibility="{Binding HasFoundProps, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="Show the props found for the selected animation (its equip actions, the workspots and scenes that play it, or a guess), besides the ones entered below" />
+                        <TextBlock
+                            Margin="0,0,0,2"
+                            Text="{Binding PropsSource}"
+                            TextWrapping="Wrap"
+                            Foreground="{DynamicResource ContentForegroundAlt}"
+                            ToolTip="The props of the workspots that play this file, by the ids its animations equip (found in the Wolvenkit Resources database)" />
                         <TextBox
                             Margin="0,2,0,0"
                             Text="{Binding PropMeshes, UpdateSourceTrigger=LostFocus}"
                             TextWrapping="Wrap"
-                            ToolTip="Props held or carried in the animation (a weapon, a bottle, a phone...), separated by ';', each as 'path @ bone rot X Y Z pos X Y Z' (all but the path optional). The path is a mesh or a prop's .ent (its meshes where its components put them). The prop's root goes on the bone, as a scene attaches a prop to a performer's slot (WeaponRight / WeaponLeft); rot (degrees) and pos (meters) are an offset in the game's axes, like the scene's custom offset. Without a bone: WeaponRight. Shown only while held when the animation equips / unequips a workspot item. Kept for the other animations of the tab. Press Enter or leave the box to apply." />
+                            ToolTip="Props held or carried in the animation (a weapon, a bottle, a phone...), separated by ';', each as 'path @ bone rot X Y Z pos X Y Z' (all but the path optional). The path is a mesh or a prop's .ent (its meshes where its components put them). The prop's root goes on the bone, as a scene attaches a prop to a performer's slot (WeaponRight / WeaponLeft); rot (degrees) and pos (meters) are an offset in the game's axes, like the scene's custom offset. Without a bone: where the animation's own equip actions put the item (their slot's bone and custom offset), else WeaponRight. Shown only while held when the animation equips / unequips a workspot item. Kept for the other animations of the tab. Press Enter or leave the box to apply." />
                         <!-- a vehicle has no deformation rig -->
                         <StackPanel>
                             <StackPanel.Style>
@@ -165,6 +177,14 @@
                             Text="{Binding TracksSummary}"
                             TextWrapping="Wrap"
                             Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            Text="Filter by name"
+                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                        <TextBox
+                            Margin="0,2,0,0"
+                            Text="{Binding TrackFilter, UpdateSourceTrigger=PropertyChanged}"
+                            ToolTip="Tracks whose name has this (e.g. jaw, blink, lips): all of them listed by name, whatever their value now. Empty: the tracks with a value now, the largest first." />
                         <ScrollViewer
                             MaxHeight="240"
                             Margin="0,4,0,0"
@@ -175,21 +195,31 @@
                                         <Grid Margin="0,1" ToolTip="{Binding Name}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="98" />
                                                 <ColumnDefinition Width="36" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
                                                 Grid.Column="0"
                                                 Text="{Binding Name}"
                                                 TextTrimming="CharacterEllipsis" />
-                                            <ProgressBar
+                                            <!-- the track over the whole clip, and where the current frame is on it -->
+                                            <Canvas
                                                 Grid.Column="1"
-                                                Height="6"
+                                                Width="90"
+                                                Height="14"
                                                 Margin="4,0"
                                                 VerticalAlignment="Center"
-                                                Minimum="0"
-                                                Maximum="1"
-                                                Value="{Binding Bar, Mode=OneWay}" />
+                                                ClipToBounds="True">
+                                                <Path
+                                                    Data="{Binding Curve}"
+                                                    Stroke="{DynamicResource ContentForegroundAlt}"
+                                                    StrokeThickness="1" />
+                                                <Rectangle
+                                                    Canvas.Left="{Binding Playhead}"
+                                                    Width="1"
+                                                    Height="14"
+                                                    Fill="#3CC8B4" />
+                                            </Canvas>
                                             <TextBlock
                                                 Grid.Column="2"
                                                 HorizontalAlignment="Right"
@@ -389,6 +419,28 @@
                         <CheckBox
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
+                            Content="First person"
+                            IsChecked="{Binding FirstPerson}"
+                            Visibility="{Binding HasCameraBone, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="The view from the eyes, turning with the head (or from the rig's camera bone, fppCamera, if chosen); orbiting is off meanwhile. Hide the body or pick the first-person one if the head is in the way." />
+                        <CheckBox
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="Eyes"
+                            IsChecked="{Binding CameraFromEyes}"
+                            Visibility="{Binding HasCameraChoice, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="On: from the eyes, turning with the head. Off: from the rig's camera bone (fppCamera); in many animations it does not move." />
+                        <ComboBox
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            ItemsSource="{Binding FieldOfViews}"
+                            SelectedItem="{Binding FirstPersonFieldOfView}"
+                            ItemStringFormat="FOV {0}"
+                            Visibility="{Binding FirstPerson, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="The first-person camera's horizontal field of view, in degrees (the game's setting)" />
+                        <CheckBox
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
                             Content="Helper bones"
                             IsChecked="{Binding ShowHelperBones}"
                             ToolTip="Also show the rig's helper bones (IK targets, control groups, weapon slots, trajectory), dimmed" />
@@ -414,14 +466,57 @@
                         VerticalAlignment="Center"
                         Text="{Binding TimeLabel}" />
                 </DockPanel>
-                <TextBlock
-                    x:Name="currentEventsText"
+                <!-- the event kinds shown on the timeline, and the events at the current frame -->
+                <DockPanel
+                    x:Name="eventsBar"
                     Margin="0,4,0,0"
-                    Text="{Binding CurrentEvents}"
-                    ToolTip="Events at the current frame"
-                    TextTrimming="CharacterEllipsis"
-                    Foreground="{DynamicResource ContentForegroundAlt}"
-                    Visibility="Collapsed" />
+                    Visibility="Collapsed">
+                    <StackPanel
+                        DockPanel.Dock="Left"
+                        Orientation="Horizontal"
+                        ToolTip="The kinds of events shown on the timeline; Q / E go to the previous / next shown event">
+                        <CheckBox VerticalAlignment="Center" IsChecked="{Binding ShowSoundEvents}">
+                            <StackPanel Orientation="Horizontal">
+                                <Rectangle Width="8" Height="8" Margin="0,0,4,0" VerticalAlignment="Center" Fill="#4FA3E0" />
+                                <TextBlock>
+                                    <Run Text="Sound" /> <Run Text="{Binding SoundEventCount, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox Margin="10,0,0,0" VerticalAlignment="Center" IsChecked="{Binding ShowEffectEvents}">
+                            <StackPanel Orientation="Horizontal">
+                                <Rectangle Width="8" Height="8" Margin="0,0,4,0" VerticalAlignment="Center" Fill="#E0A040" />
+                                <TextBlock>
+                                    <Run Text="Effect" /> <Run Text="{Binding EffectEventCount, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox Margin="10,0,0,0" VerticalAlignment="Center" IsChecked="{Binding ShowFootEvents}">
+                            <StackPanel Orientation="Horizontal">
+                                <Rectangle Width="8" Height="8" Margin="0,0,4,0" VerticalAlignment="Center" Fill="#6CC070" />
+                                <TextBlock>
+                                    <Run Text="Foot" /> <Run Text="{Binding FootEventCount, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox Margin="10,0,0,0" VerticalAlignment="Center" IsChecked="{Binding ShowOtherEvents}">
+                            <StackPanel Orientation="Horizontal">
+                                <Rectangle Width="8" Height="8" Margin="0,0,4,0" VerticalAlignment="Center" Fill="#A0A0A0" />
+                                <TextBlock>
+                                    <Run Text="Other" /> <Run Text="{Binding OtherEventCount, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </CheckBox>
+                    </StackPanel>
+                    <TextBlock
+                        x:Name="currentEventsText"
+                        Margin="16,0,0,0"
+                        VerticalAlignment="Center"
+                        Text="{Binding CurrentEvents}"
+                        ToolTip="{Binding CurrentEvents}"
+                        TextTrimming="CharacterEllipsis"
+                        Foreground="{DynamicResource ContentForegroundAlt}" />
+                </DockPanel>
             </StackPanel>
 
             <Grid>
@@ -430,6 +525,9 @@
                     Focusable="True"
                     BackgroundColor="{DynamicResource WolvenKitViewportBackgroundColor}"
                     Camera="{Binding Camera}"
+                    IsRotationEnabled="{Binding CanOrbit}"
+                    IsPanEnabled="{Binding CanOrbit}"
+                    IsZoomEnabled="{Binding CanOrbit}"
                     CoordinateSystemLabelForeground="{DynamicResource PrimaryTextColor}"
                     EffectsManager="{Binding EffectsManager}"
                     FXAALevel="Low"
@@ -541,6 +639,7 @@
                             <RowDefinition />
                             <RowDefinition />
                             <RowDefinition />
+                            <RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="SemiBold" Text="Space" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Margin="10,1,0,1" Text="play / pause" />
@@ -554,6 +653,8 @@
                         <TextBlock Grid.Row="4" Grid.Column="1" Margin="10,1,0,1" Text="play range start / end here" />
                         <TextBlock Grid.Row="5" Grid.Column="0" FontWeight="SemiBold" Text="Shift+I / O" />
                         <TextBlock Grid.Row="5" Grid.Column="1" Margin="10,1,0,1" Text="clear the range's start / end" />
+                        <TextBlock Grid.Row="6" Grid.Column="0" FontWeight="SemiBold" Text="Q / E" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Margin="10,1,0,1" Text="previous / next event" />
                     </Grid>
                 </Border>
 

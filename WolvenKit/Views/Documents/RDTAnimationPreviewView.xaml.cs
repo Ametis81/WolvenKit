@@ -64,7 +64,8 @@ namespace WolvenKit.Views.Documents
 
         private void OnViewModelChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName is nameof(RDTAnimationPreviewViewModel.ClipEvents) or nameof(RDTAnimationPreviewViewModel.Duration)
+            if (e.PropertyName is nameof(RDTAnimationPreviewViewModel.ShownEvents) or nameof(RDTAnimationPreviewViewModel.ClipEvents)
+                or nameof(RDTAnimationPreviewViewModel.Duration)
                 or nameof(RDTAnimationPreviewViewModel.RangeStart) or nameof(RDTAnimationPreviewViewModel.RangeEnd))
             {
                 RequestRedrawEvents();
@@ -107,17 +108,18 @@ namespace WolvenKit.Views.Documents
         private void RedrawEvents()
         {
             eventsCanvas.Children.Clear();
-            var marks = _viewModel?.ClipEvents;
+            var marks = _viewModel?.ShownEvents;
             var duration = _viewModel?.Duration ?? 0;
+            // the kinds' bar stays while the clip has events, even with all of them hidden
+            eventsBar.SetCurrentValue(VisibilityProperty,
+                _viewModel?.ClipEvents is { Count: > 0 } && duration > 0 ? Visibility.Visible : Visibility.Collapsed);
             if (marks is not { Count: > 0 } || duration <= 0)
             {
                 eventsCanvas.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
-                currentEventsText.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
                 return;
             }
 
             eventsCanvas.SetCurrentValue(VisibilityProperty, Visibility.Visible);
-            currentEventsText.SetCurrentValue(VisibilityProperty, Visibility.Visible);
 
             eventsCanvas.SetCurrentValue(HeightProperty, (marks.Max(m => m.Lane) + 1) * LaneHeight);
             var (left, width) = TrackSpan();
@@ -281,6 +283,12 @@ namespace WolvenKit.Views.Documents
                     break;
                 case Key.O:
                     _viewModel.SetRangeEnd();
+                    break;
+                case Key.Q when !shift:
+                    _viewModel.JumpToEvent(-1);
+                    break;
+                case Key.E when !shift:
+                    _viewModel.JumpToEvent(1);
                     break;
                 default:
                     return;

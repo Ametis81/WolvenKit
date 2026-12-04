@@ -61,13 +61,15 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        if (presets.Length > 0)
+        if (IsHeadRig(rigPath))
+        {
+            // a head: its own folder's head first (with its eyes, teeth and brows), then the entities' appearances
+            var own = PresetsFor(rigPath);
+            ApplyPresets([.. own, .. presets.Where(p => own.All(o => o.Paths != p.Paths))]);
+        }
+        else if (presets.Length > 0)
         {
             ApplyPresets(presets);
-        }
-        else if (IsHeadRig(rigPath))
-        {
-            ApplyPresets(PresetsFor(rigPath));
         }
         else
         {
@@ -148,6 +150,12 @@ public partial class RDTAnimationPreviewViewModel
             var prefix = entityPaths.Count > 1 ? Path.GetFileNameWithoutExtension(entityPath) : null;
             foreach (var preset in VehiclePresets([], entityPath, prefix, onlyEntityAppearances: true))
             {
+                // appearances left for removal (remove_me, ..._old, to_delete): not a body to show
+                if (IsLeftover(preset.Name))
+                {
+                    continue;
+                }
+
                 if (seen.Add(preset.Paths))
                 {
                     presets.Add(preset);
@@ -162,4 +170,9 @@ public partial class RDTAnimationPreviewViewModel
 
         return [.. presets.Take(MaxEntityBodies)];
     }
+
+    private static bool IsLeftover(string name) =>
+        name.Contains("remove", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("delete", StringComparison.OrdinalIgnoreCase) ||
+        name.EndsWith("_old", StringComparison.OrdinalIgnoreCase);
 }

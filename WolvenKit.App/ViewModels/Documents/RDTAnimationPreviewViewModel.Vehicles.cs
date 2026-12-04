@@ -525,7 +525,8 @@ public partial class RDTAnimationPreviewViewModel
 
     /// <summary>
     /// The .ent files that may use a prop's rig: beside its folder and named like it
-    /// (base\items\quest\q302__old_phone.ent for q302__old_phone\q302__old_phone_skeleton.rig), then the ones in its folder.
+    /// (base\items\quest\q302__old_phone.ent for q302__old_phone\q302__old_phone_skeleton.rig), then the ones the
+    /// resources database has using the rig, then the ones in its folder.
     /// </summary>
     private List<string> PropEntityPaths(string rigPath)
     {
@@ -538,15 +539,30 @@ public partial class RDTAnimationPreviewViewModel
 
         var name = Path.GetFileName(folder);
         var beside = parent + @"\" + name;
-        return _archiveManager.Search(beside.ToLowerInvariant(), ArchiveManagerScope.Everywhere)
+        List<string> users;
+        try
+        {
+            users = DbUsers(rigPath)?.Where(n => n.EndsWith(".ent", StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            _loggerService.Warning($"Animation preview: the resources database could not be searched ({ex.Message})");
+            users = [];
+        }
+
+        var nearby = _archiveManager.Search(beside.ToLowerInvariant(), ArchiveManagerScope.Everywhere)
             .Select(f => f.FileName)
             .Where(n => n.EndsWith(".ent", StringComparison.OrdinalIgnoreCase) &&
                         (n.StartsWith(folder + @"\", StringComparison.OrdinalIgnoreCase) ||
                          (n.StartsWith(beside, StringComparison.OrdinalIgnoreCase) &&
                           string.Equals(Path.GetDirectoryName(n), parent, StringComparison.OrdinalIgnoreCase))))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(n => n.Equals(beside + ".ent", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return nearby.Where(n => n.Equals(beside + ".ent", StringComparison.OrdinalIgnoreCase))
+            .Concat(users)
+            .Concat(nearby)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(8)
             .ToList();
     }
