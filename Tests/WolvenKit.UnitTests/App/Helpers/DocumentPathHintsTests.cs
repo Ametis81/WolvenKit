@@ -74,6 +74,34 @@ public class DocumentPathHintsTests
     }
 
     [Fact]
+    public void SameFileFromProjectAndArchive_ShowsWhereEachIsFrom()
+    {
+        var hints = DocumentPathHints.Compute(
+        [
+            @"C:\mod\archive\base\animations\interactive_scene\sit.anims",
+            @"base\animations\interactive_scene\sit.anims"
+        ], @"C:\mod\archive");
+
+        Assert.Equal("project", hints[0]);
+        Assert.Equal("archive", hints[1]);
+    }
+
+    [Fact]
+    public void SameFileFromProjectAndArchive_KeepsTheFolderHint()
+    {
+        var hints = DocumentPathHints.Compute(
+        [
+            @"C:\mod\archive\base\characters\jacket.mesh",
+            @"base\characters\jacket.mesh",
+            @"ep1\characters\jacket.mesh"
+        ], @"C:\mod\archive");
+
+        Assert.Equal(@"base\characters (project)", hints[0]);
+        Assert.Equal(@"base\characters (archive)", hints[1]);
+        Assert.Equal(@"ep1\characters", hints[2]);
+    }
+
+    [Fact]
     public void NamesCompareIgnoringCase()
     {
         var hints = DocumentPathHints.Compute([@"C:\a\Jacket.mesh", @"C:\b\jacket.MESH"]);
