@@ -453,7 +453,7 @@ public partial class RDTAnimationPreviewViewModel
         foreach (var path in paths)
         {
             var (found, mesh) = FindMesh(path);
-            var optional = IsOptionalPart(path);
+            var optional = IsOptionalPart(found, mesh);
             if (mesh is null && (optional || s_partsIfPresent.Contains(path) || IsHeadExtra(path)))
             {
                 continue;
