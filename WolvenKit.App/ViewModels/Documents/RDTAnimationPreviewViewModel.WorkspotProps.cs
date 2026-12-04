@@ -304,18 +304,38 @@ public partial class RDTAnimationPreviewViewModel
             .ToList();
         if (armed.Count > 0 && CharacterName() is { } character)
         {
-            // a weapon with its own looks (not the bare weapon_root every weapon's entityName points at)
             var weapons = CharacterWeapons(character).ToList();
-            var weapon = weapons.FirstOrDefault(w => ItemLooks(w.Weapon) is not null);
-            if (weapon.Weapon is not null && ItemLooks(weapon.Weapon) is { } entity)
+            if (weapons.Count == 0)
             {
-                Add(entity, null, $"{weapon.Weapon}: {Path.GetFileName(entity)} (a guess: {weapon.Record}'s weapon)", armed);
+                notes.Add($"no weapon found for {character} in the TweakDB");
             }
-            else
+
+            // per kind of weapon the names ask for (a pistol animation gets a handgun, not the sniper rifle): the
+            // character's first weapon of that kind with its own looks (not the bare weapon_root every weapon's
+            // entityName points at)
+            List<IGrouping<string, string>> groups = weapons.Count == 0
+                ? []
+                : armed.GroupBy(name => WeaponKindOf(name)!.Value.Word).ToList();
+            foreach (var group in groups)
             {
-                notes.Add(weapons.Count == 0
-                    ? $"no weapon found for {character} in the TweakDB"
-                    : string.Join(", ", weapons.Select(w => w.Weapon).Distinct().Select(w => $"{w}: {WhyNoLooks(w)}")));
+                var kind = s_weaponKinds.First(k => k.Word == group.Key);
+                var ofKind = weapons
+                    .Where(w => kind.Types.Length == 0 || (ItemTypeOf(w.Weapon) is { } type && kind.Types.Contains(type)))
+                    .ToList();
+                var weapon = ofKind.FirstOrDefault(w => ItemLooks(w.Weapon) is not null);
+                if (weapon.Weapon is not null && ItemLooks(weapon.Weapon) is { } entity)
+                {
+                    Add(entity, null, $"{weapon.Weapon}: {Path.GetFileName(entity)} (a guess: {weapon.Record}'s {kind.Word})", group);
+                }
+                else if (ofKind.Count == 0)
+                {
+                    var own = string.Join(", ", weapons.Select(w => $"{w.Weapon} ({ItemTypeOf(w.Weapon) ?? "?"})").Distinct());
+                    notes.Add($"{group.Key} animations: {character} has no {kind.Word} in the TweakDB, only {own}");
+                }
+                else
+                {
+                    notes.Add(string.Join(", ", ofKind.Select(w => w.Weapon).Distinct().Select(w => $"{w}: {WhyNoLooks(w)}")));
+                }
             }
         }
 
@@ -554,12 +574,46 @@ public partial class RDTAnimationPreviewViewModel
         }
     }
 
-    private static readonly string[] s_weaponWords =
-        ["rifle", "sniper", "pistol", "handgun", "revolver", "shotgun", "smg", "gun", "weapon", "katana", "blade", "knife"];
+    /// <summary>
+    /// The words of animation names that say a weapon is held, the first matching one wins (shotgun before gun, sniper
+    /// before rifle), and the item types (ItemType.Wea_...) each takes; none: any weapon.
+    /// </summary>
+    private static readonly (string Word, string[] Types)[] s_weaponKinds =
+    [
+        ("sniper", ["Wea_SniperRifle", "Wea_PrecisionRifle"]),
+        ("shotgun", ["Wea_Shotgun", "Wea_ShotgunDual"]),
+        ("smg", ["Wea_SubmachineGun"]),
+        ("revolver", ["Wea_Revolver", "Wea_Handgun"]),
+        ("pistol", ["Wea_Handgun", "Wea_Revolver"]),
+        ("handgun", ["Wea_Handgun", "Wea_Revolver"]),
+        ("rifle", ["Wea_Rifle", "Wea_SniperRifle", "Wea_PrecisionRifle", "Wea_LightMachineGun"]),
+        ("katana", ["Wea_Katana", "Wea_LongBlade", "Wea_Sword"]),
+        ("knife", ["Wea_Knife", "Wea_ShortBlade"]),
+        ("blade", ["Wea_Katana", "Wea_LongBlade", "Wea_Sword", "Wea_Knife", "Wea_ShortBlade", "Wea_Machete"]),
+        ("gun", []),
+        ("weapon", []),
+    ];
+
+    /// <summary>The kind of weapon an animation's name says is held (panam__stand__2h_pistol_aim__01: pistol), else null.</summary>
+    private static (string Word, string[] Types)? WeaponKindOf(string name)
+    {
+        foreach (var kind in s_weaponKinds)
+        {
+            if (name.Contains(kind.Word, StringComparison.OrdinalIgnoreCase))
+            {
+                return kind;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Whether an animation's name says a weapon is held (panam__stand__2h_rifle__01).</summary>
-    private static bool HoldsWeapon(string name) =>
-        s_weaponWords.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+    private static bool HoldsWeapon(string name) => WeaponKindOf(name) is not null;
+
+    /// <summary>An item's type without its prefix (Items.Preset_Grad_Panam: Wea_SniperRifle), else null.</summary>
+    private static string? ItemTypeOf(string record) =>
+        Flat($"{record}.itemType") is TweakDBID type && Record(type) is { } name ? name[(name.LastIndexOf('.') + 1)..] : null;
 
     /// <summary>
     /// The character the file animates: the folder after main_characters (…\main_characters\panam\…), else the
