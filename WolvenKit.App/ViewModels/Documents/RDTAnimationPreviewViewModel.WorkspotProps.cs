@@ -25,7 +25,13 @@ namespace WolvenKit.App.ViewModels.Documents;
 public partial class RDTAnimationPreviewViewModel
 {
     /// <summary>Workspots read at most.</summary>
-    private const int MaxWorkspots = 20;
+    private const int MaxWorkspots = 40;
+
+    /// <summary>
+    /// The most scenes read: a shared file such as panam__transitions.anims is used by 45 (sq027's, q114's...); they
+    /// are read in the background and not kept.
+    /// </summary>
+    private const int MaxScenes = 60;
 
     /// <summary>Where the props entered by themselves came from ("" without).</summary>
     [ObservableProperty] private string _propsSource = "";
@@ -246,24 +252,40 @@ public partial class RDTAnimationPreviewViewModel
         // from another section only in a scene's own animations (synced__...): a shared file's (panam__transitions)
         // are played all over the scene, with whatever the scene put in the hand somewhere else
         var sceneOwn = Path.GetFileName(Parent.RelativePath).StartsWith("synced__", StringComparison.OrdinalIgnoreCase);
-        foreach (var path in users?.Scenes ?? [])
+        // read in the background and not kept in the document's files (big, and many for a shared file)
+        var scenePaths = users?.Scenes ?? [];
+        var sceneProps = await Task.Run(() =>
         {
-            if (TryRead(path) is not scnSceneResource scene)
+            var read = new List<(string Path, List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)> Attached)>();
+            foreach (var path in scenePaths)
             {
-                continue;
+                if (_disposed)
+                {
+                    break;
+                }
+
+                try
+                {
+                    if (Parent.GetFileFromDepotPath(path)?.RootChunk is scnSceneResource scene)
+                    {
+                        read.Add((path, ScenePropsOf(scene, allClips, sceneOwn)));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _loggerService.Warning($"Animation preview: the props of {path} could not be read ({ex.Message})");
+                }
             }
 
-            List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)> attached;
-            try
-            {
-                attached = ScenePropsOf(scene, allClips, sceneOwn);
-            }
-            catch (Exception ex)
-            {
-                _loggerService.Warning($"Animation preview: the props of {path} could not be read ({ex.Message})");
-                continue;
-            }
+            return read;
+        });
+        if (_disposed)
+        {
+            return;
+        }
 
+        foreach (var (path, attached) in sceneProps)
+        {
             foreach (var (record, bone, clips, windows) in attached)
             {
                 if (ItemEntity(record) is { } entity)
@@ -632,7 +654,7 @@ public partial class RDTAnimationPreviewViewModel
 
         return (
             paths.Where(p => p.EndsWith(".workspot", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList(),
-            paths.Where(p => p.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList());
+            paths.Where(p => p.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)).Take(MaxScenes).ToList());
     }
 
     /// <summary>Whether an item is a weapon of the kind an animation's name says is held (pistol: a Wea_Handgun).</summary>
