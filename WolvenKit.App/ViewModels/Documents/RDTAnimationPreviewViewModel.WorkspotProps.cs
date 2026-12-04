@@ -126,15 +126,23 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         var taken = PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(e => TryParseProp(e, null, out _, out var bone, out _) ? HandOf(bone) : null)
+            .Select(HandOfEntry)
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return _foundProps.Where(p => (p.Clips is null || p.Clips.Contains(clip.Name)) &&
-                                      !(TryParseProp(p.Entry, null, out _, out var bone, out _) && taken.Contains(HandOf(bone))));
-
-        // no bone: the clip's slot or the right hand, as the props are placed
-        static string HandOf(string? bone) => bone is { Length: > 0 } ? bone : s_propBones[0];
+                                      !(HandOfEntry(p.Entry) is { } hand && taken.Contains(hand)));
     }
+
+    /// <summary>The found props on the bone an entered prop takes, in this animation: the ones it stands in for.</summary>
+    private IEnumerable<FoundProp> FoundPropsReplacedBy(string entry, AnimationPreviewClip? clip) =>
+        UseFoundProps && clip is not null && HandOfEntry(entry) is { } hand
+            ? _foundProps.Where(p => (p.Clips is null || p.Clips.Contains(clip.Name)) &&
+                                     string.Equals(HandOfEntry(p.Entry), hand, StringComparison.OrdinalIgnoreCase))
+            : [];
+
+    /// <summary>The bone a prop entry goes on (no bone: the clip's slot or the right hand, as the props are placed).</summary>
+    private static string? HandOfEntry(string entry) =>
+        TryParseProp(entry, null, out _, out var bone, out _) ? bone is { Length: > 0 } ? bone : s_propBones[0] : null;
 
     /// <summary>Where the selected animation's found props come from, and what was not found.</summary>
     private void UpdatePropsSource() =>

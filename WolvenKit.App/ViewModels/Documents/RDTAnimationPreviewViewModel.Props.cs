@@ -74,8 +74,8 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>What the props were built for: the clip's equip slots and the found props held in it.</summary>
     private string PropsKey() =>
         KeyOf(PropSlotsOf(SelectedClip)) + "#" + string.Join("|", FoundPropsFor(SelectedClip).Select(p => p.Entry)) +
-        // timed props: their windows are the clip's own
-        (FoundPropsFor(SelectedClip).Any(p => p.Windows is not null) ? "#" + SelectedClip?.Name : "");
+        // timed props (found, or entered in their place): their windows are the clip's own
+        (_foundProps.Any(p => p.Windows is not null) ? "#" + SelectedClip?.Name : "");
 
     /// <summary>The entered props' meshes, placed on their bones, and the entries that could not be used.</summary>
     private (List<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> Props, List<int> Groups, List<string> Missing)
@@ -99,7 +99,18 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        var entries = PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        // an entered prop that stands in for found ones (one's own bottle for a scene's can) is held when they were
+        var entered = PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        foreach (var entry in entered)
+        {
+            var replaced = FoundPropsReplacedBy(entry, SelectedClip).ToList();
+            if (replaced.Count > 0 && replaced.All(r => r.Windows?.ContainsKey(clipName) == true))
+            {
+                windowsOf.TryAdd(entry, [.. replaced.SelectMany(r => r.Windows![clipName]).OrderBy(w => w.From)]);
+            }
+        }
+
+        var entries = entered
             .Concat(FoundPropsFor(SelectedClip).Select(p => p.Entry))
             .Distinct(StringComparer.OrdinalIgnoreCase);
         _propWindows = [];
