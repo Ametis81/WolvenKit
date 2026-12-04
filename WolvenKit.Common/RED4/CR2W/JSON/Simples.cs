@@ -148,9 +148,11 @@ public class CVariantConverter : CustomRedConverter<CVariant>
 {
     public override CVariant? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
+        // a Variant not set (no value, no type: a class's default, as AIArgumentMapping.defaultValue / prefixValue
+        // when the file leaves them out): written as null, read back as that default, not as a missing property
         if (reader.TokenType == JsonTokenType.Null)
         {
-            return null;
+            return new CVariant();
         }
 
         if (reader.TokenType != JsonTokenType.StartObject)
@@ -242,6 +244,13 @@ public class CVariantConverter : CustomRedConverter<CVariant>
 
     public override void Write(Utf8JsonWriter writer, CVariant value, JsonSerializerOptions options)
     {
+        // a Variant not set (a class's default, left out of the file): null
+        if (value.Value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+
         writer.WriteStartObject();
 
         var redTypeName = RedReflection.GetRedTypeFromCSType(value.Value.NotNull().GetType());
