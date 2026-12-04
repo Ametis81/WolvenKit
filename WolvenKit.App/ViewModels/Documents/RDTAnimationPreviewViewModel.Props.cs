@@ -349,6 +349,19 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
+        // a skinned mesh sits where the part its rig belongs to is put (a weapon's magazine, scope...)
+        var partOffsets = PartOffsets(components);
+        var skinnedAt = new Dictionary<string, NMatrix>(StringComparer.OrdinalIgnoreCase);
+        foreach (var skinned in components.OfType<entSkinnedMeshComponent>())
+        {
+            if (skinned.Mesh.DepotPath.GetResolvedText() is { } meshPath &&
+                skinned.Skinning.Chunk?.BindName.GetResolvedText() is { } part &&
+                partOffsets.TryGetValue(part, out var offset))
+            {
+                skinnedAt.TryAdd(meshPath, offset);
+            }
+        }
+
         var (meshes, placements) = AppearanceMeshes(components, slots, [], rest);
         foreach (var path in meshes)
         {
@@ -356,11 +369,86 @@ public partial class RDTAnimationPreviewViewModel
             {
                 result.Add((mesh, placements.TryGetValue(path, out var at)
                     ? at.Select(p => p.Local).ToArray()
-                    : [NMatrix.Identity]));
+                    : [skinnedAt.GetValueOrDefault(path, NMatrix.Identity)]));
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Where each animated component (a part of a weapon: Receiver, Barrel, Magazine, Scope) is put, relative to the
+    /// entity's root: a part's rig starts at its plug bone (mag_plug), which goes on the slot bone of that name in the
+    /// rig of the part it is bound to (the barrel's mag_slot), as the parts' meshes sit around their own rig's root.
+    /// </summary>
+    private Dictionary<string, NMatrix> PartOffsets(List<entIComponent> components)
+    {
+        var animated = new Dictionary<string, entAnimatedComponent>(StringComparer.OrdinalIgnoreCase);
+        foreach (var component in components.OfType<entAnimatedComponent>())
+        {
+            if (component.Name.GetResolvedText() is { Length: > 0 } name)
+            {
+                animated.TryAdd(name, component);
+            }
+        }
+
+        var rigs = new Dictionary<string, (string? Root, Dictionary<string, NMatrix> Rest)>(StringComparer.OrdinalIgnoreCase);
+        (string? Root, Dictionary<string, NMatrix> Rest) RigOf(entAnimatedComponent component)
+        {
+            var name = component.Name.GetResolvedText() ?? "";
+            if (!rigs.TryGetValue(name, out var rig))
+            {
+                var rest = new Dictionary<string, NMatrix>(StringComparer.OrdinalIgnoreCase);
+                string? root = null;
+                if (Parent.GetFileFromDepotPathOrCache(component.Rig.DepotPath)?.RootChunk is animRig file)
+                {
+                    AddRestBones(file, rest);
+                    root = file.BoneNames.Count > 0 ? file.BoneNames[0].GetResolvedText() : null;
+                }
+
+                rigs[name] = rig = (root, rest);
+            }
+
+            return rig;
+        }
+
+        var offsets = new Dictionary<string, NMatrix>(StringComparer.OrdinalIgnoreCase);
+        NMatrix OffsetOf(entAnimatedComponent component, int depth)
+        {
+            var name = component.Name.GetResolvedText() ?? "";
+            if (offsets.TryGetValue(name, out var known))
+            {
+                return known;
+            }
+
+            var offset = NMatrix.Identity;
+            if (depth < 16 &&
+                component.ParentTransform.Chunk is entHardTransformBinding binding &&
+                binding.BindName.GetResolvedText() is { } parentName &&
+                animated.TryGetValue(parentName, out var parent) &&
+                !ReferenceEquals(parent, component))
+            {
+                var onSlot = NMatrix.Identity;
+                if (RigOf(component).Root is { } root &&
+                    root.EndsWith("_plug", StringComparison.OrdinalIgnoreCase) &&
+                    RigOf(parent).Rest.TryGetValue(root[..^"_plug".Length] + "_slot", out var slot))
+                {
+                    onSlot = slot;
+                }
+
+                offset = onSlot * OffsetOf(parent, depth + 1);
+            }
+
+            offsets[name] = offset;
+            return offset;
+        }
+
+        foreach (var component in animated.Values)
+        {
+            OffsetOf(component, 0);
+        }
+
+        return offsets;
     }
 
     /// <summary>The components of the entity's appearance asked for, else its default one (else its first), from its .app.</summary>
