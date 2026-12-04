@@ -392,8 +392,8 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        var rigs = new Dictionary<string, (string? Root, Dictionary<string, NMatrix> Rest)>(StringComparer.OrdinalIgnoreCase);
-        (string? Root, Dictionary<string, NMatrix> Rest) RigOf(entAnimatedComponent component)
+        var rigs = new Dictionary<string, (string? Root, Dictionary<string, NMatrix> Bones)>(StringComparer.OrdinalIgnoreCase);
+        (string? Root, Dictionary<string, NMatrix> Bones) RigOf(entAnimatedComponent component)
         {
             var name = component.Name.GetResolvedText() ?? "";
             if (!rigs.TryGetValue(name, out var rig))
@@ -431,7 +431,7 @@ public partial class RDTAnimationPreviewViewModel
                 var onSlot = NMatrix.Identity;
                 if (RigOf(component).Root is { } root &&
                     root.EndsWith("_plug", StringComparison.OrdinalIgnoreCase) &&
-                    RigOf(parent).Rest.TryGetValue(root[..^"_plug".Length] + "_slot", out var slot))
+                    RigOf(parent).Bones.TryGetValue(root[..^"_plug".Length] + "_slot", out var slot))
                 {
                     onSlot = slot;
                 }
