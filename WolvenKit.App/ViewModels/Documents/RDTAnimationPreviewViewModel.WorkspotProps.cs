@@ -387,8 +387,8 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// A scene's props attached (AttachPropToPerformer) to a performer that plays clips of this file: their prop record
-    /// (specPropRecordId), the slot's bone, those clips, and per clip when it is held. In a section, a prop is held from
+    /// A scene's props attached (AttachPropToPerformer) and items equipped (EquipItemToPerformer: a weapon, as Panam's
+    /// pistol in q104_05_av_debris) to a performer that plays clips of this file: their record, the slot's bone, those clips, and per clip when it is held. In a section, a prop is held from
     /// its attach to the next event moving it (attached elsewhere, to the world or a node); that stretch of the scene,
     /// within the clip's play event, is a window in the clip's own time (clipFront + scene time / stretch). Each prop on
     /// its own (q103_15_roadhouse_bar has four bottles of one record): one a section puts down first was carried in,
@@ -417,21 +417,67 @@ public partial class RDTAnimationPreviewViewModel
             return entry;
         }
 
-        // the props' moves per section in time order: attached to a performer's slot, or elsewhere (null)
-        var sections = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnSectionNode>()
+        var sectionEvents = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnSectionNode>()
             .Select(n => n.Events.Select(e => e.Chunk).OfType<scnSceneEvent>().ToList())
-            .Select(events => (Events: events, Moves: events
-                .Select(e => e switch
+            .ToList();
+
+        // the items a scene equips (a weapon: EquipItemToPerformer, Items.Preset_...), followed like props: one per
+        // performer and item, after the props' ids
+        var items = new Dictionary<(uint Performer, string Item), uint>();
+        var itemSlots = new Dictionary<uint, string>();
+        foreach (var equip in sectionEvents.SelectMany(e => e).OfType<scneventsEquipItemToPerformer>())
+        {
+            if (Record(equip.ItemId) is { } item && !items.ContainsKey(((uint)equip.PerformerId.Id, item)))
+            {
+                var key = 0x80000000u + (uint)items.Count;
+                items[((uint)equip.PerformerId.Id, item)] = key;
+                records[key] = item;
+                itemSlots[key] = SlotBone(equip.SlotId) ?? "";
+            }
+        }
+
+        IEnumerable<(uint Prop, uint? Performer, string Bone, double Time)> MovesOf(scnSceneEvent e)
+        {
+            var time = (double)(uint)e.StartTime;
+            switch (e)
+            {
+                case scneventsAttachPropToPerformer a:
+                    yield return ((uint)a.PropId.Id, (uint)a.PerformerId.Id, SlotBone(a.Slot.GetResolvedText()) ?? "", time);
+                    break;
+                case scneventsAttachPropToWorld w:
+                    yield return ((uint)w.PropId.Id, null, "", time);
+                    break;
+                case scneventsAttachPropToNode n:
+                    yield return ((uint)n.PropId.Id, null, "", time);
+                    break;
+                case scneventsEquipItemToPerformer equip when Record(equip.ItemId) is { } item &&
+                                                              items.TryGetValue(((uint)equip.PerformerId.Id, item), out var key):
+                    yield return (key, (uint)equip.PerformerId.Id, SlotBone(equip.SlotId) ?? itemSlots[key], time);
+                    break;
+                case scneventsUnequipItemFromPerformerByItem byItem when Record(byItem.ItemId) is { } item &&
+                                                                         items.TryGetValue(((uint)byItem.PerformerId.Id, item), out var key):
+                    yield return (key, null, "", time);
+                    break;
+                case scneventsUnequipItemFromPerformer bySlot:
                 {
-                    scneventsAttachPropToPerformer a => ((uint)a.PropId.Id, (uint?)(uint)a.PerformerId.Id,
-                        SlotBone(a.Slot.GetResolvedText()) ?? "", (double)(uint)a.StartTime),
-                    scneventsAttachPropToWorld w => ((uint)w.PropId.Id, null, "", (double)(uint)w.StartTime),
-                    scneventsAttachPropToNode n => ((uint)n.PropId.Id, null, "", (double)(uint)n.StartTime),
-                    _ => ((uint, uint?, string, double)?)null,
-                })
-                .OfType<(uint Prop, uint? Performer, string Bone, double Time)>()
-                .OrderBy(m => m.Time)
-                .ToList()))
+                    // whatever that performer holds in the slot
+                    var slot = SlotBone(bySlot.SlotId);
+                    foreach (var ((performer, _), key) in items)
+                    {
+                        if (performer == (uint)bySlot.PerformerId.Id && (slot is null || itemSlots[key] == slot))
+                        {
+                            yield return (key, null, "", time);
+                        }
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        // the props' moves per section in time order: attached to a performer's slot, or elsewhere (null)
+        var sections = sectionEvents
+            .Select(events => (Events: events, Moves: events.SelectMany(MovesOf).OrderBy(m => m.Time).ToList()))
             .ToList();
 
         // where a section leaves a prop in a performer's hand (its last move there attaches it): the slots it is
