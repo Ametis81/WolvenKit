@@ -338,7 +338,7 @@ public partial class RDTAnimationPreviewViewModel
     private static bool IsHeadExtra(string path)
     {
         var name = Path.GetFileName(path);
-        return path.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) &&
+        return IsInCharactersFolder(path) &&
                s_headExtras.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -348,7 +348,7 @@ public partial class RDTAnimationPreviewViewModel
     /// </summary>
     private static bool IsHeadRig(string? rigPath) =>
         rigPath is not null &&
-        rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) &&
+        IsInCharactersFolder(rigPath) &&
         Path.GetFileName(Path.GetDirectoryName(rigPath) ?? "").StartsWith("h0_", StringComparison.OrdinalIgnoreCase) &&
         Path.GetFileNameWithoutExtension(rigPath).EndsWith("_skeleton", StringComparison.OrdinalIgnoreCase);
 
@@ -453,7 +453,7 @@ public partial class RDTAnimationPreviewViewModel
         foreach (var path in paths)
         {
             var (found, mesh) = FindMesh(path);
-            var optional = IsOptionalPart(path);
+            var optional = IsOptionalPart(found, mesh);
             if (mesh is null && (optional || s_partsIfPresent.Contains(path) || IsHeadExtra(path)))
             {
                 continue;
