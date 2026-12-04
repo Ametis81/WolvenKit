@@ -480,6 +480,13 @@ public partial class RDTAnimationPreviewViewModel
             .Select(events => (Events: events, Moves: events.SelectMany(MovesOf).OrderBy(m => m.Time).ToList()))
             .ToList();
 
+        // the items the scene's quest nodes equip / unequip (questEquipItemNodeDefinition: Panam's pistol in
+        // q104_05_av_debris), each a section of its own with that one move
+        foreach (var moves in QuestEquipMoves(scene, items, itemSlots, records))
+        {
+            sections.Add((new List<scnSceneEvent>(), moves));
+        }
+
         // where a section leaves a prop in a performer's hand (its last move there attaches it): the slots it is
         // carried on into other sections
         var kept = new Dictionary<(uint Prop, uint Performer), List<string>>();
@@ -586,13 +593,8 @@ public partial class RDTAnimationPreviewViewModel
                 }
             }
 
-            // not moved here but left in a performer's hand elsewhere: held all along, in a scene's own animations
-            // only (a shared file's are played all over the scene)
-            if (!holdOn)
-            {
-                continue;
-            }
-
+            // not moved here but left in a performer's hand elsewhere: held all along, in a scene's own animations;
+            // in a shared file's (played all over the scene) only a weapon of the kind the animation names
             foreach (var ((prop, holder), _) in kept)
             {
                 if (movedHere.Contains(prop) || !records.TryGetValue(prop, out var record))
@@ -600,7 +602,7 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                foreach (var play in plays.Where(p => p.Performer == holder))
+                foreach (var play in plays.Where(p => p.Performer == holder && (holdOn || WeaponFits(record, p.Clip))))
                 {
                     if (CarriedBone(prop, holder) is { } carried)
                     {
@@ -631,6 +633,105 @@ public partial class RDTAnimationPreviewViewModel
         return (
             paths.Where(p => p.EndsWith(".workspot", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList(),
             paths.Where(p => p.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList());
+    }
+
+    /// <summary>Whether an item is a weapon of the kind an animation's name says is held (pistol: a Wea_Handgun).</summary>
+    private static bool WeaponFits(string record, string clip) =>
+        WeaponKindOf(clip) is { } kind &&
+        ItemTypeOf(record) is { } type &&
+        (kind.Types.Length == 0 ? type.StartsWith("Wea_", StringComparison.Ordinal) : kind.Types.Contains(type));
+
+    /// <summary>
+    /// The moves of the items a scene's quest nodes equip and unequip (questEquipItemNodeDefinition), one list per
+    /// node: to the performer the node's entity reference names (#panam: the actor Panam), or away from them. New
+    /// items get keys after the ones there are.
+    /// </summary>
+    private static List<List<(uint Prop, uint? Performer, string Bone, double Time)>> QuestEquipMoves(scnSceneResource scene,
+        Dictionary<(uint Performer, string Item), uint> items, Dictionary<uint, string> itemSlots, Dictionary<uint, string> records)
+    {
+        // a scene's performer ids: its actor's id * 256 + 1 (Panam, actor 0: 1; the pilot, actor 1: 257)
+        var actors = scene.Actors.Select(a => (Name: (string?)a.ActorName ?? "", Performer: ((uint)a.ActorId.Id << 8) | 1))
+            .Concat(scene.PlayerActors.Select(a => (Name: (string?)a.PlayerName ?? "", Performer: ((uint)a.ActorId.Id << 8) | 1)))
+            .Where(a => a.Name.Length > 0)
+            .ToList();
+        var players = scene.PlayerActors.Select(a => ((uint)a.ActorId.Id << 8) | 1).ToList();
+
+        uint? PerformerOf(questEquipItemNodeDefinition node, questEquipItemParams parameters)
+        {
+            if (parameters.IsPlayer)
+            {
+                return players.Count > 0 ? players[0] : null;
+            }
+
+            if (node.EntityReference?.Chunk?.EntityReference is not { } reference)
+            {
+                return null;
+            }
+
+            // its names (panam, pilot) or node ref (#panam), as the actor's name or its end (AV_pilot)
+            var names = reference.Names.Select(n => n.GetResolvedText())
+                .Append(reference.Reference.GetResolvedText()?.TrimStart('#'))
+                .OfType<string>()
+                .Where(n => n.Length > 0 && n != "None")
+                .ToList();
+            foreach (var name in names)
+            {
+                foreach (var actor in actors)
+                {
+                    if (actor.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+                        actor.Name.EndsWith("_" + name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return actor.Performer;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        var result = new List<List<(uint Prop, uint? Performer, string Bone, double Time)>>();
+        var nodes = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnQuestNode>()
+            .Select(n => n.QuestNode?.Chunk)
+            .OfType<questEquipItemNodeDefinition>()
+            .ToList();
+        foreach (var node in nodes)
+        {
+            if (node.Params?.Chunk is not { } parameters || PerformerOf(node, parameters) is not { } performer)
+            {
+                continue;
+            }
+
+            var item = Record(parameters.ItemId);
+            var slot = SlotBone(parameters.SlotId);
+            if ((Enums.questNodeType)parameters.Type == Enums.questNodeType.Equip)
+            {
+                if (item is null)
+                {
+                    continue;
+                }
+
+                if (!items.TryGetValue((performer, item), out var key))
+                {
+                    key = 0x80000000u + (uint)items.Count;
+                    items[(performer, item)] = key;
+                    records[key] = item;
+                    itemSlots[key] = slot ?? "";
+                }
+
+                result.Add([(key, performer, slot ?? itemSlots[key], 0)]);
+            }
+            else
+            {
+                // by item, else whatever the performer holds in the slot (or anywhere)
+                result.Add(items
+                    .Where(i => i.Key.Performer == performer &&
+                                (item is not null ? i.Key.Item == item : slot is null || itemSlots[i.Value] == slot))
+                    .Select(i => (i.Value, (uint?)null, "", 0.0))
+                    .ToList());
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
