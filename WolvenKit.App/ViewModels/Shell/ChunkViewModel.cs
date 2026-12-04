@@ -662,7 +662,7 @@ public partial class ChunkViewModel : ObservableObject, ISelectableTreeViewItemM
             }
             else if (Data is CVariant v)
             {
-                // an empty Variant (only a type) shows like an empty handle
+                // a Variant not set (no value) shows like an empty handle
                 data = v.Value ?? new RedDummy();
             }
             else if (Data is TweakDBID tdb && _propertiesLoaded)

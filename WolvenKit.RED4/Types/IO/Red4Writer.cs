@@ -251,19 +251,7 @@ public class Red4Writer : IDisposable
 
     public virtual void Write(CVariant val)
     {
-        if (val.Value == null)
-        {
-            // an empty Variant: its type, and a size of 4 (the size itself, no value)
-            if (val.EmptyTypeName == null)
-            {
-                throw new ArgumentException("A Variant needs a value or a type.", nameof(val));
-            }
-
-            CNameRef.Add(_writer.BaseStream.Position, val.EmptyTypeName);
-            _writer.Write(GetStringIndex(val.EmptyTypeName));
-            _writer.Write(4u);
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(val.Value);
 
         var typeName = RedReflection.GetRedTypeFromCSType(val.Value.GetType(), Flags.Empty);
 

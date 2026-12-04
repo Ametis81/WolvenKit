@@ -302,11 +302,6 @@ public partial class Red4Reader : IErrorHandler, IDataCollector, IDisposable
         {
             result.Value = Read(redTypeInfos, size);
         }
-        else
-        {
-            // an empty Variant: only its type, kept to write it back
-            result.EmptyTypeName = redType;
-        }
 
         return result;
     }
