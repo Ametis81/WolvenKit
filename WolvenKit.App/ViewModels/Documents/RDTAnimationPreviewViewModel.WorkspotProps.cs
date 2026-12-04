@@ -85,7 +85,10 @@ public partial class RDTAnimationPreviewViewModel
 
     /// <summary>A prop found for this file: its Props entry, the animations it is held in (null: all of them), and
     /// where it was found.</summary>
-    private sealed record FoundProp(string Entry, IReadOnlySet<string>? Clips, string Source);
+    /// <remarks><paramref name="Windows"/>: per animation, when in it the prop is held (seconds of the clip), as a scene
+    /// attaches it and takes it away; an animation without windows holds it all along.</remarks>
+    private sealed record FoundProp(string Entry, IReadOnlySet<string>? Clips, string Source,
+        IReadOnlyDictionary<string, List<(double From, double To)>>? Windows = null);
 
     /// <summary>The props found for this file's animations (each shown only in its own animations).</summary>
     private List<FoundProp> _foundProps = [];
@@ -130,7 +133,8 @@ public partial class RDTAnimationPreviewViewModel
         var allClips = Clips.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var found = new List<FoundProp>();
         var notes = new List<string>();
-        void Add(string entity, string? bone, string source, IEnumerable<string>? clips)
+        void Add(string entity, string? bone, string source, IEnumerable<string>? clips,
+            Dictionary<string, List<(double From, double To)>>? windows = null)
         {
             var entry = bone is null ? entity : $"{entity} @ {bone}";
             var set = clips?.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -142,7 +146,7 @@ public partial class RDTAnimationPreviewViewModel
             if (!found.Any(f => string.Equals(f.Entry, entry, StringComparison.OrdinalIgnoreCase) &&
                                 (f.Clips is null || (set is not null && set.IsSubsetOf(f.Clips)))))
             {
-                found.Add(new FoundProp(entry, set, source));
+                found.Add(new FoundProp(entry, set, source, windows));
             }
         }
 
@@ -246,7 +250,7 @@ public partial class RDTAnimationPreviewViewModel
                 continue;
             }
 
-            List<(string Record, string? Bone, HashSet<string> Clips)> attached;
+            List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)> attached;
             try
             {
                 attached = ScenePropsOf(scene, allClips);
@@ -257,11 +261,12 @@ public partial class RDTAnimationPreviewViewModel
                 continue;
             }
 
-            foreach (var (record, bone, clips) in attached)
+            foreach (var (record, bone, clips, windows) in attached)
             {
                 if (ItemEntity(record) is { } entity)
                 {
-                    Add(entity, bone, $"{record}: {Path.GetFileName(entity)} (attached in {Path.GetFileName(path)})", clips);
+                    Add(entity, bone, $"{record}: {Path.GetFileName(entity)} @ {bone ?? "its slot"} (attached in {Path.GetFileName(path)})",
+                        clips, windows);
                 }
             }
         }
@@ -358,85 +363,128 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// A scene's props attached (AttachPropToPerformer) to a performer in a section where that performer plays clips
-    /// of this file: their prop record (specPropRecordId), the slot's bone (the one used most) and those clips.
+    /// A scene's props attached (AttachPropToPerformer) to a performer that plays clips of this file: their prop record
+    /// (specPropRecordId), the slot's bone, those clips, and per clip when it is held. In a section, a prop is held from
+    /// its attach to the next event moving it (attached elsewhere, to the world or a node); that stretch of the scene,
+    /// within the clip's play event, is a window in the clip's own time (clipFront + scene time / stretch). A prop
+    /// attached in another section than the clips' (held on): with those clips, all along.
     /// </summary>
-    private static List<(string Record, string? Bone, HashSet<string> Clips)> ScenePropsOf(scnSceneResource scene,
-        HashSet<string> clipNames)
+    private static List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)>
+        ScenePropsOf(scnSceneResource scene, HashSet<string> clipNames)
     {
         var records = scene.Props
             .Where(p => Record(p.SpecPropRecordId) is not null)
             .GroupBy(p => (uint)p.PropId.Id)
             .ToDictionary(g => g.Key, g => Record(g.First().SpecPropRecordId)!);
 
-        var attachments = new Dictionary<string, (Dictionary<string, int> Bones, HashSet<string> Clips)>(StringComparer.OrdinalIgnoreCase);
+        // per (record, bone): the clips and their windows
+        var result = new Dictionary<(string Record, string Bone), (HashSet<string> Clips, Dictionary<string, List<(double, double)>> Windows)>();
+        (HashSet<string> Clips, Dictionary<string, List<(double, double)>> Windows) Entry(string record, string bone)
+        {
+            if (!result.TryGetValue((record, bone), out var entry))
+            {
+                result[(record, bone)] = entry = (new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                    new Dictionary<string, List<(double, double)>>(StringComparer.OrdinalIgnoreCase));
+            }
+
+            return entry;
+        }
+
         var sections = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnSectionNode>()
-            .Select(n => n.Events.Select(e => e.Chunk).ToList())
+            .Select(n => n.Events.Select(e => e.Chunk).OfType<scnSceneEvent>().ToList())
             .ToList();
-
-        // by section first; a prop attached in a section where the performer plays none of the clips (attached
-        // earlier, held on): with the clips that performer plays anywhere in the scene
-        Collect(sections);
-        Collect([sections.SelectMany(e => e).ToList()], onlyNew: true);
-
-        var result = new List<(string Record, string? Bone, HashSet<string> Clips)>();
-        foreach (var (record, (bones, clips)) in attachments)
+        var timed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var events in sections)
         {
-            var bone = bones.OrderByDescending(b => b.Value).First().Key;
-            result.Add((record, bone.Length > 0 ? bone : null, clips));
-        }
-
-        return result;
-
-        void Collect(List<List<scnSceneEvent?>> groups, bool onlyNew = false)
-        {
-            var known = attachments.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var events in groups)
+            // the clips of this file played here: who, which, when (ms) and how (clipFront s, stretch)
+            var plays = events.OfType<scnPlaySkAnimEvent>()
+                .SelectMany(play => (play.AnimName.Chunk?.Unk1.Select(n => n.GetResolvedText()).OfType<string>() ?? [])
+                    .Where(clipNames.Contains)
+                    .Select(name => (Performer: (uint)play.Performer.Id, Clip: name, Start: (double)(uint)play.StartTime,
+                        Duration: (double)(uint)play.Duration, Front: (double)(float)play.AnimData.Basic.ClipFront,
+                        Stretch: (float)play.AnimData.Basic.Stretch is var stretch and > 0.001f ? stretch : 1.0)))
+                .ToList();
+            if (plays.Count == 0)
             {
-                CollectIn(events, onlyNew ? known : null);
+                continue;
             }
-        }
 
-        void CollectIn(List<scnSceneEvent?> events, HashSet<string>? skip)
-        {
-            // who plays which of the clips in this section
-            var playing = new Dictionary<uint, HashSet<string>>();
-            foreach (var play in events.OfType<scnPlaySkAnimEvent>())
-            {
-                foreach (var name in play.AnimName.Chunk?.Unk1.Select(n => n.GetResolvedText()).OfType<string>() ?? [])
+            // the props' moves in time order: attached to a performer's slot, or elsewhere (null)
+            var moves = events
+                .Select(e => e switch
                 {
-                    if (clipNames.Contains(name))
-                    {
-                        var performer = (uint)play.Performer.Id;
-                        if (!playing.TryGetValue(performer, out var set))
-                        {
-                            playing[performer] = set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                        }
+                    scneventsAttachPropToPerformer a => ((uint)a.PropId.Id, (uint?)(uint)a.PerformerId.Id,
+                        SlotBone(a.Slot.GetResolvedText()) ?? "", (double)(uint)a.StartTime),
+                    scneventsAttachPropToWorld w => ((uint)w.PropId.Id, null, "", (double)(uint)w.StartTime),
+                    scneventsAttachPropToNode n => ((uint)n.PropId.Id, null, "", (double)(uint)n.StartTime),
+                    _ => ((uint, uint?, string, double)?)null,
+                })
+                .OfType<(uint Prop, uint? Performer, string Bone, double Time)>()
+                .OrderBy(m => m.Time)
+                .ToList();
 
-                        set.Add(name);
-                    }
-                }
-            }
-
-            foreach (var attach in events.OfType<scneventsAttachPropToPerformer>())
+            foreach (var group in moves.GroupBy(m => m.Prop))
             {
-                if (!playing.TryGetValue((uint)attach.PerformerId.Id, out var clips) ||
-                    !records.TryGetValue((uint)attach.PropId.Id, out var record) ||
-                    skip?.Contains(record) == true)
+                if (!records.TryGetValue(group.Key, out var record))
                 {
                     continue;
                 }
 
-                if (!attachments.TryGetValue(record, out var at))
+                var list = group.ToList();
+                for (var k = 0; k < list.Count; k++)
                 {
-                    attachments[record] = at = (new Dictionary<string, int>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-                }
+                    if (list[k].Performer is not { } performer)
+                    {
+                        continue;
+                    }
 
-                var bone = SlotBone(attach.Slot.GetResolvedText()) ?? "";
-                at.Bones[bone] = at.Bones.GetValueOrDefault(bone) + 1;
-                at.Clips.UnionWith(clips);
+                    var from = list[k].Time;
+                    var to = k + 1 < list.Count ? list[k + 1].Time : double.PositiveInfinity;
+                    foreach (var play in plays.Where(p => p.Performer == performer))
+                    {
+                        var start = Math.Max(from, play.Start);
+                        var end = Math.Min(to, play.Start + play.Duration);
+                        if (end <= start)
+                        {
+                            continue;
+                        }
+
+                        var entry = Entry(record, list[k].Bone);
+                        entry.Clips.Add(play.Clip);
+                        if (!entry.Windows.TryGetValue(play.Clip, out var windows))
+                        {
+                            entry.Windows[play.Clip] = windows = [];
+                        }
+
+                        windows.Add((play.Front + ((start - play.Start) / (play.Stretch * 1000)),
+                            play.Front + ((end - play.Start) / (play.Stretch * 1000))));
+                        timed.Add(record);
+                    }
+                }
             }
         }
+
+        // attached elsewhere and held on: the clips its performer plays anywhere in the scene, all along
+        var allEvents = sections.SelectMany(e => e).ToList();
+        var playedBy = allEvents.OfType<scnPlaySkAnimEvent>()
+            .SelectMany(play => (play.AnimName.Chunk?.Unk1.Select(n => n.GetResolvedText()).OfType<string>() ?? [])
+                .Where(clipNames.Contains)
+                .Select(name => ((uint)play.Performer.Id, name)))
+            .ToLookup(p => p.Item1, p => p.name);
+        foreach (var attach in allEvents.OfType<scneventsAttachPropToPerformer>())
+        {
+            if (records.TryGetValue((uint)attach.PropId.Id, out var record) && !timed.Contains(record) &&
+                playedBy[(uint)attach.PerformerId.Id].ToList() is { Count: > 0 } clips)
+            {
+                Entry(record, SlotBone(attach.Slot.GetResolvedText()) ?? "").Clips.UnionWith(clips);
+            }
+        }
+
+        return result
+            .Select(r => (r.Key.Record, (string?)(r.Key.Bone.Length > 0 ? r.Key.Bone : null), r.Value.Clips,
+                r.Value.Windows.ToDictionary(w => w.Key, w => w.Value.Select(v => (From: v.Item1, To: v.Item2)).ToList(),
+                    StringComparer.OrdinalIgnoreCase)))
+            .ToList();
     }
 
     /// <summary>The .workspot and .scene files that use the .anims file; null without the database.</summary>

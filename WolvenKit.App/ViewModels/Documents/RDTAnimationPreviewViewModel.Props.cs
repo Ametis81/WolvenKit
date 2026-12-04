@@ -68,7 +68,9 @@ public partial class RDTAnimationPreviewViewModel
 
     /// <summary>What the props were built for: the clip's equip slots and the found props held in it.</summary>
     private string PropsKey() =>
-        KeyOf(PropSlotsOf(SelectedClip)) + "#" + string.Join("|", FoundPropsFor(SelectedClip).Select(p => p.Entry));
+        KeyOf(PropSlotsOf(SelectedClip)) + "#" + string.Join("|", FoundPropsFor(SelectedClip).Select(p => p.Entry)) +
+        // timed props: their windows are the clip's own
+        (FoundPropsFor(SelectedClip).Any(p => p.Windows is not null) ? "#" + SelectedClip?.Name : "");
 
     /// <summary>The entered props' meshes, placed on their bones, and the entries that could not be used.</summary>
     private (List<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> Props, List<int> Groups, List<string> Missing)
@@ -81,10 +83,21 @@ public partial class RDTAnimationPreviewViewModel
         var slots = PropSlotsOf(SelectedClip);
         _builtPropSlots = PropsKey();
 
-        // the ones entered, then the ones found for this animation
+        // the ones entered, then the ones found for this animation (with when they are held in it, if known)
+        var clipName = SelectedClip?.Name ?? "";
+        var windowsOf = new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var found in FoundPropsFor(SelectedClip))
+        {
+            if (found.Windows?.TryGetValue(clipName, out var windows) == true)
+            {
+                windowsOf.TryAdd(found.Entry, windows);
+            }
+        }
+
         var entries = PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Concat(FoundPropsFor(SelectedClip).Select(p => p.Entry))
             .Distinct(StringComparer.OrdinalIgnoreCase);
+        _propWindows = [];
         foreach (var entry in entries)
         {
             if (!TryParseProp(entry, null, out var path, out var bone, out var offset))
@@ -147,6 +160,13 @@ public partial class RDTAnimationPreviewViewModel
             {
                 missing.Add(name);
                 continue;
+            }
+
+            // timed in this animation (a scene's attach / detach): its own group, shown in its windows
+            if (windowsOf.TryGetValue(entry, out var timed))
+            {
+                _propWindows.Add(timed);
+                targets = [.. targets.Select(t => (t.Joint, t.Offset, TimedGroup + _propWindows.Count - 1))];
             }
 
             foreach (var (joint, at, group) in targets)
@@ -391,12 +411,32 @@ public partial class RDTAnimationPreviewViewModel
         return (held, slot);
     }
 
-    /// <summary>Whether a prop placement shows now: while held, and for a copy per slot, while that slot holds it.</summary>
+    /// <summary>The first group of props timed by a scene (their windows in <see cref="_propWindows"/>).</summary>
+    private const int TimedGroup = 1000;
+
+    /// <summary>The windows of the props timed in the selected animation, by their group.</summary>
+    private List<List<(double From, double To)>> _propWindows = [];
+
+    /// <summary>
+    /// Whether a prop placement shows now: a timed one in its windows; else while held, and for a copy per slot, while
+    /// that slot holds it.
+    /// </summary>
     private Func<int, bool> PropShownAt(double time)
     {
         var (held, slot) = PropStateAt(time);
         IReadOnlyList<int> groups = _body?.PropGroups ?? [];
-        return index => held && (index >= groups.Count || groups[index] < 0 || groups[index] == slot);
+        var windows = _propWindows;
+        return index =>
+        {
+            var group = index < groups.Count ? groups[index] : -1;
+            if (group >= TimedGroup)
+            {
+                return group - TimedGroup < windows.Count &&
+                       windows[group - TimedGroup].Any(w => time >= w.From - 1e-6 && time < w.To);
+            }
+
+            return held && (group < 0 || group == slot);
+        };
     }
 
     /// <summary>Where a rig's bones are at rest, relative to its root, in the preview's axes.</summary>
