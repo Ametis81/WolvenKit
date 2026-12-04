@@ -355,7 +355,7 @@ public partial class RDTAnimationPreviewViewModel
         foreach (var skinned in components.OfType<entSkinnedMeshComponent>())
         {
             if (skinned.Mesh.DepotPath.GetResolvedText() is { } meshPath &&
-                skinned.Skinning.Chunk?.BindName.GetResolvedText() is { } part &&
+                skinned.Skinning?.Chunk?.BindName.GetResolvedText() is { } part &&
                 partOffsets.TryGetValue(part, out var offset))
             {
                 skinnedAt.TryAdd(meshPath, offset);
@@ -423,7 +423,7 @@ public partial class RDTAnimationPreviewViewModel
 
             var offset = NMatrix.Identity;
             if (depth < 16 &&
-                component.ParentTransform.Chunk is entHardTransformBinding binding &&
+                component.ParentTransform?.Chunk is entHardTransformBinding binding &&
                 binding.BindName.GetResolvedText() is { } parentName &&
                 animated.TryGetValue(parentName, out var parent) &&
                 !ReferenceEquals(parent, component))
