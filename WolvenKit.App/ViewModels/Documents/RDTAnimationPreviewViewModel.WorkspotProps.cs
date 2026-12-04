@@ -445,6 +445,15 @@ public partial class RDTAnimationPreviewViewModel
                 return path;
             }
 
+            // an item's looks: its appearance resource (a weapon: entityName is the bare weapon_root, its looks are
+            // w_rifle_sniper__techtronika_grad__base1.ent), in the factories or by its file name
+            if (TweakDBService.GetFlat($"{record}.appearanceResourceName") is CName looks &&
+                looks.GetResolvedText() is { Length: > 0 } looksName && looksName != "None" &&
+                (FactoryEntities().GetValueOrDefault(looksName) ?? EntityNamed(looksName)) is { } looksPath)
+            {
+                return looksPath;
+            }
+
             if (TweakDBService.GetFlat($"{record}.entityName") is CName name &&
                 name.GetResolvedText() is { Length: > 0 } entityName && entityName != "None")
             {
@@ -458,6 +467,37 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         return null;
+    }
+
+    /// <summary>The game's .ent files by name (without the extension), listed once.</summary>
+    private static Dictionary<string, string>? s_entitiesByName;
+
+    /// <summary>The game's .ent file of that name, if there is one.</summary>
+    private string? EntityNamed(string name)
+    {
+        if (s_entitiesByName is null)
+        {
+            try
+            {
+                if (_archiveManager.GetGroupedFiles(ArchiveManagerScope.Basegame).TryGetValue(".ent", out var files))
+                {
+                    var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var file in files)
+                    {
+                        byName.TryAdd(Path.GetFileNameWithoutExtension(file.FileName), file.FileName);
+                    }
+
+                    s_entitiesByName = byName;
+                }
+            }
+            catch (Exception ex)
+            {
+                _loggerService.Warning($"Animation preview: the game's .ent files could not be listed ({ex.Message})");
+                return null;
+            }
+        }
+
+        return s_entitiesByName?.GetValueOrDefault(name);
     }
 
     /// <summary>
@@ -484,7 +524,7 @@ public partial class RDTAnimationPreviewViewModel
 
         try
         {
-            if (_archiveManager.GetGroupedFiles(ArchiveManagerScope.Everywhere).TryGetValue(".csv", out var csvFiles))
+            if (_archiveManager.GetGroupedFiles(ArchiveManagerScope.Basegame).TryGetValue(".csv", out var csvFiles))
             {
                 factories.AddRange(csvFiles
                     .Select(f => f.FileName)
