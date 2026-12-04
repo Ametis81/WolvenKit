@@ -554,20 +554,24 @@ public partial class RDTAnimationPreviewViewModel
         void AddWindow(string record, string bone, (uint Performer, string Clip, double Start, double Duration, double Front, double Stretch) play,
             double from, double to)
         {
-            var entry = Entry(record, bone);
-            entry.Clips.Add(play.Clip);
             var start = Math.Max(from, play.Start);
             var end = Math.Min(to, play.Start + play.Duration);
             if (double.IsInfinity(from) && double.IsInfinity(to))
             {
                 // held all through the section: all along, no window
+                Entry(record, bone).Clips.Add(play.Clip);
                 return;
             }
 
             if (end <= start)
             {
+                // held before or after the clip plays, not while (mq301_03_delivery's lighter, put in the hand after
+                // the cigarette clip): not in it, rather than held all along for want of a window
                 return;
             }
+
+            var entry = Entry(record, bone);
+            entry.Clips.Add(play.Clip);
 
             if (!entry.Windows.TryGetValue(play.Clip, out var windows))
             {
