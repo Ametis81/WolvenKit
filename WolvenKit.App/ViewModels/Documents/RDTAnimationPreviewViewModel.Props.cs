@@ -295,14 +295,27 @@ public partial class RDTAnimationPreviewViewModel
         return PropMeshesOf(AppearanceComponents(definition, new Dictionary<string, List<entIComponent>>(StringComparer.OrdinalIgnoreCase)), []);
     }
 
-    /// <summary>An .app's appearance of that name, else its default one, else its first.</summary>
+    /// <summary>
+    /// An .app's appearance of that name, or (tag:Panam_Grad) with one of those visual tags, as an item's visualTags pick
+    /// it; else its default one, else its first.
+    /// </summary>
     private static appearanceAppearanceDefinition? AppearanceNamed(appearanceAppearanceResource app, string? name)
     {
         var definitions = app.Appearances.Select(h => h.Chunk).OfType<appearanceAppearanceDefinition>().ToList();
-        return definitions.FirstOrDefault(d => string.Equals(d.Name.GetResolvedText(), name, StringComparison.OrdinalIgnoreCase)) ??
+        return (TagsOf(name) is { } tags ? definitions.FirstOrDefault(d => HasTag(d, tags)) : null) ??
+               definitions.FirstOrDefault(d => string.Equals(d.Name.GetResolvedText(), name, StringComparison.OrdinalIgnoreCase)) ??
                definitions.FirstOrDefault(d => d.Name.GetResolvedText() == "default") ??
                definitions.FirstOrDefault();
     }
+
+    /// <summary>The visual tags of a look written tag:A+B, else null (a look by name).</summary>
+    private static string[]? TagsOf(string? look) =>
+        look is not null && look.StartsWith("tag:", StringComparison.OrdinalIgnoreCase)
+            ? look[4..].Split('+', StringSplitOptions.RemoveEmptyEntries)
+            : null;
+
+    private static bool HasTag(appearanceAppearanceDefinition definition, string[] tags) =>
+        definition.VisualTags.Tags.Any(t => tags.Contains(t.GetResolvedText(), StringComparer.OrdinalIgnoreCase));
 
     /// <summary>
     /// The meshes of a prop's components, each where they put it relative to its root; without the shadow casters
@@ -353,20 +366,27 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The components of the entity's appearance asked for, else its default one (else its first), from its .app.</summary>
     private List<entIComponent> DefaultAppearanceComponents(entEntityTemplate entity, string? look = null)
     {
-        var wanted = entity.DefaultAppearance.GetResolvedText();
-        var appearance = entity.Appearances.FirstOrDefault(a => string.Equals(a.Name.GetResolvedText(), look, StringComparison.OrdinalIgnoreCase)) ??
-                         entity.Appearances.FirstOrDefault(a => a.Name.GetResolvedText() == wanted) ??
-                         entity.Appearances.FirstOrDefault();
-        if (appearance is null ||
-            Parent.GetFileFromDepotPathOrCache(appearance.AppearanceResource.DepotPath)?.RootChunk is not appearanceAppearanceResource app)
+        appearanceAppearanceDefinition? Definition(entTemplateAppearance appearance) =>
+            Parent.GetFileFromDepotPathOrCache(appearance.AppearanceResource.DepotPath)?.RootChunk is appearanceAppearanceResource app
+                ? AppearanceNamed(app, appearance.AppearanceName.GetResolvedText())
+                : null;
+
+        // the look asked for: (tag:...) the appearance whose .app definition has the tag, or one of that name;
+        // else the default one, else the first
+        appearanceAppearanceDefinition? definition = null;
+        if (TagsOf(look) is { } tags)
         {
-            return [];
+            definition = entity.Appearances.Select(Definition).FirstOrDefault(d => d is not null && HasTag(d, tags));
         }
 
-        var name = appearance.AppearanceName.GetResolvedText();
-        var definition = app.Appearances.Select(h => h.Chunk).OfType<appearanceAppearanceDefinition>()
-                             .FirstOrDefault(d => d.Name.GetResolvedText() == name) ??
-                         app.Appearances.Select(h => h.Chunk).OfType<appearanceAppearanceDefinition>().FirstOrDefault();
+        if (definition is null)
+        {
+            var appearance = entity.Appearances.FirstOrDefault(a => string.Equals(a.Name.GetResolvedText(), look, StringComparison.OrdinalIgnoreCase)) ??
+                             entity.Appearances.FirstOrDefault(a => a.Name.GetResolvedText() == entity.DefaultAppearance.GetResolvedText()) ??
+                             entity.Appearances.FirstOrDefault();
+            definition = appearance is null ? null : Definition(appearance);
+        }
+
         return definition is null
             ? []
             : AppearanceComponents(definition, new Dictionary<string, List<entIComponent>>(StringComparer.OrdinalIgnoreCase));

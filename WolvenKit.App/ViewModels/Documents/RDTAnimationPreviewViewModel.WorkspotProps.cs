@@ -503,25 +503,41 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>The .workspot and .scene files that use the .anims file; null without the database.</summary>
     private (List<string> Workspots, List<string> Scenes)? UserPaths(string animsPath)
     {
+        if (DbUsers(animsPath) is not { } paths)
+        {
+            return null;
+        }
+
+        return (
+            paths.Where(p => p.EndsWith(".workspot", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList(),
+            paths.Where(p => p.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList());
+    }
+
+    /// <summary>
+    /// The game files that use this one, by the resources database (red.db), in path order; null without the database.
+    /// Without the old cuts of scenes the game keeps beside them (...\versions\gold\, ...\versions\patch1_2\): a shared
+    /// file such as panam__transitions.anims has 110 of its 171 users there, which crowded the current scenes out.
+    /// </summary>
+    private List<string>? DbUsers(string path)
+    {
         using var db = new RedDBContext();
         if (!File.Exists(db.DbPath) || db.Files is null)
         {
             return null;
         }
 
-        ulong animsHash = (ResourcePath)animsPath;
-        var paths = db.Files.Include("Uses")
-            .Where(f => f.Uses != null && f.Uses.Any(u => u.Hash == animsHash))
+        ulong hash = (ResourcePath)path;
+        return db.Files.Include("Uses")
+            .Where(f => f.Uses != null && f.Uses.Any(u => u.Hash == hash))
             .Select(f => f.Hash)
             .ToList()
-            .Select(hash => _archiveManager.Lookup(hash, ArchiveManagerScope.Everywhere))
+            .Select(h => _archiveManager.Lookup(h, ArchiveManagerScope.Everywhere))
             .Where(f => f.HasValue)
             .Select(f => f.Value.FileName)
+            .Where(n => !n.Contains(@"\versions\", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return (
-            paths.Where(p => p.EndsWith(".workspot", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList(),
-            paths.Where(p => p.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)).Take(MaxWorkspots).ToList());
     }
 
     /// <summary>A file's root, null when it cannot be read.</summary>
@@ -675,14 +691,21 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// The look an item wants: its appearanceName, else the end of its name (Items.Preset_Grad_Panam -> Panam, the
-    /// .app's "panam"); one the resource lacks falls back to its default.
+    /// The look an item wants: its appearanceName; else its visualTags, as the game picks an appearance of the .app
+    /// (Items.Preset_Grad_Panam_Legendary: Panam_Grad -> "tag:Panam_Grad", the .app's "panam"); else the end of its name.
+    /// One the resource lacks falls back to its default.
     /// </summary>
     private static string LookOf(string record)
     {
         if (Flat($"{record}.appearanceName") is CName look && look.GetResolvedText() is { Length: > 0 } name && name != "None")
         {
             return name;
+        }
+
+        if (Flat($"{record}.visualTags") is IEnumerable<CName> visualTags &&
+            visualTags.Select(t => t.GetResolvedText()).OfType<string>().Where(t => t.Length > 0 && t != "None").ToList() is { Count: > 0 } tags)
+        {
+            return "tag:" + string.Join('+', tags);
         }
 
         var last = record[(record.LastIndexOf('.') + 1)..];
