@@ -59,6 +59,11 @@ public partial class CR2WWriter : Red4Writer
             CNameRef.Add(_writer.BaseStream.Position, redTypeName);
             _writer.Write(GetStringIndex(redTypeName));
 
+            if (value is null)
+            {
+                throw new InvalidOperationException($"{cls.GetType().Name}.{propertyInfo.RedName} ({redTypeName}) has no value");
+            }
+
             var sizePos = _writer.BaseStream.Position;
             _writer.Write(0);
             Write(value);
