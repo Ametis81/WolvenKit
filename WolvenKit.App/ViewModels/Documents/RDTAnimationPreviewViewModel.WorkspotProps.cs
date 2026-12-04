@@ -635,9 +635,18 @@ public partial class RDTAnimationPreviewViewModel
     {
         try
         {
-            return TweakDBService.GetFlat($"{record}.appearanceResourceName") is CName looks &&
-                   looks.GetResolvedText() is { Length: > 0 } name && name != "None"
-                ? FactoryEntities().GetValueOrDefault(name) ?? EntityNamed(name)
+            if (TweakDBService.GetFlat($"{record}.appearanceResourceName") is CName looks &&
+                looks.GetResolvedText() is { Length: > 0 } name && name != "None" &&
+                (FactoryEntities().GetValueOrDefault(name) ?? EntityNamed(name)) is { } path)
+            {
+                return path;
+            }
+
+            // a weapon's appearanceResourceName is a preset (Preset_Grad_Default), its model is in friendlyName
+            // (w_rifle_sniper_techtronika_grad -> w_rifle_sniper__techtronika_grad__base1.ent: the underscores differ)
+            return TweakDBService.GetFlat($"{record}.friendlyName") is CName friendly &&
+                   friendly.GetResolvedText() is { Length: > 0 } model && model != "None"
+                ? EntityNamed(model) ?? EntityLike(model)
                 : null;
         }
         catch (Exception)
@@ -646,11 +655,35 @@ public partial class RDTAnimationPreviewViewModel
         }
     }
 
+    /// <summary>The shortest .ent whose name, without underscores, starts with this one's (a model's variants).</summary>
+    private string? EntityLike(string name)
+    {
+        if (EntityNamed(name) is { } exact)
+        {
+            return exact;
+        }
+
+        if (s_entitiesByName is not { } entities)
+        {
+            return null;
+        }
+
+        var key = name.Replace("_", "", StringComparison.Ordinal);
+        return entities
+            .Where(e => e.Key.Replace("_", "", StringComparison.Ordinal).StartsWith(key, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(e => e.Key.Length)
+            .ThenBy(e => e.Key, StringComparer.Ordinal)
+            .Select(e => e.Value)
+            .FirstOrDefault();
+    }
+
     /// <summary>Why an item has no looks, for the Props note.</summary>
-    private static string WhyNoLooks(string record) =>
-        Flat($"{record}.appearanceResourceName") is CName looks && looks.GetResolvedText() is { Length: > 0 } name && name != "None"
-            ? $"no .ent for its looks {name}"
-            : "no appearanceResourceName";
+    private static string WhyNoLooks(string record)
+    {
+        var looks = (Flat($"{record}.appearanceResourceName") as CName?)?.GetResolvedText();
+        var model = (Flat($"{record}.friendlyName") as CName?)?.GetResolvedText();
+        return $"no .ent for its looks {looks ?? "None"} nor its model {model ?? "None"}";
+    }
 
     /// <summary>An item record's .ent: its looks, its entityTemplatePath, else its entityName in the factories.</summary>
     private string? ItemEntity(string record)
