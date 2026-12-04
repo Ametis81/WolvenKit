@@ -156,18 +156,35 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        // 1. the clips' own equip actions of inventory items: in the clips that equip them
+        // 1. the clips' own equip actions of inventory items: in the clips that equip them, and held on in their
+        // variations without item events of their own (stand__rh_cigarette__01 equips Items.crowd_cigarette_i_stick,
+        // the workspot then plays stand__rh_cigarette__01__smoke__01, ...__talk__01... with it still in the hand)
         foreach (var record in Clips.SelectMany(c => c.PropChanges).Select(c => c.ItemRecord).OfType<string>()
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var clips = Clips.Where(c => c.PropChanges.Any(p => p.ItemRecord == record)).Select(c => c.Name);
-            if (ItemEntity(record) is { } entity)
-            {
-                Add(entity, null, $"{record}: {Path.GetFileName(entity)}", clips);
-            }
-            else
+            var equipping = Clips.Where(c => c.PropChanges.Any(p => p.ItemRecord == record)).ToList();
+            if (ItemEntity(record) is not { } entity)
             {
                 notes.Add($"{record}: {WhyNoEntity(record)}");
+                continue;
+            }
+
+            Add(entity, null, $"{record}: {Path.GetFileName(entity)}", equipping.Select(c => c.Name));
+            foreach (var clip in equipping)
+            {
+                var equip = clip.PropChanges.Last(p => p.ItemRecord == record);
+                if (!clip.PropChanges.Last().Held)
+                {
+                    // put away again by the end of the clip
+                    continue;
+                }
+
+                var variations = Clips
+                    .Where(c => c.PropChanges.Count == 0 &&
+                                c.Name.StartsWith(clip.Name + "__", StringComparison.OrdinalIgnoreCase))
+                    .Select(c => c.Name)
+                    .ToList();
+                Add(entity, equip.Bone, $"{record}: {Path.GetFileName(entity)} (held on from {clip.Name})", variations);
             }
         }
 
@@ -537,20 +554,24 @@ public partial class RDTAnimationPreviewViewModel
         void AddWindow(string record, string bone, (uint Performer, string Clip, double Start, double Duration, double Front, double Stretch) play,
             double from, double to)
         {
-            var entry = Entry(record, bone);
-            entry.Clips.Add(play.Clip);
             var start = Math.Max(from, play.Start);
             var end = Math.Min(to, play.Start + play.Duration);
             if (double.IsInfinity(from) && double.IsInfinity(to))
             {
                 // held all through the section: all along, no window
+                Entry(record, bone).Clips.Add(play.Clip);
                 return;
             }
 
             if (end <= start)
             {
+                // held before or after the clip plays, not while (mq301_03_delivery's lighter, put in the hand after
+                // the cigarette clip): not in it, rather than held all along for want of a window
                 return;
             }
+
+            var entry = Entry(record, bone);
+            entry.Clips.Add(play.Clip);
 
             if (!entry.Windows.TryGetValue(play.Clip, out var windows))
             {
