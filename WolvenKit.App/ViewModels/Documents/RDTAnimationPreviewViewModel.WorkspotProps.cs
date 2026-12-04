@@ -686,11 +686,15 @@ public partial class RDTAnimationPreviewViewModel
 
                 // its first move here puts it down: carried in from another section until then, in the slot its
                 // performer carries it in (a performer who never held it does not get it)
+                // (a prop several performers carry, the detonator passed between Panam and V in q104_02_av_shotdown:
+                // only the one whose animation holds it in that hand)
                 if (list[0].Performer is null)
                 {
+                    var holders = kept.Keys.Count(k => k.Prop == group.Key);
                     foreach (var play in plays)
                     {
-                        if (CarriedBone(group.Key, play.Performer) is { } carried)
+                        if (CarriedBone(group.Key, play.Performer) is { } carried &&
+                            (holders <= 1 || HandFits(play.Clip, carried) == true))
                         {
                             AddWindow(record, carried, play, double.NegativeInfinity, list[0].Time);
                         }
@@ -713,7 +717,8 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             // not moved here but left in a performer's hand elsewhere: held all along, in a scene's own animations;
-            // in a shared file's (played all over the scene) only a weapon of the kind the animation names
+            // in a shared file's (played all over the scene) only a weapon of the kind the animation names, or a prop
+            // in the hand the animation names (panam__sit_car__lh_telescopic_sight__01__to__...: the scope, left)
             foreach (var ((prop, holder), _) in kept)
             {
                 if (movedHere.Contains(prop) || !records.TryGetValue(prop, out var record))
@@ -721,9 +726,10 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                foreach (var play in plays.Where(p => p.Performer == holder && (holdOn || WeaponFits(record, p.Clip))))
+                foreach (var play in plays.Where(p => p.Performer == holder))
                 {
-                    if (CarriedBone(prop, holder) is { } carried)
+                    if (CarriedBone(prop, holder) is { } carried &&
+                        (holdOn || WeaponFits(record, play.Clip) || HandFits(play.Clip, carried) == true))
                     {
                         AddWindow(record, carried, play, double.NegativeInfinity, double.PositiveInfinity);
                     }
@@ -755,6 +761,29 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>Whether an item is a weapon of the kind an animation's name says is held (pistol: a Wea_Handgun).</summary>
+    /// <summary>
+    /// Whether an animation's name says it holds something in that hand (..._lh_telescopic_sight_...: WeaponLeft,
+    /// ..._rh_phone_...: WeaponRight; not a hand put somewhere, ..._lh_on_wheel_...); null when it names neither hand.
+    /// </summary>
+    private static bool? HandFits(string clip, string bone)
+    {
+        var left = s_leftHand.IsMatch(clip);
+        var right = s_rightHand.IsMatch(clip);
+        if (!left && !right)
+        {
+            return null;
+        }
+
+        return bone.Contains("Left", StringComparison.OrdinalIgnoreCase) ? left :
+            bone.Contains("Right", StringComparison.OrdinalIgnoreCase) ? right : null;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex s_leftHand =
+        new(@"(^|_)lh_(?!on_)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static readonly System.Text.RegularExpressions.Regex s_rightHand =
+        new(@"(^|_)rh_(?!on_)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
     private static bool WeaponFits(string record, string clip) =>
         WeaponKindOf(clip) is { } kind &&
         ItemTypeOf(record) is { } type &&
