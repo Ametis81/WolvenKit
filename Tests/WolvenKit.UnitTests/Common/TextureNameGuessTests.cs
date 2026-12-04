@@ -17,7 +17,7 @@ public class TextureNameGuessTests
     [InlineData("jacket_rm", GpuWrapApieTextureGroup.TEXG_Generic_Grayscale)]
     [InlineData("hh_052_wa__clair_cap_mask", GpuWrapApieTextureGroup.TEXG_Generic_Grayscale)]
     [InlineData("blue_glass_roughness", GpuWrapApieTextureGroup.TEXG_Generic_Grayscale)]
-    [InlineData("i1_003_mf_full__dex_ao01", GpuWrapApieTextureGroup.TEXG_Generic_Grayscale)]
+    [InlineData("i1_003_mf_full__dex_ao01", GpuWrapApieTextureGroup.TEXG_Generic_Color)]
     [InlineData("t2_001_wa_jacket__evelyn_coat_fur_alpha", GpuWrapApieTextureGroup.TEXG_Generic_Grayscale)]
     [InlineData("vehicle_visual_customization_color_masks", GpuWrapApieTextureGroup.TEXG_Generic_Color)]
     [InlineData("12x9_samurai_mask_1024_g_warm", GpuWrapApieTextureGroup.TEXG_Generic_Color)]

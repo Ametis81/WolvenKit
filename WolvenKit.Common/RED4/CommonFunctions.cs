@@ -231,12 +231,12 @@ public static class CommonFunctions
 
     /// <summary>
     /// One-channel textures of the game besides _r / _m: hair cap masks (hh_052_wa__clair_cap_mask), roughness,
-    /// metalness, ambient occlusion, height, opacity and alpha. Not "_masks", which are
-    /// packed color masks (vehicle_visual_customization_color_masks).
+    /// metalness, height, opacity and alpha (evelyn_coat_fur_alpha). Not "_masks", packed color masks
+    /// (vehicle_visual_customization_color_masks), nor "_ao", which the game keeps in color (i1_003_mf_full__dex_ao01).
     /// </summary>
     private static readonly string[] s_grayscaleSuffixes =
     [
-        "_mask", "_rough", "_roughness", "_metalness", "_ao", "_height", "_opacity", "_alpha"
+        "_mask", "_rough", "_roughness", "_metalness", "_height", "_opacity", "_alpha"
     ];
 
     /// <summary>
