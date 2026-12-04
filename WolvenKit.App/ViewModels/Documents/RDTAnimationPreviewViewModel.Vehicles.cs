@@ -24,8 +24,13 @@ public sealed record MeshPlacement(string? Bone, NMatrix Local);
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
 {
-    private const string VehiclesFolder = @"base\vehicles\";
-    private const string VehicleAppearancesFolder = @"base\vehicles\appearances\";
+    /// <summary>The game's vehicles: the base game's and Phantom Liberty's (ep1\vehicles\special\av_spaceforce1).</summary>
+    private static readonly string[] s_vehiclesFolders = [@"base\vehicles\", @"ep1\vehicles\"];
+
+    private static readonly string[] s_vehicleAppearancesFolders = [@"base\vehicles\appearances\", @"ep1\vehicles\appearances\"];
+
+    private static bool IsInVehiclesFolder(string? path) =>
+        path is not null && s_vehiclesFolders.Any(f => path.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>.app files read at most for one vehicle (each appearance is a body).</summary>
     private const int MaxVehicleApps = 4;
@@ -45,8 +50,7 @@ public partial class RDTAnimationPreviewViewModel
         !IsVehicleRig(rigPath) &&
         !rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsVehicleRig(string? rigPath) =>
-        rigPath?.StartsWith(VehiclesFolder, StringComparison.OrdinalIgnoreCase) == true;
+    private static bool IsVehicleRig(string? rigPath) => IsInVehiclesFolder(rigPath);
 
     /// <summary>The vehicle of its own rig (base\vehicles\..\&lt;vehicle&gt;\rig\..rig -> base\vehicles\..\&lt;vehicle&gt;), else null.</summary>
     private static string? VehicleFolderOf(string rigPath)
@@ -65,12 +69,13 @@ public partial class RDTAnimationPreviewViewModel
             return true;
         }
 
-        if (!path.StartsWith(VehiclesFolder, StringComparison.OrdinalIgnoreCase))
+        if (!IsInVehiclesFolder(path))
         {
             return false;
         }
 
-        var name = Path.GetFileNameWithoutExtension(path);
+        // a body part named after the lights it replaces (v_kaukaz_z71_aras__ext01_body_01_lightreplacement)
+        var name = Path.GetFileNameWithoutExtension(path).Replace("lightreplacement", "", StringComparison.OrdinalIgnoreCase);
         return s_vehicleExtras.Any(e => name.Contains(e, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -140,7 +145,7 @@ public partial class RDTAnimationPreviewViewModel
         var prefix = folder.TrimEnd('\\') + @"\";
         var vehicle = Path.GetFileName(folder.TrimEnd('\\'));
 
-        var named = AppsIn(VehicleAppearancesFolder)
+        var named = s_vehicleAppearancesFolders.SelectMany(AppsIn)
             .Where(n => IsNamedAfter(vehicle, n))
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
         var own = AppsIn(prefix).OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
