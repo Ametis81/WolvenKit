@@ -83,13 +83,79 @@ public partial class RDTAnimationPreviewViewModel
             .FirstOrDefault();
     }
 
-    /// <summary>The props this file's animations hold, from their own equip actions, the workspots and the scenes that
-    /// play them, entered in the empty Props box.</summary>
+    /// <summary>A prop found for this file: its Props entry, the animations it is held in (null: all of them), and
+    /// where it was found.</summary>
+    private sealed record FoundProp(string Entry, IReadOnlySet<string>? Clips, string Source);
+
+    /// <summary>The props found for this file's animations (each shown only in its own animations).</summary>
+    private List<FoundProp> _foundProps = [];
+
+    /// <summary>Notes on what could not be found.</summary>
+    private List<string> _propNotes = [];
+
+    /// <summary>Whether the found props are shown (besides the ones entered).</summary>
+    [ObservableProperty] private bool _useFoundProps = true;
+
+    partial void OnUseFoundPropsChanged(bool value)
+    {
+        UpdatePropsSource();
+        _ = BuildBodyAsync();
+    }
+
+    /// <summary>The found props for an animation.</summary>
+    private IEnumerable<FoundProp> FoundPropsFor(AnimationPreviewClip? clip) =>
+        UseFoundProps && clip is not null
+            ? _foundProps.Where(p => p.Clips is null || p.Clips.Contains(clip.Name))
+            : [];
+
+    /// <summary>Where the selected animation's found props come from, and what was not found.</summary>
+    private void UpdatePropsSource() =>
+        PropsSource = string.Join("; ", FoundPropsFor(SelectedClip).Select(p => p.Source).Concat(_propNotes));
+
+    /// <summary>
+    /// The props this file's animations hold: from their own equip actions, the workspots and the scenes that play
+    /// them, and last a guess from the animset's tags or the character's weapon; each kept for the animations it is
+    /// held in.
+    /// </summary>
     private async Task FindWorkspotPropsAsync()
     {
-        if (PropMeshes.Trim().Length > 0 || Clips.Count == 0)
+        if (Clips.Count == 0)
         {
             return;
+        }
+
+        var allClips = Clips.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var found = new List<FoundProp>();
+        var notes = new List<string>();
+        void Add(string entity, string? bone, string source, IEnumerable<string>? clips)
+        {
+            var entry = bone is null ? entity : $"{entity} @ {bone}";
+            var set = clips?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (set is { Count: 0 })
+            {
+                return;
+            }
+
+            if (!found.Any(f => string.Equals(f.Entry, entry, StringComparison.OrdinalIgnoreCase) &&
+                                (f.Clips is null || (set is not null && set.IsSubsetOf(f.Clips)))))
+            {
+                found.Add(new FoundProp(entry, set, source));
+            }
+        }
+
+        // 1. the clips' own equip actions of inventory items: in the clips that equip them
+        foreach (var record in Clips.SelectMany(c => c.PropChanges).Select(c => c.ItemRecord).OfType<string>()
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var clips = Clips.Where(c => c.PropChanges.Any(p => p.ItemRecord == record)).Select(c => c.Name);
+            if (ItemEntity(record) is { } entity)
+            {
+                Add(entity, null, $"{record}: {Path.GetFileName(entity)}", clips);
+            }
+            else
+            {
+                notes.Add($"{record}: {WhyNoEntity(record)}");
+            }
         }
 
         var items = Clips.SelectMany(c => c.PropChanges)
@@ -97,36 +163,6 @@ public partial class RDTAnimationPreviewViewModel
             .Where(i => !string.IsNullOrEmpty(i) && i != "None")
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var records = Clips.SelectMany(c => c.PropChanges)
-            .Select(c => c.ItemRecord)
-            .OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // prop entries ("path" or "path @ bone") and where each came from
-        var props = new List<string>();
-        var sources = new List<string>();
-        void Add(string entity, string? bone, string source)
-        {
-            var entry = bone is null ? entity : $"{entity} @ {bone}";
-            if (!props.Contains(entry, StringComparer.OrdinalIgnoreCase))
-            {
-                props.Add(entry);
-                sources.Add(source);
-            }
-        }
-
-        // 1. the clips' own equip actions of inventory items (their slot comes from the clip)
-        foreach (var record in records)
-        {
-            if (ItemEntity(record) is { } entity)
-            {
-                Add(entity, null, $"{record}: {Path.GetFileName(entity)}");
-            }
-            else
-            {
-                sources.Add($"{record}: {WhyNoEntity(record)}");
-            }
-        }
 
         (List<string> Workspots, List<string> Scenes)? users;
         try
@@ -140,7 +176,7 @@ public partial class RDTAnimationPreviewViewModel
             users = null;
         }
 
-        if (_disposed || PropMeshes.Trim().Length > 0)
+        if (_disposed)
         {
             return;
         }
@@ -153,7 +189,14 @@ public partial class RDTAnimationPreviewViewModel
                 continue;
             }
 
+            // the workspot's own animations of this file: the ones its props go with
             var name = Path.GetFileName(path);
+            var played = WorkspotClips(tree).Where(allClips.Contains).ToList();
+            if (played.Count == 0)
+            {
+                continue;
+            }
+
             var globals = tree.GlobalProps
                 .Where(g => g.Id.GetResolvedText() is { Length: > 0 } && g.Prop.DepotPath.GetResolvedText() is { Length: > 0 })
                 .GroupBy(g => g.Id.GetResolvedText()!, StringComparer.OrdinalIgnoreCase)
@@ -162,9 +205,10 @@ public partial class RDTAnimationPreviewViewModel
             // 2. the global props the clips' equip actions name (their slot comes from the clip)
             foreach (var id in items)
             {
-                if (globals.TryGetValue(id, out var entity) && foundIds.Add(id))
+                if (globals.TryGetValue(id, out var entity))
                 {
-                    Add(entity, null, $"{id}: {Path.GetFileName(entity)} (from {name})");
+                    foundIds.Add(id);
+                    Add(entity, null, $"{id}: {Path.GetFileName(entity)} (from {name})", played);
                 }
             }
 
@@ -176,57 +220,58 @@ public partial class RDTAnimationPreviewViewModel
                     case workEquipItemToSlotAction a when Record(a.Item) is { } record:
                         if (ItemEntity(record) is { } item)
                         {
-                            Add(item, SlotBone(a.ItemSlot), $"{record}: {Path.GetFileName(item)} (initial action of {name})");
+                            Add(item, SlotBone(a.ItemSlot), $"{record}: {Path.GetFileName(item)} (initial action of {name})", played);
                         }
                         else
                         {
-                            sources.Add($"{record} (initial action of {name}): {WhyNoEntity(record)}");
+                            notes.Add($"{record} (initial action of {name}): {WhyNoEntity(record)}");
                         }
 
                         break;
                     case workEquipPropToSlotAction a when a.ItemId.GetResolvedText() is { } id && globals.TryGetValue(id, out var prop):
-                        Add(prop, SlotBone(a.ItemSlot), $"{id}: {Path.GetFileName(prop)} (initial action of {name})");
+                        Add(prop, SlotBone(a.ItemSlot), $"{id}: {Path.GetFileName(prop)} (initial action of {name})", played);
                         break;
                 }
             }
         }
 
-        // 4. the props a scene attaches to the performers that play these clips
-        var clipNames = Clips.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // 4. the props a scene attaches to a performer, in the clips that performer plays in the same section
         foreach (var path in users?.Scenes ?? [])
         {
-            if (TryRead(path) is scnSceneResource scene)
+            if (TryRead(path) is not scnSceneResource scene)
             {
-                List<(string Record, string? Bone)> attached;
-                try
-                {
-                    attached = ScenePropsOf(scene, clipNames);
-                }
-                catch (Exception ex)
-                {
-                    _loggerService.Warning($"Animation preview: the props of {path} could not be read ({ex.Message})");
-                    continue;
-                }
+                continue;
+            }
 
-                foreach (var (record, bone) in attached)
+            List<(string Record, string? Bone, HashSet<string> Clips)> attached;
+            try
+            {
+                attached = ScenePropsOf(scene, allClips);
+            }
+            catch (Exception ex)
+            {
+                _loggerService.Warning($"Animation preview: the props of {path} could not be read ({ex.Message})");
+                continue;
+            }
+
+            foreach (var (record, bone, clips) in attached)
+            {
+                if (ItemEntity(record) is { } entity)
                 {
-                    if (ItemEntity(record) is { } entity)
-                    {
-                        Add(entity, bone, $"{record}: {Path.GetFileName(entity)} (attached in {Path.GetFileName(path)})");
-                    }
+                    Add(entity, bone, $"{record}: {Path.GetFileName(entity)} (attached in {Path.GetFileName(path)})", clips);
                 }
             }
         }
 
         var missing = items.Where(i => !foundIds.Contains(i)).ToList();
-        if (missing.Count > 0 && props.Count == 0)
+        if (missing.Count > 0)
         {
-            sources.Add($"{string.Join(", ", missing)}: no workspot playing this file has it as a prop");
+            notes.Add($"{string.Join(", ", missing)}: no workspot playing this file has it as a prop");
         }
 
         // 5. nothing found (crowd locomotion: the crowd system hands out the item): a guess from the animset's tags,
-        // "cigarette" -> the item record named after it
-        if (props.Count == 0)
+        // "cigarette" -> the item record named after it, for all its animations
+        if (found.Count == 0)
         {
             foreach (var tag in _animSet.Tags.Tags.Select(t => t.GetResolvedText()).OfType<string>())
             {
@@ -235,62 +280,151 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                Add(entity, null, $"{record}: {Path.GetFileName(entity)} (a guess from the animset's tag \"{tag}\")");
+                Add(entity, null, $"{record}: {Path.GetFileName(entity)} (a guess from the animset's tag \"{tag}\")", null);
                 break;
             }
         }
 
-        // 6. still nothing, and the animations hold a weapon (2h_rifle, pistol...): the character's own weapon, as a
-        // quest's "primary weapon" node equips it: Character.<name>.primaryEquipment -> its items
-        if (props.Count == 0 && HoldsWeapon() && CharacterName() is { } character)
+        // 6. the animations that hold a weapon (2h_rifle, pistol...) and have nothing yet: the character's own weapon,
+        // as a quest's "primary weapon" node equips it (Character.<name>.primaryEquipment -> its items)
+        var armed = Clips.Where(c => HoldsWeapon(c.Name) && !found.Any(f => f.Clips is null || f.Clips.Contains(c.Name)))
+            .Select(c => c.Name)
+            .ToList();
+        if (armed.Count > 0 && CharacterName() is { } character)
         {
-            foreach (var (record, weapon) in CharacterWeapons(character))
+            var weapon = CharacterWeapons(character).FirstOrDefault(w => ItemEntity(w.Weapon) is not null);
+            if (weapon.Weapon is not null && ItemEntity(weapon.Weapon) is { } entity)
             {
-                if (ItemEntity(weapon) is { } entity)
-                {
-                    Add(entity, null, $"{weapon}: {Path.GetFileName(entity)} (a guess: {record}'s weapon)");
-                    break;
-                }
+                Add(entity, null, $"{weapon.Weapon}: {Path.GetFileName(entity)} (a guess: {weapon.Record}'s weapon)", armed);
             }
         }
 
-        PropsSource = string.Join("; ", sources);
-        if (props.Count > 0 && PropMeshes.Trim().Length == 0)
+        _foundProps = found;
+        _propNotes = notes;
+        UpdatePropsSource();
+        if (found.Count > 0)
         {
-            PropMeshes = string.Join("; ", props);
+            _ = BuildBodyAsync();
+        }
+    }
+
+    /// <summary>The animations a workspot plays: its clips, idles and exits.</summary>
+    private static HashSet<string> WorkspotClips(workWorkspotTree tree)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Visit(tree.RootEntry.Chunk, 0);
+        return names;
+
+        void Visit(workIEntry? entry, int depth)
+        {
+            if (entry is null || depth > 32)
+            {
+                return;
+            }
+
+            switch (entry)
+            {
+                case workAnimClip clip:
+                    names.Add(clip.AnimName.GetResolvedText() ?? "");
+                    break;
+                case workExitAnim exit:
+                    names.Add(exit.AnimName.GetResolvedText() ?? "");
+                    names.Add(exit.IdleAnim.GetResolvedText() ?? "");
+                    break;
+            }
+
+            if (entry is workIContainerEntry container)
+            {
+                names.Add(container.IdleAnim.GetResolvedText() ?? "");
+
+                foreach (var child in container.List)
+                {
+                    Visit(child.Chunk, depth + 1);
+                }
+            }
         }
     }
 
     /// <summary>
-    /// A scene's props attached (AttachPropToPerformer) to a performer that plays one of the clips: their prop record
-    /// (specPropRecordId) and the slot's bone, the one used most for each record.
+    /// A scene's props attached (AttachPropToPerformer) to a performer in a section where that performer plays clips
+    /// of this file: their prop record (specPropRecordId), the slot's bone (the one used most) and those clips.
     /// </summary>
-    private static List<(string Record, string? Bone)> ScenePropsOf(scnSceneResource scene, HashSet<string> clipNames)
+    private static List<(string Record, string? Bone, HashSet<string> Clips)> ScenePropsOf(scnSceneResource scene,
+        HashSet<string> clipNames)
     {
-        var events = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? [])
-            .OfType<scnSectionNode>()
-            .SelectMany(n => n.Events.Select(e => e.Chunk))
-            .ToList();
-
-        var performers = events.OfType<scnPlaySkAnimEvent>()
-            .Where(e => e.AnimName.Chunk?.Unk1.Any(n => n.GetResolvedText() is { } name && clipNames.Contains(name)) == true)
-            .Select(e => (uint)e.Performer.Id)
-            .ToHashSet();
-        if (performers.Count == 0)
-        {
-            return [];
-        }
-
         var records = scene.Props
             .Where(p => Record(p.SpecPropRecordId) is not null)
-            .ToDictionary(p => (uint)p.PropId.Id, p => Record(p.SpecPropRecordId)!);
+            .GroupBy(p => (uint)p.PropId.Id)
+            .ToDictionary(g => g.Key, g => Record(g.First().SpecPropRecordId)!);
 
-        return events.OfType<scneventsAttachPropToPerformer>()
-            .Where(e => performers.Contains((uint)e.PerformerId.Id) && records.ContainsKey((uint)e.PropId.Id))
-            .Select(e => (Record: records[(uint)e.PropId.Id], Bone: SlotBone(e.Slot.GetResolvedText())))
-            .GroupBy(a => a.Record, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (g.Key, g.GroupBy(a => a.Bone).OrderByDescending(b => b.Count()).First().Key))
+        var attachments = new Dictionary<string, (Dictionary<string, int> Bones, HashSet<string> Clips)>(StringComparer.OrdinalIgnoreCase);
+        var sections = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnSectionNode>()
+            .Select(n => n.Events.Select(e => e.Chunk).ToList())
             .ToList();
+
+        // by section first; a prop attached in a section where the performer plays none of the clips (attached
+        // earlier, held on): with the clips that performer plays anywhere in the scene
+        Collect(sections);
+        Collect([sections.SelectMany(e => e).ToList()], onlyNew: true);
+
+        var result = new List<(string Record, string? Bone, HashSet<string> Clips)>();
+        foreach (var (record, (bones, clips)) in attachments)
+        {
+            var bone = bones.OrderByDescending(b => b.Value).First().Key;
+            result.Add((record, bone.Length > 0 ? bone : null, clips));
+        }
+
+        return result;
+
+        void Collect(List<List<scnSceneEvent?>> groups, bool onlyNew = false)
+        {
+            var known = attachments.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var events in groups)
+            {
+                CollectIn(events, onlyNew ? known : null);
+            }
+        }
+
+        void CollectIn(List<scnSceneEvent?> events, HashSet<string>? skip)
+        {
+            // who plays which of the clips in this section
+            var playing = new Dictionary<uint, HashSet<string>>();
+            foreach (var play in events.OfType<scnPlaySkAnimEvent>())
+            {
+                foreach (var name in play.AnimName.Chunk?.Unk1.Select(n => n.GetResolvedText()).OfType<string>() ?? [])
+                {
+                    if (clipNames.Contains(name))
+                    {
+                        var performer = (uint)play.Performer.Id;
+                        if (!playing.TryGetValue(performer, out var set))
+                        {
+                            playing[performer] = set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        }
+
+                        set.Add(name);
+                    }
+                }
+            }
+
+            foreach (var attach in events.OfType<scneventsAttachPropToPerformer>())
+            {
+                if (!playing.TryGetValue((uint)attach.PerformerId.Id, out var clips) ||
+                    !records.TryGetValue((uint)attach.PropId.Id, out var record) ||
+                    skip?.Contains(record) == true)
+                {
+                    continue;
+                }
+
+                if (!attachments.TryGetValue(record, out var at))
+                {
+                    attachments[record] = at = (new Dictionary<string, int>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                }
+
+                var bone = SlotBone(attach.Slot.GetResolvedText()) ?? "";
+                at.Bones[bone] = at.Bones.GetValueOrDefault(bone) + 1;
+                at.Clips.UnionWith(clips);
+            }
+        }
     }
 
     /// <summary>The .workspot and .scene files that use the .anims file; null without the database.</summary>
@@ -334,10 +468,9 @@ public partial class RDTAnimationPreviewViewModel
     private static readonly string[] s_weaponWords =
         ["rifle", "sniper", "pistol", "handgun", "revolver", "shotgun", "smg", "gun", "weapon", "katana", "blade", "knife"];
 
-    /// <summary>Whether the file's or its animations' names say a weapon is held.</summary>
-    private bool HoldsWeapon() =>
-        Clips.Select(c => c.Name).Append(Path.GetFileNameWithoutExtension(Parent.RelativePath))
-            .Any(n => s_weaponWords.Any(w => n.Contains(w, StringComparison.OrdinalIgnoreCase)));
+    /// <summary>Whether an animation's name says a weapon is held (panam__stand__2h_rifle__01).</summary>
+    private static bool HoldsWeapon(string name) =>
+        s_weaponWords.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The character the file animates: the folder after main_characters (…\main_characters\panam\…), else the

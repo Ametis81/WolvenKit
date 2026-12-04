@@ -59,11 +59,16 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>Another clip: the props built again when it equips them on other slots.</summary>
     private void UpdatePropSlots()
     {
-        if (PropMeshes.Trim().Length > 0 && KeyOf(PropSlotsOf(SelectedClip)) != _builtPropSlots)
+        UpdatePropsSource();
+        if (PropsKey() != _builtPropSlots)
         {
             _ = BuildBodyAsync();
         }
     }
+
+    /// <summary>What the props were built for: the clip's equip slots and the found props held in it.</summary>
+    private string PropsKey() =>
+        KeyOf(PropSlotsOf(SelectedClip)) + "#" + string.Join("|", FoundPropsFor(SelectedClip).Select(p => p.Entry));
 
     /// <summary>The entered props' meshes, placed on their bones, and the entries that could not be used.</summary>
     private (List<(CMesh Mesh, bool IsFeet, (int Joint, NMatrix Local)[] Placements)> Props, List<int> Groups, List<string> Missing)
@@ -74,9 +79,13 @@ public partial class RDTAnimationPreviewViewModel
         var missing = new List<string>();
         var defaultBone = s_propBones.FirstOrDefault(jointIndices.ContainsKey);
         var slots = PropSlotsOf(SelectedClip);
-        _builtPropSlots = KeyOf(slots);
+        _builtPropSlots = PropsKey();
 
-        foreach (var entry in PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        // the ones entered, then the ones found for this animation
+        var entries = PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Concat(FoundPropsFor(SelectedClip).Select(p => p.Entry))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
         {
             if (!TryParseProp(entry, null, out var path, out var bone, out var offset))
             {
