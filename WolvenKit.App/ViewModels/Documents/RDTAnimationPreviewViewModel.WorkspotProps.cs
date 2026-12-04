@@ -628,31 +628,83 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// An item's looks: its appearance resource (a weapon: entityName is the bare weapon_root, its looks are
-    /// w_rifle_sniper__techtronika_grad__base1.ent), in the factories or by its file name.
+    /// An item's looks: its appearance resource (a weapon: entityName is the bare weapon_root, its looks are the
+    /// appearances of w_rifle_sniper__techtronika_grad.app), in the factories or by its file name; with the look the
+    /// item wants after a '#' (w_rifle_sniper__techtronika_grad.app#panam).
     /// </summary>
     private string? ItemLooks(string record)
     {
         try
         {
+            string? path = null;
             if (TweakDBService.GetFlat($"{record}.appearanceResourceName") is CName looks &&
-                looks.GetResolvedText() is { Length: > 0 } name && name != "None" &&
-                (FactoryEntities().GetValueOrDefault(name) ?? EntityNamed(name)) is { } path)
+                looks.GetResolvedText() is { Length: > 0 } name && name != "None")
             {
-                return path;
+                path = FactoryEntities().GetValueOrDefault(name) ?? EntityNamed(name);
             }
 
             // a weapon's appearanceResourceName is a preset (Preset_Grad_Default), its model is in friendlyName
-            // (w_rifle_sniper_techtronika_grad -> w_rifle_sniper__techtronika_grad__base1.ent: the underscores differ)
-            return TweakDBService.GetFlat($"{record}.friendlyName") is CName friendly &&
-                   friendly.GetResolvedText() is { Length: > 0 } model && model != "None"
-                ? EntityNamed(model) ?? EntityLike(model)
-                : null;
+            // (w_rifle_sniper_techtronika_grad -> w_rifle_sniper__techtronika_grad.app: the underscores differ; its
+            // parts' .ent files, ..._grad__base1.ent, have a rig and no meshes)
+            if (path is null &&
+                TweakDBService.GetFlat($"{record}.friendlyName") is CName friendly &&
+                friendly.GetResolvedText() is { Length: > 0 } model && model != "None")
+            {
+                path = FactoryEntities().GetValueOrDefault(model) ?? EntityNamed(model) ?? AppearanceFileNamed(model) ?? EntityLike(model);
+            }
+
+            return path is null ? null : $"{path}#{LookOf(record)}";
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The look an item wants: its appearanceName, else the end of its name (Items.Preset_Grad_Panam -> Panam, the
+    /// .app's "panam"); one the resource lacks falls back to its default.
+    /// </summary>
+    private static string LookOf(string record)
+    {
+        if (Flat($"{record}.appearanceName") is CName look && look.GetResolvedText() is { Length: > 0 } name && name != "None")
+        {
+            return name;
+        }
+
+        var last = record[(record.LastIndexOf('.') + 1)..];
+        return last[(last.LastIndexOf('_') + 1)..];
+    }
+
+    /// <summary>The game's .app files by name without underscores, listed once.</summary>
+    private static Dictionary<string, string>? s_appearancesByKey;
+
+    /// <summary>The .app named like the model, underscores aside (w_rifle_sniper_techtronika_grad -> w_rifle_sniper__techtronika_grad.app).</summary>
+    private string? AppearanceFileNamed(string model)
+    {
+        if (s_appearancesByKey is null)
+        {
+            try
+            {
+                if (_archiveManager.GetGroupedFiles(ArchiveManagerScope.Basegame).TryGetValue(".app", out var files))
+                {
+                    var byKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var file in files)
+                    {
+                        byKey.TryAdd(Path.GetFileNameWithoutExtension(file.FileName).Replace("_", "", StringComparison.Ordinal), file.FileName);
+                    }
+
+                    s_appearancesByKey = byKey;
+                }
+            }
+            catch (Exception ex)
+            {
+                _loggerService.Warning($"Animation preview: the game's .app files could not be listed ({ex.Message})");
+                return null;
+            }
+        }
+
+        return s_appearancesByKey?.GetValueOrDefault(model.Replace("_", "", StringComparison.Ordinal));
     }
 
     /// <summary>The shortest .ent whose name, without underscores, starts with this one's (a model's variants).</summary>
@@ -814,7 +866,8 @@ public partial class RDTAnimationPreviewViewModel
             foreach (var row in table.Data)
             {
                 var cells = row.Select(cell => cell.ToString()).ToList();
-                var ent = cells.FirstOrDefault(c => c.EndsWith(".ent", StringComparison.OrdinalIgnoreCase));
+                var ent = cells.FirstOrDefault(c => c.EndsWith(".ent", StringComparison.OrdinalIgnoreCase)) ??
+                          cells.FirstOrDefault(c => c.EndsWith(".app", StringComparison.OrdinalIgnoreCase));
                 if (ent is not null && cells.Count > 0 && cells[0].Length > 0)
                 {
                     entities.TryAdd(cells[0], ent);

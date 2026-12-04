@@ -144,9 +144,12 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             List<(CMesh Mesh, NMatrix[] Locals)> placed;
-            if (path.EndsWith(".ent", StringComparison.OrdinalIgnoreCase))
+            var (file, look) = SplitLook(path);
+            if (file.EndsWith(".ent", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
             {
-                placed = PropEntityMeshes(path);
+                placed = file.EndsWith(".ent", StringComparison.OrdinalIgnoreCase)
+                    ? PropEntityMeshes(file, look)
+                    : PropAppearanceMeshes(file, look);
                 if (placed.Count == 0)
                 {
                     missing.Add($"{name} (no meshes found in it)");
@@ -256,18 +259,74 @@ public partial class RDTAnimationPreviewViewModel
             float.TryParse(token.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
-    /// <summary>A prop .ent's meshes, each where its components put it relative to the entity's root.</summary>
-    private List<(CMesh Mesh, NMatrix[] Locals)> PropEntityMeshes(string entityPath)
+    /// <summary>"path#look": the file and the appearance asked for (a weapon's .app: w_..._grad.app#panam).</summary>
+    private static (string File, string? Look) SplitLook(string path)
     {
-        var result = new List<(CMesh, NMatrix[])>();
+        var hash = path.LastIndexOf('#');
+        return hash > 0 && hash < path.Length - 1 ? (path[..hash], path[(hash + 1)..]) : (path.TrimEnd('#'), null);
+    }
+
+    /// <summary>A prop .ent's meshes, each where its components put it relative to the entity's root.</summary>
+    private List<(CMesh Mesh, NMatrix[] Locals)> PropEntityMeshes(string entityPath, string? look = null)
+    {
         if (ReadEntity(entityPath) is not { } entity)
         {
-            return result;
+            return [];
         }
 
-        // its own components, and its default appearance's (an item's mesh is in its .app)
+        // its own components, and its appearance's (an item's mesh is in its .app)
         var components = EntityComponents(entity);
-        components.AddRange(DefaultAppearanceComponents(entity));
+        components.AddRange(DefaultAppearanceComponents(entity, look));
+        return PropMeshesOf(components, EntitySlotComponents(entity));
+    }
+
+    /// <summary>
+    /// A look of an .app (a weapon's: every part of it already in each appearance, the receiver, barrel, magazine and
+    /// scope on their own rigs), else its default one.
+    /// </summary>
+    private List<(CMesh Mesh, NMatrix[] Locals)> PropAppearanceMeshes(string appPath, string? look)
+    {
+        if (Parent.GetFileFromDepotPathOrCache(appPath)?.RootChunk is not appearanceAppearanceResource app ||
+            AppearanceNamed(app, look) is not { } definition)
+        {
+            return [];
+        }
+
+        return PropMeshesOf(AppearanceComponents(definition, new Dictionary<string, List<entIComponent>>(StringComparer.OrdinalIgnoreCase)), []);
+    }
+
+    /// <summary>An .app's appearance of that name, else its default one, else its first.</summary>
+    private static appearanceAppearanceDefinition? AppearanceNamed(appearanceAppearanceResource app, string? name)
+    {
+        var definitions = app.Appearances.Select(h => h.Chunk).OfType<appearanceAppearanceDefinition>().ToList();
+        return definitions.FirstOrDefault(d => string.Equals(d.Name.GetResolvedText(), name, StringComparison.OrdinalIgnoreCase)) ??
+               definitions.FirstOrDefault(d => d.Name.GetResolvedText() == "default") ??
+               definitions.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The meshes of a prop's components, each where they put it relative to its root; without the shadow casters
+    /// (..._shadow.mesh) and the meshes hidden by default (a weapon's spare magazine: its visibility parameter
+    /// showMagazineReload is 0 until a reload).
+    /// </summary>
+    private List<(CMesh Mesh, NMatrix[] Locals)> PropMeshesOf(List<entIComponent> components, List<entIComponent> slots)
+    {
+        var result = new List<(CMesh, NMatrix[])>();
+        var hiddenParameters = components.OfType<entAnimatedComponent>()
+            .SelectMany(a => a.AnimParameters)
+            .Where(p => (float)p.DefaultValue == 0f)
+            .Select(p => p.ParameterName.GetResolvedText())
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        components = components
+            .Where(c => !(c is IRedMeshComponent meshComponent &&
+                          meshComponent.Mesh.DepotPath.GetResolvedText() is { } meshPath &&
+                          meshPath.EndsWith("_shadow.mesh", StringComparison.OrdinalIgnoreCase)) &&
+                        !(c is entSkinnedMeshComponent skinned &&
+                          skinned.VisibilityAnimationParam.GetResolvedText() is { Length: > 0 } parameter &&
+                          hiddenParameters.Contains(parameter)))
+            .ToList();
+
         var rest = new Dictionary<string, NMatrix>(StringComparer.OrdinalIgnoreCase);
         foreach (var animated in components.OfType<entAnimatedComponent>())
         {
@@ -277,7 +336,7 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        var (meshes, placements) = AppearanceMeshes(components, EntitySlotComponents(entity), [], rest);
+        var (meshes, placements) = AppearanceMeshes(components, slots, [], rest);
         foreach (var path in meshes)
         {
             if (FindMesh(path).Mesh is { } mesh)
@@ -291,11 +350,12 @@ public partial class RDTAnimationPreviewViewModel
         return result;
     }
 
-    /// <summary>The components of the entity's default appearance (else its first one), from its .app.</summary>
-    private List<entIComponent> DefaultAppearanceComponents(entEntityTemplate entity)
+    /// <summary>The components of the entity's appearance asked for, else its default one (else its first), from its .app.</summary>
+    private List<entIComponent> DefaultAppearanceComponents(entEntityTemplate entity, string? look = null)
     {
         var wanted = entity.DefaultAppearance.GetResolvedText();
-        var appearance = entity.Appearances.FirstOrDefault(a => a.Name.GetResolvedText() == wanted) ??
+        var appearance = entity.Appearances.FirstOrDefault(a => string.Equals(a.Name.GetResolvedText(), look, StringComparison.OrdinalIgnoreCase)) ??
+                         entity.Appearances.FirstOrDefault(a => a.Name.GetResolvedText() == wanted) ??
                          entity.Appearances.FirstOrDefault();
         if (appearance is null ||
             Parent.GetFileFromDepotPathOrCache(appearance.AppearanceResource.DepotPath)?.RootChunk is not appearanceAppearanceResource app)
