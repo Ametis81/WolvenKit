@@ -32,6 +32,12 @@ public partial class RDTAnimationPreviewViewModel
     private static bool IsInVehiclesFolder(string? path) =>
         path is not null && s_vehiclesFolders.Any(f => path.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The game's characters: the base game's and Phantom Liberty's (ep1\characters\main_npc\dawn).</summary>
+    private static readonly string[] s_charactersFolders = [@"base\characters\", @"ep1\characters\"];
+
+    private static bool IsInCharactersFolder(string? path) =>
+        path is not null && s_charactersFolders.Any(f => path.StartsWith(f, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>.app files read at most for one vehicle (each appearance is a body).</summary>
     private const int MaxVehicleApps = 4;
 
@@ -48,7 +54,7 @@ public partial class RDTAnimationPreviewViewModel
     private static bool IsPropRig(string? rigPath) =>
         rigPath is { Length: > 0 } &&
         !IsVehicleRig(rigPath) &&
-        !rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase);
+        !IsInCharactersFolder(rigPath);
 
     private static bool IsVehicleRig(string? rigPath) => IsInVehiclesFolder(rigPath);
 
