@@ -390,9 +390,11 @@ public partial class RDTAnimationPreviewViewModel
     /// A scene's props attached (AttachPropToPerformer) to a performer that plays clips of this file: their prop record
     /// (specPropRecordId), the slot's bone, those clips, and per clip when it is held. In a section, a prop is held from
     /// its attach to the next event moving it (attached elsewhere, to the world or a node); that stretch of the scene,
-    /// within the clip's play event, is a window in the clip's own time (clipFront + scene time / stretch). A prop
-    /// attached in another section than the clips' (held on): with those clips, all along, when <paramref name="holdOn"/>
-    /// (the scene's own animations).
+    /// within the clip's play event, is a window in the clip's own time (clipFront + scene time / stretch). Each prop on
+    /// its own (q103_15_roadhouse_bar has four bottles of one record): one a section puts down first was carried in,
+    /// held from the start until then, in the slot its performer carries it in elsewhere; one a section leaves in a
+    /// performer's hand and the clips' section does not move: held all along, when <paramref name="holdOn"/> (the
+    /// scene's own animations).
     /// </summary>
     private static List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)>
         ScenePropsOf(scnSceneResource scene, HashSet<string> clipNames, bool holdOn)
@@ -415,11 +417,76 @@ public partial class RDTAnimationPreviewViewModel
             return entry;
         }
 
+        // the props' moves per section in time order: attached to a performer's slot, or elsewhere (null)
         var sections = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnSectionNode>()
             .Select(n => n.Events.Select(e => e.Chunk).OfType<scnSceneEvent>().ToList())
+            .Select(events => (Events: events, Moves: events
+                .Select(e => e switch
+                {
+                    scneventsAttachPropToPerformer a => ((uint)a.PropId.Id, (uint?)(uint)a.PerformerId.Id,
+                        SlotBone(a.Slot.GetResolvedText()) ?? "", (double)(uint)a.StartTime),
+                    scneventsAttachPropToWorld w => ((uint)w.PropId.Id, null, "", (double)(uint)w.StartTime),
+                    scneventsAttachPropToNode n => ((uint)n.PropId.Id, null, "", (double)(uint)n.StartTime),
+                    _ => ((uint, uint?, string, double)?)null,
+                })
+                .OfType<(uint Prop, uint? Performer, string Bone, double Time)>()
+                .OrderBy(m => m.Time)
+                .ToList()))
             .ToList();
-        var timed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var events in sections)
+
+        // where a section leaves a prop in a performer's hand (its last move there attaches it): the slots it is
+        // carried on into other sections
+        var kept = new Dictionary<(uint Prop, uint Performer), List<string>>();
+        foreach (var (_, moves) in sections)
+        {
+            foreach (var last in moves.GroupBy(m => m.Prop).Select(g => g.Last()))
+            {
+                if (last.Performer is { } holder)
+                {
+                    if (!kept.TryGetValue((last.Prop, holder), out var bones))
+                    {
+                        kept[(last.Prop, holder)] = bones = [];
+                    }
+
+                    bones.Add(last.Bone);
+                }
+            }
+        }
+
+        // the slot a prop is carried in by that performer: the one most sections leave it in
+        string? CarriedBone(uint prop, uint performer) =>
+            kept.TryGetValue((prop, performer), out var bones)
+                ? bones.GroupBy(b => b).OrderByDescending(g => g.Count()).First().Key
+                : null;
+
+        void AddWindow(string record, string bone, (uint Performer, string Clip, double Start, double Duration, double Front, double Stretch) play,
+            double from, double to)
+        {
+            var entry = Entry(record, bone);
+            entry.Clips.Add(play.Clip);
+            var start = Math.Max(from, play.Start);
+            var end = Math.Min(to, play.Start + play.Duration);
+            if (double.IsInfinity(from) && double.IsInfinity(to))
+            {
+                // held all through the section: all along, no window
+                return;
+            }
+
+            if (end <= start)
+            {
+                return;
+            }
+
+            if (!entry.Windows.TryGetValue(play.Clip, out var windows))
+            {
+                entry.Windows[play.Clip] = windows = [];
+            }
+
+            windows.Add((play.Front + ((start - play.Start) / (play.Stretch * 1000)),
+                play.Front + ((end - play.Start) / (play.Stretch * 1000))));
+        }
+
+        foreach (var (events, moves) in sections)
         {
             // the clips of this file played here: who, which, when (ms) and how (clipFront s, stretch)
             var plays = events.OfType<scnPlaySkAnimEvent>()
@@ -434,28 +501,30 @@ public partial class RDTAnimationPreviewViewModel
                 continue;
             }
 
-            // the props' moves in time order: attached to a performer's slot, or elsewhere (null)
-            var moves = events
-                .Select(e => e switch
-                {
-                    scneventsAttachPropToPerformer a => ((uint)a.PropId.Id, (uint?)(uint)a.PerformerId.Id,
-                        SlotBone(a.Slot.GetResolvedText()) ?? "", (double)(uint)a.StartTime),
-                    scneventsAttachPropToWorld w => ((uint)w.PropId.Id, null, "", (double)(uint)w.StartTime),
-                    scneventsAttachPropToNode n => ((uint)n.PropId.Id, null, "", (double)(uint)n.StartTime),
-                    _ => ((uint, uint?, string, double)?)null,
-                })
-                .OfType<(uint Prop, uint? Performer, string Bone, double Time)>()
-                .OrderBy(m => m.Time)
-                .ToList();
-
+            var movedHere = new HashSet<uint>();
             foreach (var group in moves.GroupBy(m => m.Prop))
             {
+                movedHere.Add(group.Key);
                 if (!records.TryGetValue(group.Key, out var record))
                 {
                     continue;
                 }
 
                 var list = group.ToList();
+
+                // its first move here puts it down: carried in from another section until then, in the slot its
+                // performer carries it in (a performer who never held it does not get it)
+                if (list[0].Performer is null)
+                {
+                    foreach (var play in plays)
+                    {
+                        if (CarriedBone(group.Key, play.Performer) is { } carried)
+                        {
+                            AddWindow(record, carried, play, double.NegativeInfinity, list[0].Time);
+                        }
+                    }
+                }
+
                 for (var k = 0; k < list.Count; k++)
                 {
                     if (list[k].Performer is not { } performer)
@@ -463,50 +532,35 @@ public partial class RDTAnimationPreviewViewModel
                         continue;
                     }
 
-                    var from = list[k].Time;
                     var to = k + 1 < list.Count ? list[k + 1].Time : double.PositiveInfinity;
                     foreach (var play in plays.Where(p => p.Performer == performer))
                     {
-                        var start = Math.Max(from, play.Start);
-                        var end = Math.Min(to, play.Start + play.Duration);
-                        if (end <= start)
-                        {
-                            continue;
-                        }
-
-                        var entry = Entry(record, list[k].Bone);
-                        entry.Clips.Add(play.Clip);
-                        if (!entry.Windows.TryGetValue(play.Clip, out var windows))
-                        {
-                            entry.Windows[play.Clip] = windows = [];
-                        }
-
-                        windows.Add((play.Front + ((start - play.Start) / (play.Stretch * 1000)),
-                            play.Front + ((end - play.Start) / (play.Stretch * 1000))));
-                        timed.Add(record);
+                        AddWindow(record, list[k].Bone, play, list[k].Time, to);
                     }
                 }
             }
-        }
 
-        // attached elsewhere and held on: the clips its performer plays anywhere in the scene, all along
-        if (!holdOn)
-        {
-            return Results();
-        }
-
-        var allEvents = sections.SelectMany(e => e).ToList();
-        var playedBy = allEvents.OfType<scnPlaySkAnimEvent>()
-            .SelectMany(play => (play.AnimName.Chunk?.Unk1.Select(n => n.GetResolvedText()).OfType<string>() ?? [])
-                .Where(clipNames.Contains)
-                .Select(name => ((uint)play.Performer.Id, name)))
-            .ToLookup(p => p.Item1, p => p.name);
-        foreach (var attach in allEvents.OfType<scneventsAttachPropToPerformer>())
-        {
-            if (records.TryGetValue((uint)attach.PropId.Id, out var record) && !timed.Contains(record) &&
-                playedBy[(uint)attach.PerformerId.Id].ToList() is { Count: > 0 } clips)
+            // not moved here but left in a performer's hand elsewhere: held all along, in a scene's own animations
+            // only (a shared file's are played all over the scene)
+            if (!holdOn)
             {
-                Entry(record, SlotBone(attach.Slot.GetResolvedText()) ?? "").Clips.UnionWith(clips);
+                continue;
+            }
+
+            foreach (var ((prop, holder), _) in kept)
+            {
+                if (movedHere.Contains(prop) || !records.TryGetValue(prop, out var record))
+                {
+                    continue;
+                }
+
+                foreach (var play in plays.Where(p => p.Performer == holder))
+                {
+                    if (CarriedBone(prop, holder) is { } carried)
+                    {
+                        AddWindow(record, carried, play, double.NegativeInfinity, double.PositiveInfinity);
+                    }
+                }
             }
         }
 
