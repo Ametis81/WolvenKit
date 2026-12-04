@@ -129,21 +129,21 @@ public partial class RDTAnimationPreviewViewModel
         {
             WolvenKit.RED4.Types.animAnimNode_MixerSlot or WolvenKit.RED4.Types.animAnimNode_GraphSlot or
                 WolvenKit.RED4.Types.animAnimNode_BlendAdditive => null,
-            animAnimNode_OnePoseInput withInput => withInput.InputLink?.Node.Chunk,
-            WolvenKit.RED4.Types.animAnimNode_Switch choice => choice.InputNodes.FirstOrDefault()?.Node.Chunk,
-            WolvenKit.RED4.Types.animAnimNode_FloatTrackModifier modifier => modifier.PoseInputNode?.Node.Chunk,
-            _ => (node.GetType().GetProperty("InputLink")?.GetValue(node) as animPoseLink)?.Node.Chunk,
+            animAnimNode_OnePoseInput withInput => withInput.InputLink?.Node?.Chunk,
+            WolvenKit.RED4.Types.animAnimNode_Switch choice => choice.InputNodes?.FirstOrDefault()?.Node?.Chunk,
+            WolvenKit.RED4.Types.animAnimNode_FloatTrackModifier modifier => modifier.PoseInputNode?.Node?.Chunk,
+            _ => (node.GetType().GetProperty("InputLink")?.GetValue(node) as animPoseLink)?.Node?.Chunk,
         };
 
         public static DeformationGraph Read(animAnimGraph graph, IEnumerable<string> rigBones)
         {
             var result = new DeformationGraph();
-            var root = graph.RootNode.Chunk;
-            var output = root?.Nodes.Select(h => h.Chunk).OfType<animAnimNode_Output>().FirstOrDefault();
+            var root = graph.RootNode?.Chunk;
+            var output = root?.Nodes.Select(h => h?.Chunk).OfType<animAnimNode_Output>().FirstOrDefault();
 
             // from the output back to the first node: each node's input pose
             var seen = new HashSet<animAnimNode_Base>(ReferenceEqualityComparer.Instance);
-            var node = output?.Node?.Node.Chunk;
+            var node = output?.Node?.Node?.Chunk;
             while (node is not null && seen.Add(node))
             {
                 result.Nodes.Add(node);
@@ -456,8 +456,8 @@ public partial class RDTAnimationPreviewViewModel
             var total = 0f;
             foreach (var handle in node.InputTransforms)
             {
-                if (handle.Chunk is not { } weighted ||
-                    weighted.Channel.Chunk is not WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector channel)
+                if (handle?.Chunk is not { } weighted ||
+                    weighted.Channel?.Chunk is not WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector channel)
                 {
                     continue;
                 }
@@ -494,8 +494,8 @@ public partial class RDTAnimationPreviewViewModel
             var total = 0f;
             foreach (var handle in node.InputTransforms)
             {
-                if (handle.Chunk is not { } weighted ||
-                    weighted.Channel.Chunk is not WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformQuat channel)
+                if (handle?.Chunk is not { } weighted ||
+                    weighted.Channel?.Chunk is not WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformQuat channel)
                 {
                     continue;
                 }
@@ -594,7 +594,7 @@ public partial class RDTAnimationPreviewViewModel
             var total = 0f;
             foreach (var handle in node.TargetTransforms)
             {
-                if (handle.Chunk is { Channel.Chunk: WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector channel } weighted &&
+                if (handle?.Chunk is { Channel.Chunk: WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector channel } weighted &&
                     Find(channel.TransformIndex) is var source and >= 0)
                 {
                     float w = weighted.Weight;
@@ -617,7 +617,7 @@ public partial class RDTAnimationPreviewViewModel
                 return;
             }
 
-            var upDirection = node.UpTransform.Chunk is WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector upChannel &&
+            var upDirection = node.UpTransform?.Chunk is WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformVector upChannel &&
                               Find(upChannel.TransformIndex) is var up and >= 0
                 ? _model[up].Translation - _model[transform].Translation
                 : NVector3.UnitY;
@@ -758,7 +758,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             var target = Find(node.TransformIndex);
             var source = Find(node.SourceTransformIndex);
-            if (source < 0 && node.SourceTransform.Chunk is WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformQsTransform channel)
+            if (source < 0 && node.SourceTransform?.Chunk is WolvenKit.RED4.Types.animAnimNodeSourceChannel_TransformQsTransform channel)
             {
                 source = Find(channel.TransformIndex);
             }
