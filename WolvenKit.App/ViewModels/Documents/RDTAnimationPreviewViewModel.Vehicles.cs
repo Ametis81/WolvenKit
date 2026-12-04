@@ -24,14 +24,31 @@ public sealed record MeshPlacement(string? Bone, NMatrix Local);
 /// </summary>
 public partial class RDTAnimationPreviewViewModel
 {
-    private const string VehiclesFolder = @"base\vehicles\";
-    private const string VehicleAppearancesFolder = @"base\vehicles\appearances\";
+    /// <summary>The game's vehicles: the base game's and Phantom Liberty's (ep1\vehicles\special\av_spaceforce1).</summary>
+    private static readonly string[] s_vehiclesFolders = [@"base\vehicles\", @"ep1\vehicles\"];
+
+    private static readonly string[] s_vehicleAppearancesFolders = [@"base\vehicles\appearances\", @"ep1\vehicles\appearances\"];
+
+    private static bool IsInVehiclesFolder(string? path) =>
+        path is not null && s_vehiclesFolders.Any(f => path.StartsWith(f, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The game's characters: the base game's and Phantom Liberty's (ep1\characters\main_npc\dawn).</summary>
+    private static readonly string[] s_charactersFolders = [@"base\characters\", @"ep1\characters\"];
+
+    private static bool IsInCharactersFolder(string? path) =>
+        path is not null && s_charactersFolders.Any(f => path.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>.app files read at most for one vehicle (each appearance is a body).</summary>
     private const int MaxVehicleApps = 4;
 
-    /// <summary>Mesh names off at first on a vehicle: overlays and helpers that would cover the body in the preview.</summary>
-    private static readonly string[] s_vehicleExtras = ["decal", "sticker", "light", "siren", "proxy", "shadow", "cutout", "collider", "_fx", "fx_"];
+    /// <summary>Mesh names off at first on a vehicle: helpers the game does not show (shadow casters, proxies, cut-outs).</summary>
+    private static readonly string[] s_vehicleHelpers = ["proxy", "shadow", "cutout", "collider", "_fx", "fx_"];
+
+    /// <summary>
+    /// Mesh names off at first on a vehicle when its materials can't be read: overlays the preview has no shading for
+    /// (decals, stickers, light lenses), which would cover the body as flat gray.
+    /// </summary>
+    private static readonly string[] s_vehicleOverlays = ["decal", "sticker", "light", "siren"];
 
     /// <summary>A vehicle's or a prop's rig (bodies from its entity): no deformation rig nor muscles.</summary>
     [ObservableProperty] private bool _isVehicle;
@@ -43,10 +60,9 @@ public partial class RDTAnimationPreviewViewModel
     private static bool IsPropRig(string? rigPath) =>
         rigPath is { Length: > 0 } &&
         !IsVehicleRig(rigPath) &&
-        !rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase);
+        !IsInCharactersFolder(rigPath);
 
-    private static bool IsVehicleRig(string? rigPath) =>
-        rigPath?.StartsWith(VehiclesFolder, StringComparison.OrdinalIgnoreCase) == true;
+    private static bool IsVehicleRig(string? rigPath) => IsInVehiclesFolder(rigPath);
 
     /// <summary>The vehicle of its own rig (base\vehicles\..\&lt;vehicle&gt;\rig\..rig -> base\vehicles\..\&lt;vehicle&gt;), else null.</summary>
     private static string? VehicleFolderOf(string rigPath)
@@ -57,21 +73,94 @@ public partial class RDTAnimationPreviewViewModel
             : null;
     }
 
-    /// <summary>A part off at first: the flat feet variants, a vehicle's decals, lights, proxies...</summary>
-    private static bool IsOptionalPart(string path)
+    /// <summary>
+    /// A part off at first: the flat feet variants, a vehicle's helpers (by name) and overlays: by its materials'
+    /// templates (vehicle_mesh_decal, mesh_decal..., vehicle_lights), else by its name.
+    /// </summary>
+    private bool IsOptionalPart(string path, Types.CMesh? mesh)
     {
         if (s_optionalParts.Contains(path))
         {
             return true;
         }
 
-        if (!path.StartsWith(VehiclesFolder, StringComparison.OrdinalIgnoreCase))
+        if (!IsInVehiclesFolder(path))
         {
             return false;
         }
 
         var name = Path.GetFileNameWithoutExtension(path);
-        return s_vehicleExtras.Any(e => name.Contains(e, StringComparison.OrdinalIgnoreCase));
+        if (s_vehicleHelpers.Any(e => name.Contains(e, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (mesh is not null && MaterialTemplatesOf(mesh) is { Count: > 0 } templates)
+        {
+            // every material an overlay: a sticker sheet, a light's lenses; a body part with a decal on it stays on
+            return templates.All(IsOverlayTemplate);
+        }
+
+        // a body part named after the lights it replaces (v_kaukaz_z71_aras__ext01_body_01_lightreplacement), the
+        // Aldecaldos' parts (not decals)
+        name = name.Replace("lightreplacement", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("aldecaldo", "", StringComparison.OrdinalIgnoreCase);
+        return s_vehicleOverlays.Any(e => name.Contains(e, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Templates drawn over the body that the preview has no shading for: decals and light lenses.</summary>
+    private static bool IsOverlayTemplate(string template) =>
+        template.Contains("decal", StringComparison.OrdinalIgnoreCase) ||
+        template.StartsWith("vehicle_lights", StringComparison.OrdinalIgnoreCase) ||
+        template.Equals("invisible", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The templates (file names without extension) of a mesh's materials, as far as they can be read.</summary>
+    private HashSet<string> MaterialTemplatesOf(Types.CMesh mesh)
+    {
+        var templates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var bases = mesh.PreloadLocalMaterialInstances.Select(h => h?.GetValue()).OfType<Types.CMaterialInstance>()
+            .Concat(mesh.LocalMaterialBuffer?.Materials.OfType<Types.CMaterialInstance>() ?? [])
+            .Select(m => m.BaseMaterial.DepotPath)
+            .Concat(mesh.ExternalMaterials.Select(m => m.DepotPath))
+            .Concat(mesh.PreloadExternalMaterials.Select(m => m.DepotPath));
+        foreach (var path in bases)
+        {
+            if (TemplateOf(path) is { } template)
+            {
+                templates.Add(template);
+            }
+        }
+
+        return templates;
+    }
+
+    /// <summary>The template a material leads to (.mi after .mi), else null.</summary>
+    private string? TemplateOf(Types.ResourcePath path)
+    {
+        for (var depth = 0; depth < 8 && path != Types.ResourcePath.Empty; depth++)
+        {
+            var text = path.GetResolvedText() ?? "";
+            if (text.EndsWith(".mt", StringComparison.OrdinalIgnoreCase) || text.EndsWith(".remt", StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.GetFileNameWithoutExtension(text);
+            }
+
+            try
+            {
+                if (Parent.GetFileFromDepotPathOrCache(path)?.RootChunk is not Types.CMaterialInstance instance)
+                {
+                    return null;
+                }
+
+                path = instance.BaseMaterial.DepotPath;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The vehicle's appearances as bodies (searched in the background, read here like every file).</summary>
@@ -140,7 +229,7 @@ public partial class RDTAnimationPreviewViewModel
         var prefix = folder.TrimEnd('\\') + @"\";
         var vehicle = Path.GetFileName(folder.TrimEnd('\\'));
 
-        var named = AppsIn(VehicleAppearancesFolder)
+        var named = s_vehicleAppearancesFolders.SelectMany(AppsIn)
             .Where(n => IsNamedAfter(vehicle, n))
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
         var own = AppsIn(prefix).OrderBy(n => n, StringComparer.OrdinalIgnoreCase);

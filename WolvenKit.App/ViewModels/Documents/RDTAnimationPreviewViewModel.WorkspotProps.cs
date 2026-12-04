@@ -159,6 +159,7 @@ public partial class RDTAnimationPreviewViewModel
         // 1. the clips' own equip actions of inventory items: in the clips that equip them, and held on in their
         // variations without item events of their own (stand__rh_cigarette__01 equips Items.crowd_cigarette_i_stick,
         // the workspot then plays stand__rh_cigarette__01__smoke__01, ...__talk__01... with it still in the hand)
+        var heldAfter = new List<(string Clip, string Entity, string? Bone, string Record)>();
         foreach (var record in Clips.SelectMany(c => c.PropChanges).Select(c => c.ItemRecord).OfType<string>()
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -178,6 +179,8 @@ public partial class RDTAnimationPreviewViewModel
                     // put away again by the end of the clip
                     continue;
                 }
+
+                heldAfter.Add((clip.Name, entity, equip.Bone, record));
 
                 var variations = Clips
                     .Where(c => c.PropChanges.Count == 0 &&
@@ -231,6 +234,19 @@ public partial class RDTAnimationPreviewViewModel
                 .Where(g => g.Id.GetResolvedText() is { Length: > 0 } && g.Prop.DepotPath.GetResolvedText() is { Length: > 0 })
                 .GroupBy(g => g.Id.GetResolvedText()!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First().Prop.DepotPath.GetResolvedText()!, StringComparer.OrdinalIgnoreCase);
+
+            // 1b. a sequence whose idle animation equips an item: the clips it plays are played with it in the hand
+            // (dep__master_female__stand_ground__wait_nervous__01: idle stand__rh_cigarette__01, its random list
+            // ...__drop_ash__01, ...__puff__01...), whatever their names
+            foreach (var (idle, clips) in WorkspotIdleClips(tree))
+            {
+                foreach (var held in heldAfter.Where(h => string.Equals(h.Clip, idle, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var under = clips.Where(c => allClips.Contains(c) && Clips.FirstOrDefault(x =>
+                        string.Equals(x.Name, c, StringComparison.OrdinalIgnoreCase)) is { PropChanges.Count: 0 }).ToList();
+                    Add(held.Entity, held.Bone, $"{held.Record}: {Path.GetFileName(held.Entity)} (held on from {idle} in {name})", under);
+                }
+            }
 
             // 2. the global props the clips' equip actions name (their slot comes from the clip)
             foreach (var id in items)
@@ -389,6 +405,42 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>The animations a workspot plays: its clips, idles and exits.</summary>
+    /// <summary>A workspot's containers by their idle animation: the clips played under each (the idle held between).</summary>
+    private static Dictionary<string, HashSet<string>> WorkspotIdleClips(workWorkspotTree tree)
+    {
+        var byIdle = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        Visit(tree.RootEntry.Chunk, null, 0);
+        return byIdle;
+
+        void Visit(workIEntry? entry, string? idle, int depth)
+        {
+            if (entry is null || depth > 32)
+            {
+                return;
+            }
+
+            if (entry is workAnimClip clip && idle is not null && clip.AnimName.GetResolvedText() is { Length: > 0 } clipName)
+            {
+                if (!byIdle.TryGetValue(idle, out var clips))
+                {
+                    byIdle[idle] = clips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                }
+
+                clips.Add(clipName);
+            }
+
+            if (entry is workIContainerEntry container)
+            {
+                var own = container.IdleAnim.GetResolvedText();
+                var inner = own is { Length: > 0 } && own != "None" ? own : idle;
+                foreach (var child in container.List)
+                {
+                    Visit(child.Chunk, inner, depth + 1);
+                }
+            }
+        }
+    }
+
     private static HashSet<string> WorkspotClips(workWorkspotTree tree)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
