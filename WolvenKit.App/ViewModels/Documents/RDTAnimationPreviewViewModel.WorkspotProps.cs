@@ -664,9 +664,9 @@ public partial class RDTAnimationPreviewViewModel
         (kind.Types.Length == 0 ? type.StartsWith("Wea_", StringComparison.Ordinal) : kind.Types.Contains(type));
 
     /// <summary>
-    /// The moves of the items a scene's quest nodes equip and unequip (questEquipItemNodeDefinition), one list per
-    /// node: to the performer the node's entity reference names (#panam: the actor Panam), or away from them. New
-    /// items get keys after the ones there are.
+    /// The moves of the items a scene's quest nodes equip and unequip, one list per node: questEquipItemNodeDefinition
+    /// to the performer its entity reference names (#panam: the actor Panam), questCharacterManagerCombat_EquipWeapon
+    /// to the player (it names no one), or away from them. New items get keys after the ones there are.
     /// </summary>
     private static List<List<(uint Prop, uint? Performer, string Bone, double Time)>> QuestEquipMoves(scnSceneResource scene,
         Dictionary<(uint Performer, string Item), uint> items, Dictionary<uint, string> itemSlots, Dictionary<uint, string> records)
@@ -712,20 +712,33 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         var result = new List<List<(uint Prop, uint? Performer, string Bone, double Time)>>();
-        var nodes = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnQuestNode>()
+        var questNodes = (scene.SceneGraph.Chunk?.Graph.Select(h => h.Chunk) ?? []).OfType<scnQuestNode>()
             .Select(n => n.QuestNode?.Chunk)
-            .OfType<questEquipItemNodeDefinition>()
             .ToList();
-        foreach (var node in nodes)
+        var nodes = new List<(uint Performer, bool Equip, string? Item, string? Slot)>();
+        foreach (var node in questNodes)
         {
-            if (node.Params?.Chunk is not { } parameters || PerformerOf(node, parameters) is not { } performer)
+            switch (node)
             {
-                continue;
-            }
+                case questEquipItemNodeDefinition equipNode when equipNode.Params?.Chunk is { } parameters &&
+                                                                PerformerOf(equipNode, parameters) is { } performer:
+                    nodes.Add((performer, (Enums.questNodeType)parameters.Type == Enums.questNodeType.Equip,
+                        Record(parameters.ItemId), SlotBone(parameters.SlotId)));
+                    break;
 
-            var item = Record(parameters.ItemId);
-            var slot = SlotBone(parameters.SlotId);
-            if ((Enums.questNodeType)parameters.Type == Enums.questNodeType.Equip)
+                // the player's weapon (it names no one: V), as the personal link in q104_05_av_debris
+                case questCharacterManagerNodeDefinition
+                {
+                    Type.Chunk: questCharacterManagerCombat_NodeType { Subtype.Chunk: questCharacterManagerCombat_EquipWeapon weapon },
+                } when players.Count > 0:
+                    nodes.Add((players[0], weapon.Equip, Record(weapon.WeaponID), SlotBone(weapon.SlotID)));
+                    break;
+            }
+        }
+
+        foreach (var (performer, equip, item, slot) in nodes)
+        {
+            if (equip)
             {
                 if (item is null)
                 {
