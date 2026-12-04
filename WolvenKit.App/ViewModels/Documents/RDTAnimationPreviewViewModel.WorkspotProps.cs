@@ -96,6 +96,9 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>Whether the found props are shown (besides the ones entered).</summary>
     [ObservableProperty] private bool _useFoundProps = true;
 
+    /// <summary>Whether any prop was found for this file's animations (the Found props switch is shown then).</summary>
+    [ObservableProperty] private bool _hasFoundProps;
+
     partial void OnUseFoundPropsChanged(bool value)
     {
         UpdatePropsSource();
@@ -303,12 +306,13 @@ public partial class RDTAnimationPreviewViewModel
             {
                 notes.Add(weapons.Count == 0
                     ? $"no weapon found for {character} in the TweakDB"
-                    : $"{string.Join(", ", weapons.Select(w => w.Weapon).Distinct())}: no looks (appearanceResourceName) found");
+                    : string.Join(", ", weapons.Select(w => w.Weapon).Distinct().Select(w => $"{w}: {WhyNoLooks(w)}")));
             }
         }
 
         _foundProps = found;
         _propNotes = notes;
+        HasFoundProps = found.Count > 0;
         UpdatePropsSource();
         if (found.Count > 0)
         {
@@ -594,6 +598,12 @@ public partial class RDTAnimationPreviewViewModel
         }
     }
 
+    /// <summary>Why an item has no looks, for the Props note.</summary>
+    private static string WhyNoLooks(string record) =>
+        Flat($"{record}.appearanceResourceName") is CName looks && looks.GetResolvedText() is { Length: > 0 } name && name != "None"
+            ? $"no .ent for its looks {name}"
+            : "no appearanceResourceName";
+
     /// <summary>An item record's .ent: its looks, its entityTemplatePath, else its entityName in the factories.</summary>
     private string? ItemEntity(string record)
     {
@@ -653,7 +663,18 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        return s_entitiesByName?.GetValueOrDefault(name);
+        if (s_entitiesByName is not { } entities)
+        {
+            return null;
+        }
+
+        // the name itself, else its variants (w_rifle_sniper__techtronika_grad -> ..._grad__base1.ent), the shortest
+        return entities.GetValueOrDefault(name) ??
+               entities.Keys.Where(k => k.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase))
+                   .OrderBy(k => k.Length)
+                   .ThenBy(k => k, StringComparer.Ordinal)
+                   .Select(k => entities[k])
+                   .FirstOrDefault();
     }
 
     /// <summary>
