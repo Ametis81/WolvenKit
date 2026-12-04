@@ -33,7 +33,12 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>"path @ bone rot X Y Z pos X Y Z; path; ..."</summary>
     [ObservableProperty] private string _propMeshes = "";
 
-    partial void OnPropMeshesChanged(string value) => _ = BuildBodyAsync();
+    partial void OnPropMeshesChanged(string value)
+    {
+        // an entered prop takes the found ones' place on its bone
+        UpdatePropsSource();
+        _ = BuildBodyAsync();
+    }
 
     /// <summary>The slots the body's props were placed for (the clip's equip slots then), to build again on a change.</summary>
     private string _builtPropSlots = "";

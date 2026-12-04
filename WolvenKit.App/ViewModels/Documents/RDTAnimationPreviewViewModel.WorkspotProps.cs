@@ -114,11 +114,27 @@ public partial class RDTAnimationPreviewViewModel
         _ = BuildBodyAsync();
     }
 
-    /// <summary>The found props for an animation.</summary>
-    private IEnumerable<FoundProp> FoundPropsFor(AnimationPreviewClip? clip) =>
-        UseFoundProps && clip is not null
-            ? _foundProps.Where(p => p.Clips is null || p.Clips.Contains(clip.Name))
-            : [];
+    /// <summary>
+    /// The found props for an animation, but those on a bone a prop entered under Props takes: one's own bottle in the
+    /// hand instead of the can a scene gives (panam__transitions); a prop entered without a bone takes the right hand.
+    /// </summary>
+    private IEnumerable<FoundProp> FoundPropsFor(AnimationPreviewClip? clip)
+    {
+        if (!UseFoundProps || clip is null)
+        {
+            return [];
+        }
+
+        var taken = PropMeshes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(e => TryParseProp(e, null, out _, out var bone, out _) ? HandOf(bone) : null)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _foundProps.Where(p => (p.Clips is null || p.Clips.Contains(clip.Name)) &&
+                                      !(TryParseProp(p.Entry, null, out _, out var bone, out _) && taken.Contains(HandOf(bone))));
+
+        // no bone: the clip's slot or the right hand, as the props are placed
+        static string HandOf(string? bone) => bone is { Length: > 0 } ? bone : s_propBones[0];
+    }
 
     /// <summary>Where the selected animation's found props come from, and what was not found.</summary>
     private void UpdatePropsSource() =>
