@@ -292,10 +292,18 @@ public partial class RDTAnimationPreviewViewModel
             .ToList();
         if (armed.Count > 0 && CharacterName() is { } character)
         {
-            var weapon = CharacterWeapons(character).FirstOrDefault(w => ItemEntity(w.Weapon) is not null);
-            if (weapon.Weapon is not null && ItemEntity(weapon.Weapon) is { } entity)
+            // a weapon with its own looks (not the bare weapon_root every weapon's entityName points at)
+            var weapons = CharacterWeapons(character).ToList();
+            var weapon = weapons.FirstOrDefault(w => ItemLooks(w.Weapon) is not null);
+            if (weapon.Weapon is not null && ItemLooks(weapon.Weapon) is { } entity)
             {
                 Add(entity, null, $"{weapon.Weapon}: {Path.GetFileName(entity)} (a guess: {weapon.Record}'s weapon)", armed);
+            }
+            else
+            {
+                notes.Add(weapons.Count == 0
+                    ? $"no weapon found for {character} in the TweakDB"
+                    : $"{string.Join(", ", weapons.Select(w => w.Weapon).Distinct())}: no looks (appearanceResourceName) found");
             }
         }
 
@@ -567,7 +575,26 @@ public partial class RDTAnimationPreviewViewModel
         }
     }
 
-    /// <summary>An item record's .ent: its entityTemplatePath, else its entityName in the factories.</summary>
+    /// <summary>
+    /// An item's looks: its appearance resource (a weapon: entityName is the bare weapon_root, its looks are
+    /// w_rifle_sniper__techtronika_grad__base1.ent), in the factories or by its file name.
+    /// </summary>
+    private string? ItemLooks(string record)
+    {
+        try
+        {
+            return TweakDBService.GetFlat($"{record}.appearanceResourceName") is CName looks &&
+                   looks.GetResolvedText() is { Length: > 0 } name && name != "None"
+                ? FactoryEntities().GetValueOrDefault(name) ?? EntityNamed(name)
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>An item record's .ent: its looks, its entityTemplatePath, else its entityName in the factories.</summary>
     private string? ItemEntity(string record)
     {
         try
@@ -578,11 +605,7 @@ public partial class RDTAnimationPreviewViewModel
                 return path;
             }
 
-            // an item's looks: its appearance resource (a weapon: entityName is the bare weapon_root, its looks are
-            // w_rifle_sniper__techtronika_grad__base1.ent), in the factories or by its file name
-            if (TweakDBService.GetFlat($"{record}.appearanceResourceName") is CName looks &&
-                looks.GetResolvedText() is { Length: > 0 } looksName && looksName != "None" &&
-                (FactoryEntities().GetValueOrDefault(looksName) ?? EntityNamed(looksName)) is { } looksPath)
+            if (ItemLooks(record) is { } looksPath)
             {
                 return looksPath;
             }
