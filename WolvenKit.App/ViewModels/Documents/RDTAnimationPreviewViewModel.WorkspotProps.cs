@@ -242,7 +242,10 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        // 4. the props a scene attaches to a performer, in the clips that performer plays in the same section
+        // 4. the props a scene attaches to a performer, in the clips that performer plays in the same section; held on
+        // from another section only in a scene's own animations (synced__...): a shared file's (panam__transitions)
+        // are played all over the scene, with whatever the scene put in the hand somewhere else
+        var sceneOwn = Path.GetFileName(Parent.RelativePath).StartsWith("synced__", StringComparison.OrdinalIgnoreCase);
         foreach (var path in users?.Scenes ?? [])
         {
             if (TryRead(path) is not scnSceneResource scene)
@@ -253,7 +256,7 @@ public partial class RDTAnimationPreviewViewModel
             List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)> attached;
             try
             {
-                attached = ScenePropsOf(scene, allClips);
+                attached = ScenePropsOf(scene, allClips, sceneOwn);
             }
             catch (Exception ex)
             {
@@ -265,7 +268,8 @@ public partial class RDTAnimationPreviewViewModel
             {
                 if (ItemEntity(record) is { } entity)
                 {
-                    Add(entity, bone, $"{record}: {Path.GetFileName(entity)} @ {bone ?? "its slot"} (attached in {Path.GetFileName(path)})",
+                    var when = windows.Count > 0 ? "while held there" : "held on from another section";
+                    Add(entity, bone, $"{record}: {Path.GetFileName(entity)} @ {bone ?? "its slot"} (attached in {Path.GetFileName(path)}, {when})",
                         clips, windows);
                 }
             }
@@ -367,10 +371,11 @@ public partial class RDTAnimationPreviewViewModel
     /// (specPropRecordId), the slot's bone, those clips, and per clip when it is held. In a section, a prop is held from
     /// its attach to the next event moving it (attached elsewhere, to the world or a node); that stretch of the scene,
     /// within the clip's play event, is a window in the clip's own time (clipFront + scene time / stretch). A prop
-    /// attached in another section than the clips' (held on): with those clips, all along.
+    /// attached in another section than the clips' (held on): with those clips, all along, when <paramref name="holdOn"/>
+    /// (the scene's own animations).
     /// </summary>
     private static List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)>
-        ScenePropsOf(scnSceneResource scene, HashSet<string> clipNames)
+        ScenePropsOf(scnSceneResource scene, HashSet<string> clipNames, bool holdOn)
     {
         var records = scene.Props
             .Where(p => Record(p.SpecPropRecordId) is not null)
@@ -465,6 +470,11 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         // attached elsewhere and held on: the clips its performer plays anywhere in the scene, all along
+        if (!holdOn)
+        {
+            return Results();
+        }
+
         var allEvents = sections.SelectMany(e => e).ToList();
         var playedBy = allEvents.OfType<scnPlaySkAnimEvent>()
             .SelectMany(play => (play.AnimName.Chunk?.Unk1.Select(n => n.GetResolvedText()).OfType<string>() ?? [])
@@ -480,11 +490,14 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
-        return result
-            .Select(r => (r.Key.Record, (string?)(r.Key.Bone.Length > 0 ? r.Key.Bone : null), r.Value.Clips,
-                r.Value.Windows.ToDictionary(w => w.Key, w => w.Value.Select(v => (From: v.Item1, To: v.Item2)).ToList(),
-                    StringComparer.OrdinalIgnoreCase)))
-            .ToList();
+        return Results();
+
+        List<(string Record, string? Bone, HashSet<string> Clips, Dictionary<string, List<(double From, double To)>> Windows)> Results() =>
+            result
+                .Select(r => (r.Key.Record, (string?)(r.Key.Bone.Length > 0 ? r.Key.Bone : null), r.Value.Clips,
+                    r.Value.Windows.ToDictionary(w => w.Key, w => w.Value.Select(v => (From: v.Item1, To: v.Item2)).ToList(),
+                        StringComparer.OrdinalIgnoreCase)))
+                .ToList();
     }
 
     /// <summary>The .workspot and .scene files that use the .anims file; null without the database.</summary>
