@@ -1096,6 +1096,8 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             return [];
         }
 
+        CollectLightZones(chunks);
+
         var appModels = new Dictionary<string, LoadableModel>();
 
         foreach (var component in chunks)
@@ -1655,7 +1657,8 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
 
     public Dictionary<string, PBRMaterial> Materials { get; set; } = new();
 
-    public List<SubmeshComponent> MakeMesh(CMesh cMesh, ulong chunkMask = ulong.MaxValue, int appearanceIndex = 0, string? meshPath = null)
+    public List<SubmeshComponent> MakeMesh(CMesh cMesh, ulong chunkMask = ulong.MaxValue, int appearanceIndex = 0, string? meshPath = null,
+        System.Numerics.Matrix4x4[]? skinCorrections = null)
     {
         if (cMesh.RenderResourceBlob == null || cMesh.RenderResourceBlob.Chunk is not rendRenderMeshBlob rendblob)
         {
@@ -1667,6 +1670,15 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         var meshesinfo = MeshTools.GetMeshesinfo(rendblob, cMesh);
 
         var expMeshes = MeshTools.ContainRawMesh(ms, meshesinfo, false, ulong.MaxValue);
+
+        // a skinned mesh bound in another pose than its rig's rest: where the game shows it
+        if (skinCorrections is not null)
+        {
+            foreach (var raw in expMeshes)
+            {
+                ApplySkinBindCorrections(raw, skinCorrections);
+            }
+        }
 
         var list = new List<SubmeshComponent>();
 
@@ -1834,19 +1846,23 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             }
 
             sm.MaterialName = GetUniqueMaterialName(chosenMatName, cMesh, meshPath);
+            // the light components bound to the mesh color its light zones
+            KeepLightZones(sm.MaterialName, meshPath);
             sm.Material = SetupPBRMaterial(sm.MaterialName);
 
-            // Glass tinted by vertex paint (TintFromVertexPaint) reads the vertex colors; loaded
-            // only for it. Without colors the tint stays white rather than black.
-            if (sm.Material is MultilayerPBRMaterial { Extras.VertexTint: > 0f } &&
+            // Glass tinted by vertex paint (TintFromVertexPaint) and light zones (the red picks the zone) read the
+            // vertex colors; loaded only for them. Without colors a tint stays white, a light is zone 0.
+            var lightZones = IsLightZoneMaterial(sm.MaterialName);
+            if ((lightZones || sm.Material is MultilayerPBRMaterial { Extras.VertexTint: > 0f }) &&
                 sm.Geometry is HelixToolkit.SharpDX.Core.MeshGeometry3D tintGeometry)
             {
+                var missing = lightZones ? new SharpDX.Color4(0f, 0f, 0f, 1f) : new SharpDX.Color4(1f, 1f, 1f, 1f);
                 var colors = new HelixToolkit.SharpDX.Core.Color4Collection(positions.Count);
                 for (var vi = 0; vi < positions.Count; vi++)
                 {
                     colors.Add(mesh.colors0 is { } vertexColors && vertexColors.Length == positions.Count
                         ? new SharpDX.Color4(vertexColors[vi].X, vertexColors[vi].Y, vertexColors[vi].Z, vertexColors[vi].W)
-                        : new SharpDX.Color4(1f, 1f, 1f, 1f));
+                        : missing);
                 }
 
                 tintGeometry.Colors = colors;
@@ -2558,6 +2574,7 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         TryGetRawMaterial(name, out var classMat);
         var kind = ClassifyMaterialFor(name, classMat);
         var basePath = GetClassificationPath(classMat);
+        var isLightZones = IsLightZoneMaterial(classMat);
 
         // metal_base.remt repeats all its maps LayerTile times over the UVs (a chain-link fence
         // is one small tile repeated); the value may sit on any instance of the chain.
@@ -2649,7 +2666,9 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
                     material.RenderAlbedoMap = true;
                     material.AlbedoColor = new SharpDX.Color4(0.8f, 0.8f, 0.8f, 1f);
                 }
-                if (File.Exists(filename_bn))
+                // NormalAlpha 0 (stickers_yaiba on stickers.mi): the decal keeps the surface's normal, as the
+                // Blender add-on blends it; the base .mi's sticker normals would emboss shapes the picture lacks.
+                if (File.Exists(filename_bn) && DecalNormalAlpha(name) > 0.01f)
                 {
                     material.NormalMap = GetOrCreateTexture(filename_bn);
                     material.RenderNormalMap = true;
@@ -2952,15 +2971,16 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         // Emissive: explicit markers or EmissiveEV > 0.
         // Do not treat mere presence of an Emissive key as emissive
         // (common on metal_base; EV <= 0 means off).
-        bool isEmissive =
+        // Light zones glow by their zones (below), not as a screen: "neon_rims" would be one, dark without EmissiveEV.
+        bool isEmissive = !isLightZones && (
             ContainsAny(basePath ?? "",
                 "television_ad", "billboard", "neon_tubes", "neon_parallax",
                 "parallaxscreen", "simple_emissive") ||
             ContainsAny(name,
-                "billboard", "neon", "television", "emissive");
+                "billboard", "neon", "television", "emissive"));
         // Skin with EmissiveEV (glowing tattoos: EmissiveMask) stays skin: the emissive path
         // below made the whole body glossy (roughness 0.2) and glowing, i.e. pale.
-        if (!isEmissive && !isSkin && TryGetRawMaterial(name, out var emMat) &&
+        if (!isEmissive && !isLightZones && !isSkin && TryGetRawMaterial(name, out var emMat) &&
             emMat?.Values != null)
         {
             if (emMat.Values.TryGetValue("EmissiveEV", out var evCheck) && ReadFloat(evCheck) > 0.01f)
@@ -3132,6 +3152,18 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             {
                 material.NormalMap = GetOrCreateTexture(filename_bn);
                 material.RenderNormalMap = true;
+            }
+        }
+
+        if (isLightZones && classMat != null && material is MultilayerPBRMaterial zoneMaterial)
+        {
+            // the zones' glow in the shader, masked by the Emissive map's red (baked to _emissive.png)
+            zoneMaterial.Extras = (zoneMaterial.Extras ?? new SurfaceExtras()) with { LightZones = LightZoneGlow(name, classMat) };
+            var zonePng = Path.Combine(ISettingsManager.GetTemp_OBJPath(), name + "_emissive.png");
+            if (File.Exists(zonePng))
+            {
+                material.EmissiveMap = GetOrCreateTexture(zonePng);
+                material.RenderEmissiveMap = true;
             }
         }
 
@@ -4505,6 +4537,13 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
                 {
                     await TryBakeEmissiveMap(material.Name, emissivePng, dictionary);
                 }
+            }
+
+            // Light zones: the Emissive map (often inherited from the base .mi) masks where the zones glow
+            if (IsLightZoneMaterial(material) && FindMaterialValue(material, "Emissive") is CResourceReference<ITexture> zoneMask &&
+                zoneMask.DepotPath != ResourcePath.Empty)
+            {
+                await TryBakeEmissiveMap(material.Name, emissivePng, new Dictionary<string, object> { ["Emissive"] = zoneMask });
             }
 
             // === MULTILAYER SETUP ===            
@@ -8476,6 +8515,40 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
     }
 
     /// <summary>A float parameter of a material: its own values, then up its instance chain.</summary>
+    /// <summary>
+    /// A decal's NormalAlpha as set in it or the .mi it is based on (1 where none sets it: the normal stays as it was).
+    /// </summary>
+    private float DecalNormalAlpha(string name)
+    {
+        if (!TryGetRawMaterial(name, out var raw) || raw == null)
+        {
+            return 1f;
+        }
+
+        if (raw.Values?.TryGetValue("NormalAlpha", out var own) == true && own != null)
+        {
+            return ReadFloat(own);
+        }
+
+        var current = raw.Instance as CMaterialInstance;
+        for (var depth = 0; current != null && depth < 8; depth++)
+        {
+            foreach (var pair in current.Values)
+            {
+                if (pair.Key.ToString() == "NormalAlpha")
+                {
+                    return ReadFloat(pair.Value);
+                }
+            }
+
+            current = current.BaseMaterial.DepotPath == ResourcePath.Empty
+                ? null
+                : GetProjectOrDepotFile(current.BaseMaterial.DepotPath)?.RootChunk as CMaterialInstance;
+        }
+
+        return 1f;
+    }
+
     private float? FindMaterialFloat(Material? material, string key) =>
         material != null && FindMaterialValue(material, key) is { } value ? ReadFloat(value) : null;
 
@@ -9176,18 +9249,22 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
     /// Used for sector nodes, their instances, and entity components (sectors place the
     /// same .ent and .mesh many times).
     /// </summary>
-    private List<SubmeshComponent> MakeMeshShared(CMesh mesh, ulong chunkMask, int appearanceIndex, string meshPath)
+    private List<SubmeshComponent> MakeMeshShared(CMesh mesh, ulong chunkMask, int appearanceIndex, string meshPath,
+        (System.Numerics.Matrix4x4[] Corrections, string Rig)? skin = null)
     {
         if (string.IsNullOrEmpty(meshPath))
         {
             // No stable key: build without sharing.
-            return MakeMesh(mesh, chunkMask, appearanceIndex, meshPath);
+            return MakeMesh(mesh, chunkMask, appearanceIndex, meshPath, skin?.Corrections);
         }
 
-        var key = $"{meshPath}|{chunkMask}|{appearanceIndex}";
+        // moved to a rig's rest pose: shared only with the parts skinned to the same rig
+        var key = skin is { Rig: var rig }
+            ? $"{meshPath}|{chunkMask}|{appearanceIndex}|{rig}"
+            : $"{meshPath}|{chunkMask}|{appearanceIndex}";
         if (!_sectorMeshTemplates.TryGetValue(key, out var template))
         {
-            template = MakeMesh(mesh, chunkMask, appearanceIndex, meshPath);
+            template = MakeMesh(mesh, chunkMask, appearanceIndex, meshPath, skin?.Corrections);
             _sectorMeshTemplates[key] = template;
         }
 
@@ -10649,6 +10726,8 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         try
         {
             RenderEntity(_data as entEntityTemplate);
+            // a weapon's entity: its parts come from its records (see RDTMeshViewModel.Weapon.cs)
+            LookForWeaponParts();
         }
         catch (Exception e)
         {
@@ -10744,6 +10823,7 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
                             BindName = bindName,
                             SlotName = slotName
                         };
+                        CollectRigRestPose(enc.Name.ToString().NotNull(), rig, enc.Rig.DepotPath.GetResolvedText(), bindName);
                     }
 
                     break;
@@ -10764,6 +10844,59 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         }
     }
 
+    /// <summary>
+    /// An entity appearance from its components: bound ones under their parents, materials, meshes (moved to their
+    /// rigs' rest pose where they are bound in another) and the LOD table.
+    /// </summary>
+    private Appearance BuildEntityAppearance(CName name, ResourcePath resource, List<LoadableModel> models)
+    {
+        var a = new Appearance(name.ToString().NotNull())
+        {
+            AppearanceName = name,
+            Resource = resource,
+            Models = models,
+        };
+
+        foreach (var model in a.Models)
+        {
+            if (a.Models.FirstOrDefault(x => x.Name == model.BindName) is var parentModel &&
+                parentModel is not null)
+            {
+                parentModel.AddModel(model);
+            }
+            else
+            {
+                a.BindableModels.Add(model);
+            }
+
+            foreach (var material in model.Materials)
+            {
+                _buildingAppearance = a;
+                a.RawMaterials[material.Name] = material;
+            }
+
+            if (model.MeshFile?.RootChunk is CMesh mesh)
+            {
+                var meshPath = model.DepotPath.GetResolvedText() ?? string.Empty;
+                model.Meshes = MakeMeshShared(mesh, model.ChunkMask, model.AppearanceIndex, meshPath,
+                    SkinBindCorrections(mesh, model.SkinName));
+            }
+
+            foreach (var m in model.Meshes)
+            {
+                if (!a.LODLUT.TryGetValue(m.LOD, out var value))
+                {
+                    value = new List<SubmeshComponent>();
+                    a.LODLUT[m.LOD] = value;
+                }
+
+                value.Add(m);
+            }
+        }
+
+        return a;
+    }
+
     public GroupModel3DExt? RenderEntity(entEntityTemplate? ent, Appearance? appearance = null, string? appearanceName = null,
         string? sectorAppearance = null)
     {
@@ -10772,12 +10905,17 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             return null;
         }
 
+        // this entity's light components (the appearances' are read with their meshes)
+        ClearLightZones();
+        CollectLightZones(pkg.Chunks);
+
         if (appearance != null)
         {
             // Sector: one entity after another. Rigs and slots of the previous entity
             // (same component names, other bones) must not place this one's components.
             Rigs.Clear();
             _slotSets.Clear();
+            _rigRestPoses.Clear();
         }
 
         if (ent.Appearances.Count > 0)
@@ -10868,48 +11006,7 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
                 LoadPartsOverrides(appDef, loadableModels);
                 ResolvePlacedParents(loadableModels, placed);
 
-                var a = new Appearance(app.AppearanceName.ToString().NotNull())
-                {
-                    AppearanceName = app.AppearanceName,
-                    Resource = app.AppearanceResource.DepotPath,
-                    Models = loadableModels,
-                };
-
-                foreach (var model in a.Models)
-                {
-                    if (a.Models.FirstOrDefault(x => x.Name == model.BindName) is var parentModel &&
-                        parentModel is not null)
-                    {
-                        parentModel.AddModel(model);
-                    }
-                    else
-                    {
-                        a.BindableModels.Add(model);
-                    }
-
-                    foreach (var material in model.Materials)
-                    {
-                        _buildingAppearance = a;
-                        a.RawMaterials[material.Name] = material;
-                    }
-
-                    if (model.MeshFile?.RootChunk is CMesh mesh)
-                    {
-                        var meshPath = model.DepotPath.GetResolvedText() ?? string.Empty;
-                        model.Meshes = MakeMeshShared(mesh, model.ChunkMask, model.AppearanceIndex, meshPath);
-                    }
-
-                    foreach (var m in model.Meshes)
-                    {
-                        if (!a.LODLUT.TryGetValue(m.LOD, out var value))
-                        {
-                            value = new List<SubmeshComponent>();
-                            a.LODLUT[m.LOD] = value;
-                        }
-
-                        value.Add(m);
-                    }
-                }
+                var a = BuildEntityAppearance(app.AppearanceName, app.AppearanceResource.DepotPath, loadableModels);
 
                 if (appearance == null)
                 {
@@ -10939,6 +11036,14 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         // ent.appearances.Count == null => it's not a root entity
         CollectRigsAndSlots(pkg.Chunks);
         var rootPlaced = CollectPlacedComponents(pkg.Chunks);
+
+        // a weapon's entity, put together from the parts picked in the weapon section
+        if (appearance == null && WeaponSlots.Count > 0)
+        {
+            RenderWeapon(pkg, rootPlaced);
+            return new GroupModel3DExt();
+        }
+
         var models = LoadMeshes(pkg.Chunks);
 
         if (models.Count == 0)
@@ -10963,7 +11068,8 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             if (model.MeshFile?.RootChunk is CMesh mesh)
             {
                 var meshPath = model.DepotPath.GetResolvedText() ?? string.Empty;
-                model.Meshes = MakeMeshShared(mesh, model.ChunkMask, model.AppearanceIndex, meshPath);
+                model.Meshes = MakeMeshShared(mesh, model.ChunkMask, model.AppearanceIndex, meshPath,
+                    SkinBindCorrections(mesh, model.SkinName));
             }
 
             // the component's place in the entity (its own transform, then what it is bound to)
@@ -11031,7 +11137,8 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
                     if (model.MeshFile?.RootChunk is CMesh modelMesh)
                     {
                         var meshPath = model.DepotPath.GetResolvedText() ?? string.Empty;
-                        model.Meshes = MakeMeshShared(modelMesh, model.ChunkMask, model.AppearanceIndex, meshPath);
+                        model.Meshes = MakeMeshShared(modelMesh, model.ChunkMask, model.AppearanceIndex, meshPath,
+                            SkinBindCorrections(modelMesh, model.SkinName));
                     }
 
                     var placedGroup = PlacedModelGroup(model, variantModels);
