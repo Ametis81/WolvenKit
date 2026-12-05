@@ -164,7 +164,7 @@ public partial class RDTAnimationPreviewViewModel
             .Select(h => h.Chunk)
             .OfType<Types.animAnimEvent>()
             .Select(e => (Start: (int)(uint)e.StartFrame, Frames: (int)(uint)e.DurationInFrames,
-                Category: CategoryOf(e), Text: Describe(e)))
+                Category: CategoryOf(e), Text: Describe(e), Fields: FieldsOf(e)))
             .ToList();
         if (events.Count == 0)
         {
@@ -210,11 +210,14 @@ public partial class RDTAnimationPreviewViewModel
 
             var texts = group.Select(e => e.Text).ToList();
             var label = texts.Count == 1 ? texts[0] : $"{texts[0]} (+{texts.Count - 1})";
+
+            // the tooltip: each event with the rest of its fields under it
+            var details = group.Select(e => e.Fields.Length == 0 ? e.Text : $"{e.Text}{Environment.NewLine}{e.Fields}");
             var when = frames == 0
                 ? $"frame {start} ({start / FramesPerSecond:0.00} s)"
                 : $"frames {start}–{start + frames} ({start / FramesPerSecond:0.00}–{(start + frames) / FramesPerSecond:0.00} s)";
             marks.Add(new AnimationEventMark(start, frames, lane, texts.Count, category, label,
-                $"{when}{Environment.NewLine}{string.Join(Environment.NewLine, texts)}"));
+                $"{when}{Environment.NewLine}{string.Join(Environment.NewLine, details)}"));
         }
 
         return marks;
@@ -270,6 +273,71 @@ public partial class RDTAnimationPreviewViewModel
         return string.IsNullOrEmpty(detail) || detail == "None" || detail == name ? text : $"{text} · {detail}";
 
         static string? Text(Types.CName value) => value.GetResolvedText();
+    }
+
+    /// <summary>The fields an event sets besides its name and frames, "   field: value" per line, defaults left out.</summary>
+    private static string FieldsOf(Types.animAnimEvent e)
+    {
+        var lines = new List<string>();
+        foreach (var info in Types.RedReflection.GetTypeInfo(e.GetType()).PropertyInfos)
+        {
+            if (info.RedName is not { } name || name is "eventName" or "startFrame" or "durationInFrames")
+            {
+                continue;
+            }
+
+            if (ValueText(e.GetProperty(name)) is { } text)
+            {
+                lines.Add($"   {name}: {text}");
+            }
+        }
+
+        return string.Join(Environment.NewLine, lines);
+
+        // a value worth showing, as text; null for unset ones (0, false, None, empty)
+        static string? ValueText(Types.IRedType? value, int depth = 0)
+        {
+            switch (value)
+            {
+                case null:
+                    return null;
+                case Types.CName cname:
+                    return cname.GetResolvedText() is { Length: > 0 } t && t != "None" ? t : null;
+                case Types.CBool b:
+                    return b ? "true" : null;
+                case Types.CFloat f:
+                    return (float)f != 0 ? ((float)f).ToString("0.###", CultureInfo.InvariantCulture) : null;
+                case Types.CString s:
+                    return string.IsNullOrEmpty(s) ? null : (string)s;
+                case Types.TweakDBID id:
+                    return id.GetResolvedText() is { Length: > 0 } r ? r : null;
+                case Types.IRedRef reference:
+                    return reference.DepotPath.GetResolvedText() is { Length: > 0 } path ? path : null;
+                case Types.IRedEnum redEnum:
+                    return redEnum.ToEnumString() is { Length: > 0 } en && en != "None" ? en : null;
+                case Types.IRedArray array:
+                    if (array.Count == 0 || depth > 0)
+                    {
+                        return array.Count == 0 ? null : $"[{array.Count}]";
+                    }
+
+                    var items = array.Cast<object>().Select(o => ValueText(o as Types.IRedType, depth + 1) ?? "·").Take(6).ToList();
+                    return "[" + string.Join(", ", items) + (array.Count > 6 ? ", ..." : "") + "]";
+                case Types.IRedHandle handle:
+                    return handle.GetValue() is { } chunk ? chunk.GetType().Name : null;
+                case Types.IRedPrimitive primitive:
+                    var number = primitive.ToString();
+                    return number is null or "0" ? null : number;
+                case Types.RedBaseClass inner when depth == 0:
+                    var parts = Types.RedReflection.GetTypeInfo(inner.GetType()).PropertyInfos
+                        .Select(i => i.RedName is { } n && ValueText(inner.GetProperty(n), 1) is { } v ? $"{n} {v}" : null)
+                        .OfType<string>()
+                        .ToList();
+                    return parts.Count == 0 ? null : "{ " + string.Join(", ", parts) + " }";
+                default:
+                    return null;
+            }
+        }
     }
 
     /// <summary>"equip drink → AttachmentSlots.WeaponRight", "unequip drink"...</summary>
