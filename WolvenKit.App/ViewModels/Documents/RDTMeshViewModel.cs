@@ -2656,7 +2656,9 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
                     material.RenderAlbedoMap = true;
                     material.AlbedoColor = new SharpDX.Color4(0.8f, 0.8f, 0.8f, 1f);
                 }
-                if (File.Exists(filename_bn))
+                // NormalAlpha 0 (stickers_yaiba on stickers.mi): the decal keeps the surface's normal, as the
+                // Blender add-on blends it; the base .mi's sticker normals would emboss shapes the picture lacks.
+                if (File.Exists(filename_bn) && DecalNormalAlpha(name) > 0.01f)
                 {
                     material.NormalMap = GetOrCreateTexture(filename_bn);
                     material.RenderNormalMap = true;
@@ -8503,6 +8505,40 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
     }
 
     /// <summary>A float parameter of a material: its own values, then up its instance chain.</summary>
+    /// <summary>
+    /// A decal's NormalAlpha as set in it or the .mi it is based on (1 where none sets it: the normal stays as it was).
+    /// </summary>
+    private float DecalNormalAlpha(string name)
+    {
+        if (!TryGetRawMaterial(name, out var raw) || raw == null)
+        {
+            return 1f;
+        }
+
+        if (raw.Values?.TryGetValue("NormalAlpha", out var own) == true && own != null)
+        {
+            return ReadFloat(own);
+        }
+
+        var current = raw.Instance as CMaterialInstance;
+        for (var depth = 0; current != null && depth < 8; depth++)
+        {
+            foreach (var pair in current.Values)
+            {
+                if (pair.Key.ToString() == "NormalAlpha")
+                {
+                    return ReadFloat(pair.Value);
+                }
+            }
+
+            current = current.BaseMaterial.DepotPath == ResourcePath.Empty
+                ? null
+                : GetProjectOrDepotFile(current.BaseMaterial.DepotPath)?.RootChunk as CMaterialInstance;
+        }
+
+        return 1f;
+    }
+
     private float? FindMaterialFloat(Material? material, string key) =>
         material != null && FindMaterialValue(material, key) is { } value ? ReadFloat(value) : null;
 
