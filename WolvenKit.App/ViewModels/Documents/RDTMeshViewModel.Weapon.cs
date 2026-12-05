@@ -203,7 +203,8 @@ public partial class RDTMeshViewModel
         _rigRestPoses.Clear();
         IsRendered = false;
         RenderEntitySolo();
-        OnPropertyChanged(nameof(Appearances));
+        // a new list: the same one raised again does not refresh the Appearance box (it kept only the first look)
+        Appearances = [.. Appearances];
 
         if (look != null && Appearances.FirstOrDefault(a => a.Name == look) is { } same)
         {
