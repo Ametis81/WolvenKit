@@ -20,16 +20,29 @@ namespace WolvenKit.Views.Others;
 /// </summary>
 public class WolvenKitViewport3DX : Viewport3DX
 {
-    /// <summary>The modes (swap chain or not) whose adapter was logged this run.</summary>
+    /// <summary>The modes (swap chain or not) whose adapter was logged since the setting last changed.</summary>
     private static readonly bool[] s_adapterLogged = new bool[2];
+    private static bool s_watchingSetting;
     private bool _reported;
     private AppViewModel? _app;
 
     public WolvenKitViewport3DX()
     {
         // render to its own window, without the D3D9Ex / WPF image interop Wine may lack (set before the template)
-        SetCurrentValue(EnableSwapChainRenderingProperty,
-            Locator.Current.GetService<ISettingsManager>()?.UseSwapChainRendering == true);
+        var settings = Locator.Current.GetService<ISettingsManager>();
+        SetCurrentValue(EnableSwapChainRenderingProperty, settings?.UseSwapChainRendering == true);
+        if (settings is not null && !s_watchingSetting)
+        {
+            // switched: the next preview opened logs its adapter again, in the mode it renders with
+            s_watchingSetting = true;
+            settings.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ISettingsManager.UseSwapChainRendering))
+                {
+                    Array.Clear(s_adapterLogged);
+                }
+            };
+        }
 
         RenderExceptionOccurred += (_, e) =>
         {
@@ -130,7 +143,8 @@ public class WolvenKitViewport3DX : Viewport3DX
     }
 
     /// <summary>
-    /// Once per run and mode, after a frame rendered: the adapter and Direct3D level, for reports of preview issues.
+    /// Once per mode (and again after the setting changes), after a frame rendered: the adapter and Direct3D level,
+    /// for reports of preview issues.
     /// </summary>
     private void LogAdapter()
     {
