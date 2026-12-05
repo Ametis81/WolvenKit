@@ -305,6 +305,11 @@ public partial class RDTMeshViewModel
             }
 
             var decalBounds = Bounds(decalModel, decal);
+            // A vehicle's stickers are flat sheets over a curved body: their middle floats up to a
+            // couple of centimeters over it (the radiation signs on the Yaiba's engine covers), and
+            // their corners can dip under a rim. They are paint all the same.
+            var vehicleDecal = IsVehicleDecal(decalGroup.Key);
+            var reach = vehicleDecal ? DecalLeftoverTolerance : DecalPositionTolerance;
             var maps = _decalMaps.GetOrCreateValue(decal);
             var sharedUv = _decalSharedUv.GetOrCreateValue(decal);
             var total = dg.Indices.Length / 3;
@@ -328,7 +333,7 @@ public partial class RDTMeshViewModel
 
                         if (grid != null)
                         {
-                            MapDecalTriangles(dg, sg, grid, out mapped);
+                            MapDecalTriangles(dg, sg, grid, out mapped, null, reach, vehicleDecal);
                         }
 
                         // A gun's two sides often share (mirror) one UV island: a decal drawn into
@@ -408,7 +413,7 @@ public partial class RDTMeshViewModel
                     }
 
                     var only = group.Select(x => x.Triangle).ToHashSet();
-                    MapDecalTriangles(dg, sg, grid, out var wide, only, DecalLeftoverTolerance);
+                    MapDecalTriangles(dg, sg, grid, out var wide, only, DecalLeftoverTolerance, vehicleDecal);
                     foreach (var (t, uv, distance) in wide)
                     {
                         bestFor[t] = (group.Key, uv, distance + 1);
@@ -1277,7 +1282,7 @@ public partial class RDTMeshViewModel
     /// </summary>
     private bool MapDecalTriangles(SurfaceGeometry decal, SurfaceGeometry surface, SurfaceTriangleGrid grid,
         out List<(int Triangle, double[] SurfaceUv, double Distance)> mapped,
-        ICollection<int>? only = null, double tolerance = DecalPositionTolerance)
+        ICollection<int>? only = null, double tolerance = DecalPositionTolerance, bool paint = false)
     {
         mapped = new List<(int, double[], double)>();
         var projected = new Dictionary<int, (int Triangle, double U, double V, double W, double Distance)?>();
@@ -1329,7 +1334,7 @@ public partial class RDTMeshViewModel
             var underCorners = (IsUnderSurface(surface, pa.Value.Triangle, pa.Value.U, pa.Value.V, pa.Value.W, A) ? 1 : 0) +
                         (IsUnderSurface(surface, pb.Value.Triangle, pb.Value.U, pb.Value.V, pb.Value.W, B) ? 1 : 0) +
                         (IsUnderSurface(surface, pc.Value.Triangle, pc.Value.U, pc.Value.V, pc.Value.W, C) ? 1 : 0);
-            if (underCorners >= 2)
+            if (underCorners >= 2 && !paint)
             {
                 continue;
             }
@@ -1564,8 +1569,9 @@ public partial class RDTMeshViewModel
         // Composite format: bump when the bake changes (v2: decal detail resolution; v3: one-sided overlay; v4: alpha above 1, NormalAlphaTex;
         // v5: each texel takes a layer once, no triangle lines; v6: triangles over bends and seams in pieces;
         // v7: only covered texels are taken, transparent atlas parts no longer cut other pieces;
-        // v8: not baked into surfaces facing away from the decal; v9: only those facing against it).
-        var sb = new System.Text.StringBuilder("v9;");
+        // v8: not baked into surfaces facing away from the decal; v9: only those facing against it;
+        // v10: a vehicle's stickers reach 3 cm and over rims).
+        var sb = new System.Text.StringBuilder("v10;");
         void Stamp(string path)
         {
             sb.Append(path).Append('|');
