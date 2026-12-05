@@ -23,16 +23,18 @@ public class WolvenKitViewport3DX : Viewport3DX
     public WolvenKitViewport3DX()
     {
         // render to its own window, without the D3D9Ex / WPF image interop Wine may lack (set before the template)
-        EnableSwapChainRendering = Locator.Current.GetService<ISettingsManager>()?.UseSwapChainRendering == true;
+        SetCurrentValue(EnableSwapChainRenderingProperty,
+            Locator.Current.GetService<ISettingsManager>()?.UseSwapChainRendering == true);
 
         RenderExceptionOccurred += (_, e) =>
         {
             Report(e.Exception);
 
             // instead of the whole exception in the viewport (Helix's text when nobody handles it)
-            MessageText = "3D preview can't render: Direct3D 11 failed (see the log).\n" +
-                          "On Linux / Proton, the prefix needs working Direct3D 11 (DXVK); " +
-                          "try Settings > Display > render to their own window (swap chain).";
+            SetCurrentValue(MessageTextProperty,
+                "3D preview can't render: Direct3D 11 failed (see the log).\n" +
+                "On Linux / Proton, the prefix needs working Direct3D 11 (DXVK); " +
+                "try Settings > Display > render to their own window (swap chain).");
             e.Handled = true;
         };
         OnRendered += (_, _) => LogAdapter();
