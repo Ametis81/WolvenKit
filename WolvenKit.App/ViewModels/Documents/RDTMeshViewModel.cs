@@ -10758,7 +10758,7 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
                             BindName = bindName,
                             SlotName = slotName
                         };
-                        CollectRigRestPose(enc.Name.ToString().NotNull(), rig, enc.Rig.DepotPath.GetResolvedText());
+                        CollectRigRestPose(enc.Name.ToString().NotNull(), rig, enc.Rig.DepotPath.GetResolvedText(), bindName);
                     }
 
                     break;

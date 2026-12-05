@@ -18,25 +18,83 @@ namespace WolvenKit.App.ViewModels.Documents;
 /// </summary>
 public partial class RDTMeshViewModel
 {
-    /// <summary>A rig component's bones at rest, in the model's space (game axes), by bone name.</summary>
+    /// <summary>
+    /// A rig component's bones at rest. One bound to another rig component (a weapon's magazine rig on its base rig)
+    /// takes the bones that rig also has from it, as the game does: the shared w_handgun__mag_std.rig is placed by the
+    /// gun's own rig. In the model's space (game axes), by bone name.
+    /// </summary>
     private sealed class RigRestPose
     {
-        private readonly Dictionary<string, NMatrix> _exact = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, NMatrix> _anyCase = new(StringComparer.OrdinalIgnoreCase);
+        private readonly string[] _names;
+        private readonly int[] _parents;
+        private readonly NMatrix[] _locals;
+        private Dictionary<string, NMatrix>? _exact;
+        private Dictionary<string, NMatrix>? _anyCase;
+        private bool _resolving;
 
-        public RigRestPose(string rigPath) => RigPath = rigPath;
+        public RigRestPose(string rigPath, string? parentRig, string[] names, int[] parents, NMatrix[] locals)
+        {
+            RigPath = rigPath;
+            ParentRig = parentRig;
+            _names = names;
+            _parents = parents;
+            _locals = locals;
+        }
 
         public string RigPath { get; }
 
-        public void Add(string name, NMatrix world)
-        {
-            _exact.TryAdd(name, world);
-            _anyCase.TryAdd(name, world);
-        }
+        /// <summary>The rig component this one is bound to, if any.</summary>
+        public string? ParentRig { get; }
 
         /// <summary>The exact name first: a rig may have "Base" and "base" (av_zetatech_atlus_02__basic_01.rig).</summary>
-        public bool TryGet(string name, out NMatrix world) =>
-            _exact.TryGetValue(name, out world) || _anyCase.TryGetValue(name, out world);
+        public bool TryGet(string name, IReadOnlyDictionary<string, RigRestPose> rigs, out NMatrix world)
+        {
+            Resolve(rigs);
+            world = default;
+            return (_exact?.TryGetValue(name, out world) ?? false) || (_anyCase?.TryGetValue(name, out world) ?? false);
+        }
+
+        /// <summary>A key for the shared geometry: this rig and, when bound to one, its parent's.</summary>
+        public string Key(IReadOnlyDictionary<string, RigRestPose> rigs) =>
+            ParentRig is { } parent && rigs.TryGetValue(parent, out var parentPose) && parentPose != this
+                ? RigPath + ">" + parentPose.Key(rigs)
+                : RigPath;
+
+        private void Resolve(IReadOnlyDictionary<string, RigRestPose> rigs)
+        {
+            if (_exact != null || _resolving)
+            {
+                return;
+            }
+
+            _resolving = true;
+            try
+            {
+                var parentPose = ParentRig is { } parentName && rigs.TryGetValue(parentName, out var p) && p != this ? p : null;
+                var world = new NMatrix[_names.Length];
+                var exact = new Dictionary<string, NMatrix>(StringComparer.Ordinal);
+                var anyCase = new Dictionary<string, NMatrix>(StringComparer.OrdinalIgnoreCase);
+                for (var i = 0; i < _names.Length; i++)
+                {
+                    var parent = _parents[i];
+                    world[i] = parentPose != null && _names[i].Length > 0 && parentPose.TryGet(_names[i], rigs, out var synced)
+                        ? synced
+                        : parent >= 0 && parent < i ? _locals[i] * world[parent] : _locals[i];
+                    if (_names[i].Length > 0)
+                    {
+                        exact.TryAdd(_names[i], world[i]);
+                        anyCase.TryAdd(_names[i], world[i]);
+                    }
+                }
+
+                _anyCase = anyCase;
+                _exact = exact;
+            }
+            finally
+            {
+                _resolving = false;
+            }
+        }
     }
 
     /// <summary>The rest poses of the rig components, by component name (vehicles', props': not characters').</summary>
@@ -60,8 +118,8 @@ public partial class RDTMeshViewModel
         rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) ||
         rigPath.StartsWith(@"ep1\characters\", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Keeps a rig component's rest pose, for the meshes skinned to it.</summary>
-    private void CollectRigRestPose(string componentName, animRig rig, string? rigPath)
+    /// <summary>Keeps a rig component's rest pose (and the rig component it is bound to), for the meshes skinned to it.</summary>
+    private void CollectRigRestPose(string componentName, animRig rig, string? rigPath, string? bindName)
     {
         if (string.IsNullOrEmpty(rigPath) || IsCharacterRig(rigPath))
         {
@@ -70,26 +128,23 @@ public partial class RDTMeshViewModel
         }
 
         var count = Math.Min(rig.BoneNames.Count, Math.Min(rig.BoneTransforms.Count, rig.BoneParentIndexes.Count));
-        var world = new NMatrix[count];
-        var pose = new RigRestPose(rigPath);
+        var names = new string[count];
+        var parents = new int[count];
+        var locals = new NMatrix[count];
         for (var i = 0; i < count; i++)
         {
             var t = rig.BoneTransforms[i];
-            var local =
+            locals[i] =
                 NMatrix.CreateScale((float)t.Scale.X, (float)t.Scale.Y, (float)t.Scale.Z) *
                 NMatrix.CreateFromQuaternion(NQuaternion.Normalize(new NQuaternion(
                     (float)t.Rotation.I, (float)t.Rotation.J, (float)t.Rotation.K, (float)t.Rotation.R))) *
                 NMatrix.CreateTranslation((float)t.Translation.X, (float)t.Translation.Y, (float)t.Translation.Z);
-            var parent = (int)rig.BoneParentIndexes[i];
-            world[i] = parent >= 0 && parent < i ? local * world[parent] : local;
-
-            if (rig.BoneNames[i].GetResolvedText() is { Length: > 0 } name)
-            {
-                pose.Add(name, world[i]);
-            }
+            parents[i] = (int)rig.BoneParentIndexes[i];
+            names[i] = rig.BoneNames[i].GetResolvedText() ?? "";
         }
 
-        _rigRestPoses[componentName] = pose;
+        var parentRig = string.IsNullOrEmpty(bindName) || bindName == componentName ? null : bindName;
+        _rigRestPoses[componentName] = new RigRestPose(rigPath, parentRig, names, parents, locals);
     }
 
     /// <summary>
@@ -109,7 +164,7 @@ public partial class RDTMeshViewModel
         for (var b = 0; b < corrections.Length; b++)
         {
             corrections[b] = NMatrix.Identity;
-            if (mesh.BoneNames[b].GetResolvedText() is not { Length: > 0 } name || !rest.TryGet(name, out var world))
+            if (mesh.BoneNames[b].GetResolvedText() is not { Length: > 0 } name || !rest.TryGet(name, _rigRestPoses, out var world))
             {
                 continue;
             }
@@ -125,7 +180,7 @@ public partial class RDTMeshViewModel
             moved = true;
         }
 
-        return moved ? (corrections, rest.RigPath) : null;
+        return moved ? (corrections, rest.Key(_rigRestPoses)) : null;
     }
 
     private static NMatrix ToNMatrix(CMatrix m) => new(
