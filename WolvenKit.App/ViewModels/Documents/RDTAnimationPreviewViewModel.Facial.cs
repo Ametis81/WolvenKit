@@ -55,14 +55,7 @@ public partial class RDTAnimationPreviewViewModel
 
             // the setup's bone and track indices are its own rig's: matched to this rig by name
             var setupRig = Parent.GetFileFromDepotPathOrCache(setup.Rig.DepotPath)?.RootChunk as Types.animRig ?? rig;
-            var jointIndices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; i < _joints.Length; i++)
-            {
-                if (_joints[i].Name is { } name)
-                {
-                    jointIndices.TryAdd(name, i);
-                }
-            }
+            var jointIndices = new JointIndex(_joints.Select(j => j.Name));
 
             var trackIndices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < _trackNames.Length; i++)
