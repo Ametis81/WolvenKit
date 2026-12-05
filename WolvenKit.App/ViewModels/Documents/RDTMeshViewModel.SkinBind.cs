@@ -20,8 +20,9 @@ public partial class RDTMeshViewModel
 {
     /// <summary>
     /// A rig component's bones at rest. One bound to another rig component (a weapon's magazine rig on its base rig)
-    /// takes the bones that rig also has from it, as the game does: the shared w_handgun__mag_std.rig is placed by the
-    /// gun's own rig. In the model's space (game axes), by bone name.
+    /// takes the bones that rig also has from it, and its root "&lt;part&gt;_plug" sits on that rig's "&lt;part&gt;_slot",
+    /// as the game puts a weapon's parts together: the shared w_handgun__mag_std.rig (root mag_plug, its meshes made
+    /// around the origin) goes onto the Lexington's mag_slot. In the model's space (game axes), by bone name.
     /// </summary>
     private sealed class RigRestPose
     {
@@ -77,9 +78,24 @@ public partial class RDTMeshViewModel
                 for (var i = 0; i < _names.Length; i++)
                 {
                     var parent = _parents[i];
-                    world[i] = parentPose != null && _names[i].Length > 0 && parentPose.TryGet(_names[i], rigs, out var synced)
-                        ? synced
-                        : parent >= 0 && parent < i ? _locals[i] * world[parent] : _locals[i];
+                    if (parentPose != null && _names[i].Length > 0 && parentPose.TryGet(_names[i], rigs, out var synced))
+                    {
+                        world[i] = synced;
+                    }
+                    else if (parent >= 0 && parent < i)
+                    {
+                        world[i] = _locals[i] * world[parent];
+                    }
+                    else if (parentPose != null &&
+                             _names[i].EndsWith("_plug", StringComparison.OrdinalIgnoreCase) &&
+                             parentPose.TryGet(_names[i][..^"_plug".Length] + "_slot", rigs, out var slot))
+                    {
+                        world[i] = _locals[i] * slot;
+                    }
+                    else
+                    {
+                        world[i] = _locals[i];
+                    }
                     if (_names[i].Length > 0)
                     {
                         exact.TryAdd(_names[i], world[i]);
