@@ -20,29 +20,16 @@ namespace WolvenKit.Views.Others;
 /// </summary>
 public class WolvenKitViewport3DX : Viewport3DX
 {
-    /// <summary>The modes (swap chain or not) whose adapter was logged since the setting last changed.</summary>
+    /// <summary>The modes (swap chain or not) whose adapter was logged since a preview last switched to them.</summary>
     private static readonly bool[] s_adapterLogged = new bool[2];
-    private static bool s_watchingSetting;
+    private readonly ISettingsManager? _settings = Locator.Current.GetService<ISettingsManager>();
     private bool _reported;
     private AppViewModel? _app;
 
     public WolvenKitViewport3DX()
     {
         // render to its own window, without the D3D9Ex / WPF image interop Wine may lack (set before the template)
-        var settings = Locator.Current.GetService<ISettingsManager>();
-        SetCurrentValue(EnableSwapChainRenderingProperty, settings?.UseSwapChainRendering == true);
-        if (settings is not null && !s_watchingSetting)
-        {
-            // switched: the next preview opened logs its adapter again, in the mode it renders with
-            s_watchingSetting = true;
-            settings.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(ISettingsManager.UseSwapChainRendering))
-                {
-                    Array.Clear(s_adapterLogged);
-                }
-            };
-        }
+        SetCurrentValue(EnableSwapChainRenderingProperty, _settings?.UseSwapChainRendering == true);
 
         RenderExceptionOccurred += (_, e) =>
         {
@@ -57,21 +44,24 @@ public class WolvenKitViewport3DX : Viewport3DX
         };
         OnRendered += (_, _) => LogAdapter();
 
-        // a swap chain draws its own window over everything WPF draws in this one: hidden while the home page
-        // (settings) or a dialog is shown over it
+        // while shown: follows the setting (a preview that stays open, File Information's, switches too), and in
+        // swap chain mode hides under the home page (settings) or a dialog, which its own window would draw over
         Loaded += (_, _) =>
         {
-            if (!EnableSwapChainRendering || _app is not null)
+            if (_app is null && Locator.Current.GetService<AppViewModel>() is { } app)
             {
-                return;
+                _app = app;
+                _app.PropertyChanged += OnAppPropertyChanged;
             }
 
-            _app = Locator.Current.GetService<AppViewModel>();
-            if (_app is not null)
+            if (_settings is not null)
             {
-                _app.PropertyChanged += OnAppPropertyChanged;
-                UpdateCovered();
+                _settings.PropertyChanged -= OnSettingsChanged;
+                _settings.PropertyChanged += OnSettingsChanged;
             }
+
+            FollowSetting();
+            UpdateCovered();
         };
         Unloaded += (_, _) =>
         {
@@ -79,6 +69,11 @@ public class WolvenKitViewport3DX : Viewport3DX
             {
                 _app.PropertyChanged -= OnAppPropertyChanged;
                 _app = null;
+            }
+
+            if (_settings is not null)
+            {
+                _settings.PropertyChanged -= OnSettingsChanged;
             }
         };
     }
@@ -91,9 +86,39 @@ public class WolvenKitViewport3DX : Viewport3DX
         }
     }
 
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ISettingsManager.UseSwapChainRendering))
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                FollowSetting();
+                UpdateCovered();
+            }));
+        }
+    }
+
+    /// <summary>Switches the render host when the setting differs from how this preview renders.</summary>
+    private void FollowSetting()
+    {
+        var wanted = _settings?.UseSwapChainRendering == true;
+        if (wanted == EnableSwapChainRendering || Template is null)
+        {
+            return;
+        }
+
+        SetCurrentValue(EnableSwapChainRenderingProperty, wanted);
+
+        // Helix builds its render host when the template is applied: again, now in the other mode
+        OnApplyTemplate();
+        s_adapterLogged[wanted ? 1 : 0] = false;
+    }
+
     private void UpdateCovered() =>
         SetCurrentValue(VisibilityProperty,
-            _app is { IsOverlayShown: true } or { IsDialogShown: true } ? Visibility.Hidden : Visibility.Visible);
+            EnableSwapChainRendering && _app is { IsOverlayShown: true } or { IsDialogShown: true }
+                ? Visibility.Hidden
+                : Visibility.Visible);
 
     /// <summary>Whether Direct3D renders here: false after a render error (Helix removed its host).</summary>
     public bool CanRender => RenderContext is not null;

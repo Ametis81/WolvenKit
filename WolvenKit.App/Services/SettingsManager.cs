@@ -242,7 +242,7 @@ public partial class SettingsManager : ObservableObject, ISettingsManager
     #region Display
 
     [Display(Name = "3D previews: render to their own window (swap chain)",
-        Description = "Try this when 3D previews stay empty or say Direct3D failed, e.g. on Linux / Proton: the previews then skip the WPF image interop. The preview then draws over WPF content on top of it (it hides while settings or a dialog are open). Leave off when previews work. Takes effect for previews opened afterwards.",
+        Description = "Try this when 3D previews stay empty or say Direct3D failed, e.g. on Linux / Proton: the previews then skip the WPF image interop. The preview then draws over WPF content on top of it (it hides while settings or a dialog are open). Leave off when previews work. Open previews switch when this changes.",
         GroupName = "Display")]
     [ObservableProperty]
     private bool _useSwapChainRendering;
