@@ -86,7 +86,7 @@ public partial class RDTMeshViewModel
 
     [ObservableProperty] private bool _isWeaponSectionExpanded = true;
 
-    /// <summary>The preview is of a weapon's entity (its records are being looked for or were found).</summary>
+    /// <summary>The preview is of a weapon's entity: weapon records were found for it (else no weapon section).</summary>
     [ObservableProperty] private bool _isWeapon;
 
     private bool _fillingWeaponSlots;
@@ -115,8 +115,6 @@ public partial class RDTMeshViewModel
         }
 
         _weaponLookedFor = true;
-        IsWeapon = true;
-        WeaponStatus = "Looking for the weapon records that use this entity...";
         _ = LookForWeaponPartsAsync(path);
     }
 
@@ -130,20 +128,23 @@ public partial class RDTMeshViewModel
         catch (Exception ex)
         {
             _loggerService.Error(ex);
-            WeaponStatus = "The weapon's parts could not be read (see the log)";
             return;
         }
 
+        // not a weapon (or the TweakDB not loaded yet): no weapon section
         if (presets.Count == 0)
         {
-            WeaponStatus = s_weaponsByResource == null
-                ? "The TweakDB is not loaded yet: reopen the preview once it is"
-                : "No weapon record uses this entity";
+            if (s_weaponsByResource == null)
+            {
+                _loggerService.Info("Entity preview: the TweakDB is not loaded yet, so the weapon's parts can't be shown; reopen the preview once it is");
+            }
+
             return;
         }
 
         WeaponStatus = null;
         WeaponPresets = presets;
+        IsWeapon = true;
         // the record named after the weapon's default look first (Preset_..._Default)
         SelectedWeaponPreset = presets.FirstOrDefault(p => p.Record.EndsWith("_Default", StringComparison.OrdinalIgnoreCase)) ??
                                presets[0];
