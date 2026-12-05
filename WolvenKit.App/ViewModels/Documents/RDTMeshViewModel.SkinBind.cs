@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using WolvenKit.Modkit.RED4.GeneralStructs;
+using WolvenKit.RED4.Types;
+using NMatrix = System.Numerics.Matrix4x4;
+using NQuaternion = System.Numerics.Quaternion;
+using NVector3 = System.Numerics.Vector3;
+using NVector4 = System.Numerics.Vector4;
+
+namespace WolvenKit.App.ViewModels.Documents;
+
+/// <summary>
+/// Skinned meshes whose bind pose is not their rig's rest pose. The game skins every vertex to the rig, so such a part
+/// shows where the rig puts it; the preview draws the vertices as stored, which leaves it somewhere else. The Atlus AV's
+/// decals (av_zetatech_atlus__ext01_body_decals_ncpd.mesh) were stored with "base" at (0, -1.07, -1.21), 1.6 m away from
+/// the rig's: they hung under the hull. Such meshes are moved to the rig's rest pose, as the game shows them.
+/// Characters' rigs are left alone: their meshes are bound as their rigs stand.
+/// </summary>
+public partial class RDTMeshViewModel
+{
+    /// <summary>A rig component's bones at rest, in the model's space (game axes), by bone name.</summary>
+    private sealed class RigRestPose
+    {
+        private readonly Dictionary<string, NMatrix> _exact = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, NMatrix> _anyCase = new(StringComparer.OrdinalIgnoreCase);
+
+        public RigRestPose(string rigPath) => RigPath = rigPath;
+
+        public string RigPath { get; }
+
+        public void Add(string name, NMatrix world)
+        {
+            _exact.TryAdd(name, world);
+            _anyCase.TryAdd(name, world);
+        }
+
+        /// <summary>The exact name first: a rig may have "Base" and "base" (av_zetatech_atlus_02__basic_01.rig).</summary>
+        public bool TryGet(string name, out NMatrix world) =>
+            _exact.TryGetValue(name, out world) || _anyCase.TryGetValue(name, out world);
+    }
+
+    /// <summary>The rest poses of the rig components, by component name (vehicles', props': not characters').</summary>
+    private readonly Dictionary<string, RigRestPose> _rigRestPoses = new();
+
+    /// <summary>The preview's axes (Y up) to the game's (Z up), row vectors: (x, y, z) -> (x, -z, y).</summary>
+    private static readonly NMatrix s_previewToGame = new(
+        1, 0, 0, 0,
+        0, 0, 1, 0,
+        0, -1, 0, 0,
+        0, 0, 0, 1);
+
+    /// <summary>The game's axes to the preview's: (x, y, z) -> (x, z, -y).</summary>
+    private static readonly NMatrix s_gameToPreview = new(
+        1, 0, 0, 0,
+        0, 0, -1, 0,
+        0, 1, 0, 0,
+        0, 0, 0, 1);
+
+    private static bool IsCharacterRig(string rigPath) =>
+        rigPath.StartsWith(@"base\characters\", StringComparison.OrdinalIgnoreCase) ||
+        rigPath.StartsWith(@"ep1\characters\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Keeps a rig component's rest pose, for the meshes skinned to it.</summary>
+    private void CollectRigRestPose(string componentName, animRig rig, string? rigPath)
+    {
+        if (string.IsNullOrEmpty(rigPath) || IsCharacterRig(rigPath))
+        {
+            _rigRestPoses.Remove(componentName);
+            return;
+        }
+
+        var count = Math.Min(rig.BoneNames.Count, Math.Min(rig.BoneTransforms.Count, rig.BoneParentIndexes.Count));
+        var world = new NMatrix[count];
+        var pose = new RigRestPose(rigPath);
+        for (var i = 0; i < count; i++)
+        {
+            var t = rig.BoneTransforms[i];
+            var local =
+                NMatrix.CreateScale((float)t.Scale.X, (float)t.Scale.Y, (float)t.Scale.Z) *
+                NMatrix.CreateFromQuaternion(NQuaternion.Normalize(new NQuaternion(
+                    (float)t.Rotation.I, (float)t.Rotation.J, (float)t.Rotation.K, (float)t.Rotation.R))) *
+                NMatrix.CreateTranslation((float)t.Translation.X, (float)t.Translation.Y, (float)t.Translation.Z);
+            var parent = (int)rig.BoneParentIndexes[i];
+            world[i] = parent >= 0 && parent < i ? local * world[parent] : local;
+
+            if (rig.BoneNames[i].GetResolvedText() is { Length: > 0 } name)
+            {
+                pose.Add(name, world[i]);
+            }
+        }
+
+        _rigRestPoses[componentName] = pose;
+    }
+
+    /// <summary>
+    /// What moves each of a mesh's bones from its bind pose to its rig's rest pose (in the preview's axes), and the rig
+    /// it is for (part of the shared geometry's key); null where the mesh is bound as its rig stands, or has no rig.
+    /// </summary>
+    private (NMatrix[] Corrections, string Rig)? SkinBindCorrections(CMesh mesh, string? skinName)
+    {
+        if (skinName is null || !_rigRestPoses.TryGetValue(skinName, out var rest) ||
+            mesh.BoneNames.Count == 0 || mesh.BoneRigMatrices.Count < mesh.BoneNames.Count)
+        {
+            return null;
+        }
+
+        var corrections = new NMatrix[mesh.BoneNames.Count];
+        var moved = false;
+        for (var b = 0; b < corrections.Length; b++)
+        {
+            corrections[b] = NMatrix.Identity;
+            if (mesh.BoneNames[b].GetResolvedText() is not { Length: > 0 } name || !rest.TryGet(name, out var world))
+            {
+                continue;
+            }
+
+            // the bind matrix takes a vertex from the mesh's space to the bone's, the rest pose from there to the model's
+            var correction = ToNMatrix(mesh.BoneRigMatrices[b]) * world;
+            if (IsNearIdentity(correction))
+            {
+                continue;
+            }
+
+            corrections[b] = s_previewToGame * correction * s_gameToPreview;
+            moved = true;
+        }
+
+        return moved ? (corrections, rest.RigPath) : null;
+    }
+
+    private static NMatrix ToNMatrix(CMatrix m) => new(
+        m.X.X, m.X.Y, m.X.Z, m.X.W,
+        m.Y.X, m.Y.Y, m.Y.Z, m.Y.W,
+        m.Z.X, m.Z.Y, m.Z.Z, m.Z.W,
+        m.W.X, m.W.Y, m.W.Z, m.W.W);
+
+    /// <summary>Within a millimeter and a thousandth of the identity (rounding of the stored matrices).</summary>
+    private static bool IsNearIdentity(NMatrix m)
+    {
+        var d = m - NMatrix.Identity;
+        return Math.Abs(d.M11) < 1e-3f && Math.Abs(d.M12) < 1e-3f && Math.Abs(d.M13) < 1e-3f &&
+               Math.Abs(d.M21) < 1e-3f && Math.Abs(d.M22) < 1e-3f && Math.Abs(d.M23) < 1e-3f &&
+               Math.Abs(d.M31) < 1e-3f && Math.Abs(d.M32) < 1e-3f && Math.Abs(d.M33) < 1e-3f &&
+               Math.Abs(d.M41) < 1e-3f && Math.Abs(d.M42) < 1e-3f && Math.Abs(d.M43) < 1e-3f;
+    }
+
+    /// <summary>Moves a submesh's vertices by their bones' corrections, weighted (positions, normals, tangents).</summary>
+    private static void ApplySkinBindCorrections(RawMeshContainer mesh, NMatrix[] corrections)
+    {
+        if (mesh.positions is not { } positions || mesh.boneindices is not { } bones || mesh.weights is not { } weights ||
+            mesh.weightCount == 0)
+        {
+            return;
+        }
+
+        var influences = (int)Math.Min(mesh.weightCount, (uint)Math.Min(bones.GetLength(1), weights.GetLength(1)));
+        var count = Math.Min(positions.Length, bones.GetLength(0));
+        for (var i = 0; i < count; i++)
+        {
+            var blend = new NMatrix();
+            var total = 0f;
+            for (var k = 0; k < influences; k++)
+            {
+                var weight = weights[i, k];
+                if (weight <= 0)
+                {
+                    continue;
+                }
+
+                var bone = bones[i, k];
+                blend += (bone < corrections.Length ? corrections[bone] : NMatrix.Identity) * weight;
+                total += weight;
+            }
+
+            if (total <= 0)
+            {
+                continue;
+            }
+
+            blend *= 1f / total;
+            positions[i] = NVector3.Transform(positions[i], blend);
+            if (mesh.normals is { } normals && i < normals.Length)
+            {
+                normals[i] = NVector3.Normalize(NVector3.TransformNormal(normals[i], blend));
+            }
+
+            if (mesh.tangents is { } tangents && i < tangents.Length)
+            {
+                var t = tangents[i];
+                var direction = NVector3.Normalize(NVector3.TransformNormal(new NVector3(t.X, t.Y, t.Z), blend));
+                tangents[i] = new NVector4(direction, t.W);
+            }
+        }
+    }
+}
