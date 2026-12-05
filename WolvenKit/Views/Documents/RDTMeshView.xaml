@@ -84,7 +84,7 @@
         </StackPanel>
 
         <others:WolvenKitViewport3DX
-            Name="hxViewport"
+            x:Name="hxViewport"
             Grid.Row="0"
             Grid.Column="0"
             IsEnabled="{Binding IsLoaded}"

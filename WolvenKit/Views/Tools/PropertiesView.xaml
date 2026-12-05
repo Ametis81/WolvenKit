@@ -410,7 +410,7 @@
                         Name="ViewportBorder"
                         Background="{DynamicResource ContentBackground}">
                         <others:WolvenKitViewport3DX
-                            Name="hxViewport"
+                            x:Name="hxViewport"
                             BackgroundColor="{DynamicResource WolvenKitViewportBackgroundColor}"
                             Camera="{Binding Camera}"
                             CoordinateSystemLabelForeground="White"
