@@ -116,6 +116,12 @@ public partial class SettingsManager : ObservableObject, ISettingsManager
             ? dto.ToSettingsManager()
             : new SettingsManager();
 
+        // a first start under Wine / Proton: 3D previews only show in swap chain mode there (#2996)
+        if (dto == null && WolvenKit.App.Helpers.WineHelper.IsWine)
+        {
+            settings.UseSwapChainRendering = true;
+        }
+
         settings._isLoaded = true;
 
         if (dto?.IsDirty == true)
