@@ -453,6 +453,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         }
 
         _world = new NMatrix[_joints.Length];
+        _followJoint = -2;
         _worldDone = new bool[_joints.Length];
         // parents come first in the game's rigs; a helper's children are helpers too, except the trajectory's: some
         // rigs hang the whole body under it (a motorbike's Root -> Trajectory -> Base -> ...)
@@ -746,6 +747,7 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
         HelperPoints = ShowHelperBones && helperPoints.Count > 0 ? new PointGeometry3D { Positions = helperPoints } : null;
 
         SkinBody();
+        FollowCamera();
 
         var frames = (int)Math.Round(Duration * FramesPerSecond);
         var frame = (int)Math.Round(Time * FramesPerSecond);

@@ -290,6 +290,9 @@ namespace WolvenKit.Views.Documents
                 case Key.E when !shift:
                     _viewModel.JumpToEvent(1);
                     break;
+                case Key.F when !shift:
+                    FrameCharacter();
+                    break;
                 default:
                     return;
             }
@@ -306,6 +309,128 @@ namespace WolvenKit.Views.Documents
                     hxViewport.Focus();
                 }
             }, DispatcherPriority.Input);
+
+        private void StandardView_OnClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { Tag: string view })
+            {
+                return;
+            }
+
+            // the preview's axes: Y up, the character facing -Z (the game's +Y)
+            var up = new System.Windows.Media.Media3D.Vector3D(0, 1, 0);
+            System.Windows.Media.Media3D.Vector3D? look;
+            switch (view)
+            {
+                case "Front":
+                    look = new(0, 0, 1);
+                    break;
+                case "Back":
+                    look = new(0, 0, -1);
+                    break;
+                case "Left":
+                    look = new(1, 0, 0);
+                    break;
+                case "Right":
+                    look = new(-1, 0, 0);
+                    break;
+                case "Top":
+                    look = new(0, -1, 0);
+                    up = new(0, 0, -1);
+                    break;
+                case "ThreeQuarter":
+                    // each click goes on around: front-right, front-left, back-left, back-right
+                    var corner = _threeQuarterCorner;
+                    _threeQuarterCorner = (corner + 1) % s_threeQuarterCorners.Length;
+                    var (x, z, label) = s_threeQuarterCorners[corner];
+                    look = new(x, -0.35, z);
+                    if (sender is Button button)
+                    {
+                        _threeQuarterButton = button;
+                        button.SetCurrentValue(ContentControl.ContentProperty, label);
+                    }
+
+                    break;
+                default:
+                    // Frame: from the current side
+                    look = null;
+                    up = default;
+                    break;
+            }
+
+            if (view is not ("ThreeQuarter" or "Frame"))
+            {
+                _threeQuarterCorner = 0;
+                _threeQuarterButton?.SetCurrentValue(ContentControl.ContentProperty, "3/4");
+            }
+
+            FrameCharacter(look, look is null ? null : up);
+        }
+
+        private int _threeQuarterCorner;
+        private Button _threeQuarterButton;
+
+        /// <summary>Look direction (x, z) and button label of the 3/4 views, in click order.</summary>
+        private static readonly (double X, double Z, string Label)[] s_threeQuarterCorners =
+        [
+            (-0.6, 1, "3/4 FR"),
+            (0.6, 1, "3/4 FL"),
+            (0.6, -1, "3/4 BL"),
+            (-0.6, -1, "3/4 BR"),
+        ];
+
+        /// <summary>
+        /// The camera on the character as it stands now (body, else skeleton), from the given side or the current one,
+        /// so its bounding sphere fills the view.
+        /// </summary>
+        private void FrameCharacter(
+            System.Windows.Media.Media3D.Vector3D? direction = null,
+            System.Windows.Media.Media3D.Vector3D? upDirection = null)
+        {
+            if (_viewModel?.Camera is not HelixToolkit.Wpf.SharpDX.ProjectionCamera camera)
+            {
+                return;
+            }
+
+            var bounds = _viewModel.CharacterBounds();
+            if (bounds.IsEmpty || bounds.SizeX + bounds.SizeY + bounds.SizeZ <= 0)
+            {
+                hxViewport.ZoomExtents();
+                return;
+            }
+
+            var center = new System.Windows.Media.Media3D.Point3D(
+                bounds.X + bounds.SizeX / 2, bounds.Y + bounds.SizeY / 2, bounds.Z + bounds.SizeZ / 2);
+            var radius = 0.5 * Math.Sqrt(bounds.SizeX * bounds.SizeX + bounds.SizeY * bounds.SizeY + bounds.SizeZ * bounds.SizeZ);
+
+            var look = direction ?? camera.LookDirection;
+            var up = upDirection ?? camera.UpDirection;
+            if (look.LengthSquared < 1e-12)
+            {
+                return;
+            }
+
+            look.Normalize();
+            var aspect = hxViewport.ActualWidth / Math.Max(1.0, hxViewport.ActualHeight);
+            var distance = radius * 3;
+            if (camera is HelixToolkit.Wpf.SharpDX.PerspectiveCamera perspective)
+            {
+                // Helix's FieldOfView is horizontal: the sphere fits the narrower of the two
+                var halfH = perspective.FieldOfView * Math.PI / 360.0;
+                var halfV = Math.Atan(Math.Tan(halfH) / aspect);
+                distance = radius / Math.Sin(Math.Min(halfH, halfV));
+            }
+
+            // the camera and Helix's own copy of it, as the mesh preview places them
+            var lookVector = look * distance;
+            var position = center - lookVector;
+            camera.AnimateTo(position, lookVector, up, 0);
+            camera.CameraInternal.AnimateTo(
+                new((float)position.X, (float)position.Y, (float)position.Z),
+                new((float)lookVector.X, (float)lookVector.Y, (float)lookVector.Z),
+                new((float)up.X, (float)up.Y, (float)up.Z),
+                0);
+        }
 
         // after the new geometry is in the viewport
         private void OnFitRequested(object sender, EventArgs e) =>

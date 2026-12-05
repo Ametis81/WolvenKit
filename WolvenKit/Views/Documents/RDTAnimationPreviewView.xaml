@@ -572,6 +572,44 @@
                         IsHitTestVisible="False" />
                 </hx:Viewport3DX>
 
+                <!-- the camera: look at the character from a side, frame it, follow it -->
+                <StackPanel
+                    Margin="{DynamicResource WolvenKitMarginSmall}"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Orientation="Horizontal">
+                    <StackPanel.Resources>
+                        <Style BasedOn="{StaticResource {x:Type Button}}" TargetType="Button">
+                            <Setter Property="Margin" Value="0,0,2,0" />
+                            <Setter Property="Padding" Value="6,1" />
+                            <Setter Property="Focusable" Value="False" />
+                        </Style>
+                    </StackPanel.Resources>
+                    <Button Tag="Front" Click="StandardView_OnClick" Content="Front" ToolTip="Look at the character's front and frame it" />
+                    <Button Tag="Back" Click="StandardView_OnClick" Content="Back" ToolTip="Look at the character's back and frame it" />
+                    <Button Tag="Left" Click="StandardView_OnClick" Content="Left" ToolTip="Look from the character's left and frame it" />
+                    <Button Tag="Right" Click="StandardView_OnClick" Content="Right" ToolTip="Look from the character's right and frame it" />
+                    <Button Tag="Top" Click="StandardView_OnClick" Content="Top" ToolTip="Look from above and frame the character" />
+                    <Button
+                        MinWidth="48"
+                        Tag="ThreeQuarter"
+                        Click="StandardView_OnClick"
+                        Content="3/4"
+                        ToolTip="Three-quarter view, slightly from above. Click again to go around: front-right (FR), front-left (FL), back-left (BL), back-right (BR)" />
+                    <Button
+                        Margin="6,0,2,0"
+                        Tag="Frame"
+                        Click="StandardView_OnClick"
+                        Content="Frame"
+                        ToolTip="Frame the character as it stands now, from the current side (F)" />
+                    <ToggleButton
+                        Padding="6,1"
+                        Focusable="False"
+                        Content="Follow"
+                        IsChecked="{Binding FollowCharacter}"
+                        ToolTip="The camera moves along with the character on the ground, as root motion carries it away (walks, runs, getting out of a car)" />
+                </StackPanel>
+
                 <!-- keyboard shortcuts, as a reminder; the "?" button shows / hides them -->
                 <ToggleButton
                     Margin="{DynamicResource WolvenKitMarginSmall}"
@@ -615,6 +653,7 @@
                             <RowDefinition />
                             <RowDefinition />
                             <RowDefinition />
+                            <RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="SemiBold" Text="Space" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Margin="10,1,0,1" Text="play / pause" />
@@ -630,6 +669,8 @@
                         <TextBlock Grid.Row="5" Grid.Column="1" Margin="10,1,0,1" Text="clear the range's start / end" />
                         <TextBlock Grid.Row="6" Grid.Column="0" FontWeight="SemiBold" Text="Q / E" />
                         <TextBlock Grid.Row="6" Grid.Column="1" Margin="10,1,0,1" Text="previous / next event" />
+                        <TextBlock Grid.Row="7" Grid.Column="0" FontWeight="SemiBold" Text="F" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Margin="10,1,0,1" Text="frame the character" />
                     </Grid>
                 </Border>
 
