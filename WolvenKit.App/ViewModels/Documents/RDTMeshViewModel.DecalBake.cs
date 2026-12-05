@@ -438,8 +438,10 @@ public partial class RDTMeshViewModel
             // A raised decal (Kerry's neck wires: strips standing a few mm off the skin) is real
             // relief, not paint: part of it baked flat into the skin and the rest drawn as its own
             // mesh tears it apart. A flat decal hugs its surface; when a good share of this one
-            // stands off it, the decal is drawn whole as its own mesh.
-            if (bestFor.Count > 0)
+            // stands off it, the decal is drawn whole as its own mesh. Not a vehicle's stickers:
+            // they float a couple of millimeters over the paint and are paint all the same
+            // (stickers_yaiba on the Yaiba Kusanagi, 2 mm up).
+            if (bestFor.Count > 0 && !IsVehicleDecal(decalGroup.Key))
             {
                 // the score is distance + whole-number penalties
                 var raised = bestFor.Values.Count(x => x.Score - Math.Floor(x.Score) > DecalRaisedHeight);
@@ -806,6 +808,11 @@ public partial class RDTMeshViewModel
         var (bd, _, _) = GetMaterialFilePathsFromCache(name);
         return File.Exists(bd) || DecalAlpha(raw, "NormalAlpha") > 0f;
     }
+
+    /// <summary>A vehicle's decal (vehicle_mesh_decal: stickers, logos), always paint on the body.</summary>
+    private bool IsVehicleDecal(string name) =>
+        TryGetRawMaterial(name, out var raw) && raw != null &&
+        GetTemplateFileName(raw).StartsWith("vehicle_mesh_decal", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>An opaque, baked (PNG) surface a decal can be blended into.</summary>
     private bool IsDecalSurface(SubmeshComponent sm)
