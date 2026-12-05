@@ -487,6 +487,49 @@ public partial class RDTAnimationPreviewViewModel
         }
     }
 
+    /// <summary>
+    /// The rig's joints by name: the exact name first, else one that differs only in case. A rig may have both (the
+    /// Atlus AV's av_zetatech_atlus_02__basic_01.rig: Base, and base under it with the body turned), and a mesh bound to
+    /// "base" must not get "Base".
+    /// </summary>
+    private sealed class JointIndex : IReadOnlyDictionary<string, int>
+    {
+        private readonly Dictionary<string, int> _exact = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _anyCase = new(StringComparer.OrdinalIgnoreCase);
+
+        public JointIndex(IEnumerable<string?> names)
+        {
+            var i = 0;
+            foreach (var name in names)
+            {
+                if (name is { Length: > 0 })
+                {
+                    _exact.TryAdd(name, i);
+                    _anyCase.TryAdd(name, i);
+                }
+
+                i++;
+            }
+        }
+
+        public int this[string key] => TryGetValue(key, out var value) ? value : throw new KeyNotFoundException(key);
+
+        public IEnumerable<string> Keys => _exact.Keys;
+
+        public IEnumerable<int> Values => _exact.Values;
+
+        public int Count => _exact.Count;
+
+        public bool ContainsKey(string key) => _exact.ContainsKey(key) || _anyCase.ContainsKey(key);
+
+        public bool TryGetValue(string key, out int value) =>
+            _exact.TryGetValue(key, out value) || _anyCase.TryGetValue(key, out value);
+
+        public IEnumerator<KeyValuePair<string, int>> GetEnumerator() => _exact.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     /// <summary>Skins the shown parts to the rig.</summary>
     private async Task BuildBodyAsync()
     {
@@ -494,11 +537,7 @@ public partial class RDTAnimationPreviewViewModel
         var shownParts = BodyParts.Where(p => p.IsVisible && p.Mesh is not null).ToList();
         var missing = BodyParts.Where(p => p.Mesh is null).Select(p => p.Name).ToList();
 
-        var jointIndices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < _joints.Length; i++)
-        {
-            jointIndices.TryAdd(_joints[i].Name ?? "", i);
-        }
+        var jointIndices = new JointIndex(_joints.Select(j => j.Name));
 
         try
         {
