@@ -570,7 +570,31 @@
                         Color="#FFFFA040"
                         Size="5,5"
                         IsHitTestVisible="False" />
+
+                    <!-- the bone picked with a click -->
+                    <hx:PointGeometryModel3D
+                        Geometry="{Binding SelectedJointPoint}"
+                        IsRendering="{Binding ShowSkeleton}"
+                        Color="#FF40E0FF"
+                        Size="10,10"
+                        IsHitTestVisible="False" />
                 </hx:Viewport3DX>
+
+                <!-- the picked bone: name and transform on the current frame (Esc lets it go) -->
+                <Border
+                    Margin="8,38,8,8"
+                    Padding="8,6"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="#80000000"
+                    CornerRadius="3"
+                    Visibility="{Binding HasSelectedJoint, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock
+                        FontSize="11"
+                        Foreground="#FFD0D0D0"
+                        Text="{Binding SelectedJointInfo}"
+                        ToolTip="The bone picked with a click: local position and rotation relative to its parent, and its position in the model, in the game's axes (Z up). Esc or a click on empty space lets it go." />
+                </Border>
 
                 <!-- the camera: look at the character from a side, frame it, follow it -->
                 <StackPanel
@@ -654,6 +678,7 @@
                             <RowDefinition />
                             <RowDefinition />
                             <RowDefinition />
+                            <RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="SemiBold" Text="Space" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Margin="10,1,0,1" Text="play / pause" />
@@ -671,6 +696,8 @@
                         <TextBlock Grid.Row="6" Grid.Column="1" Margin="10,1,0,1" Text="previous / next event" />
                         <TextBlock Grid.Row="7" Grid.Column="0" FontWeight="SemiBold" Text="F" />
                         <TextBlock Grid.Row="7" Grid.Column="1" Margin="10,1,0,1" Text="frame the character" />
+                        <TextBlock Grid.Row="8" Grid.Column="0" FontWeight="SemiBold" Text="Click / Esc" />
+                        <TextBlock Grid.Row="8" Grid.Column="1" Margin="10,1,0,1" Text="pick a bone (skeleton shown) / let it go" />
                     </Grid>
                 </Border>
 

@@ -28,6 +28,19 @@ namespace WolvenKit.Views.Documents
             // the keys work after a click in the viewport too
             hxViewport.PreviewMouseDown += (_, _) => hxViewport.Focus();
 
+            // a click (no drag: that turns the camera) picks the bone next to it, or lets the picked one go
+            hxViewport.PreviewMouseLeftButtonDown += (_, e) => _clickStart = e.GetPosition(hxViewport);
+            hxViewport.PreviewMouseLeftButtonUp += (_, e) =>
+            {
+                var at = e.GetPosition(hxViewport);
+                if (_clickStart is { } start && (at - start).Length < 4)
+                {
+                    PickJoint(at);
+                }
+
+                _clickStart = null;
+            };
+
             eventsCanvas.SizeChanged += (_, _) => RequestRedrawEvents();
             timeSlider.SizeChanged += (_, _) => RequestRedrawEvents();
             rangeCanvas.SizeChanged += (_, _) => RequestRedrawEvents();
@@ -293,6 +306,9 @@ namespace WolvenKit.Views.Documents
                 case Key.F when !shift:
                     FrameCharacter();
                     break;
+                case Key.Escape when !shift:
+                    _viewModel.SelectJoint(-1);
+                    break;
                 default:
                     return;
             }
@@ -369,6 +385,31 @@ namespace WolvenKit.Views.Documents
 
         private int _threeQuarterCorner;
         private Button _threeQuarterButton;
+        private Point? _clickStart;
+
+        /// <summary>The joint drawn nearest the point, within a few pixels; none there lets the picked one go.</summary>
+        private void PickJoint(Point at)
+        {
+            if (_viewModel is null)
+            {
+                return;
+            }
+
+            var best = -1;
+            var bestDistance = 10.0;
+            foreach (var (index, position) in _viewModel.PickableJoints())
+            {
+                var screen = HelixToolkit.Wpf.SharpDX.ViewportExtensions.Project(hxViewport, position);
+                var distance = (screen - at).Length;
+                if (distance < bestDistance)
+                {
+                    best = index;
+                    bestDistance = distance;
+                }
+            }
+
+            _viewModel.SelectJoint(best);
+        }
 
         /// <summary>Look direction (x, z) and button label of the 3/4 views, in click order.</summary>
         private static readonly (double X, double Z, string Label)[] s_threeQuarterCorners =
