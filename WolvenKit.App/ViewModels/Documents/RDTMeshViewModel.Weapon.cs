@@ -47,7 +47,8 @@ public sealed record WeaponPreset(string Record, IReadOnlyList<(string Slot, str
 
 /// <summary>
 /// A weapon put together in the entity preview. A weapon's .ent (w_smg__midnight_borg__base1.ent) has no appearances of
-/// its own: the game adds a part (.app) for each slot of the weapon record (Items.Preset_Borg4a_Default:
+/// its own, and no file refers to it or to the weapon's .app: the factories do, at run time. The game adds a part (.app,
+/// from parts_appearances.csv) for each slot of the weapon record (Items.Preset_Borg4a_Default:
 /// slotPartListPreset, slotPartList), found by the part item's appearanceResourceName in the factories. The parts'
 /// rigs plug into each other's slots (mag_plug on mag_slot). The weapon section lists the records that use the
 /// entity, and per slot a part and whether it is shown; the appearances are the parts' shared looks (default,
@@ -280,13 +281,20 @@ public partial class RDTMeshViewModel
 
     // ---- the records -------------------------------------------------------------------------
 
-    /// <summary>The weapon records whose entity (through the factories) is this one, with their slots and parts.</summary>
+    /// <summary>
+    /// The weapon records of this entity, with their slots and parts. A record names no entity of its own
+    /// (entityName "weapon_root"); its appearanceResourceName leads, through weapons_appearances.csv, to the weapon's
+    /// whole .app (Preset_Borg4a_Default -> ep1\weapons\firearms\smg\midnight_borg\w_smg__midnight_borg.app), which lies
+    /// next to the entity. So: the records whose resource is the entity or lies in its folder.
+    /// </summary>
     private List<WeaponPreset> WeaponPresetsOf(string entityPath)
     {
         var factories = FactoryPaths();
         var weapons = WeaponsByResource();
+        var folder = System.IO.Path.GetDirectoryName(entityPath) ?? "";
         var records = factories
-            .Where(f => f.Value.Equals(entityPath, StringComparison.OrdinalIgnoreCase))
+            .Where(f => f.Value.Equals(entityPath, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(System.IO.Path.GetDirectoryName(f.Value), folder, StringComparison.OrdinalIgnoreCase))
             .SelectMany(f => weapons.GetValueOrDefault(f.Key) ?? [])
             .Distinct(StringComparer.Ordinal)
             .OrderBy(r => r, StringComparer.OrdinalIgnoreCase)
