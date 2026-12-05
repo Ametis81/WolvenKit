@@ -1,10 +1,13 @@
 #nullable enable
 
 using System;
+using System.ComponentModel;
+using System.Windows;
 using System.Windows.Input;
 using HelixToolkit.Wpf.SharpDX;
 using Splat;
 using WolvenKit.App.Services;
+using WolvenKit.App.ViewModels.Shell;
 using WolvenKit.Core.Interfaces;
 
 namespace WolvenKit.Views.Others;
@@ -17,8 +20,10 @@ namespace WolvenKit.Views.Others;
 /// </summary>
 public class WolvenKitViewport3DX : Viewport3DX
 {
-    private static bool s_adapterLogged;
+    /// <summary>The modes (swap chain or not) whose adapter was logged this run.</summary>
+    private static readonly bool[] s_adapterLogged = new bool[2];
     private bool _reported;
+    private AppViewModel? _app;
 
     public WolvenKitViewport3DX()
     {
@@ -38,7 +43,44 @@ public class WolvenKitViewport3DX : Viewport3DX
             e.Handled = true;
         };
         OnRendered += (_, _) => LogAdapter();
+
+        // a swap chain draws its own window over everything WPF draws in this one: hidden while the home page
+        // (settings) or a dialog is shown over it
+        Loaded += (_, _) =>
+        {
+            if (!EnableSwapChainRendering || _app is not null)
+            {
+                return;
+            }
+
+            _app = Locator.Current.GetService<AppViewModel>();
+            if (_app is not null)
+            {
+                _app.PropertyChanged += OnAppPropertyChanged;
+                UpdateCovered();
+            }
+        };
+        Unloaded += (_, _) =>
+        {
+            if (_app is not null)
+            {
+                _app.PropertyChanged -= OnAppPropertyChanged;
+                _app = null;
+            }
+        };
     }
+
+    private void OnAppPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppViewModel.IsOverlayShown) or nameof(AppViewModel.IsDialogShown))
+        {
+            Dispatcher.BeginInvoke(new Action(UpdateCovered));
+        }
+    }
+
+    private void UpdateCovered() =>
+        SetCurrentValue(VisibilityProperty,
+            _app is { IsOverlayShown: true } or { IsDialogShown: true } ? Visibility.Hidden : Visibility.Visible);
 
     /// <summary>Whether Direct3D renders here: false after a render error (Helix removed its host).</summary>
     public bool CanRender => RenderContext is not null;
@@ -87,15 +129,18 @@ public class WolvenKitViewport3DX : Viewport3DX
         logger?.Error(exception);
     }
 
-    /// <summary>Once per run, after a frame rendered: the adapter and Direct3D level, for reports of preview issues.</summary>
+    /// <summary>
+    /// Once per run and mode, after a frame rendered: the adapter and Direct3D level, for reports of preview issues.
+    /// </summary>
     private void LogAdapter()
     {
-        if (s_adapterLogged || EffectsManager?.Device is not { } device)
+        var mode = EnableSwapChainRendering ? 1 : 0;
+        if (s_adapterLogged[mode] || EffectsManager?.Device is not { } device)
         {
             return;
         }
 
-        s_adapterLogged = true;
+        s_adapterLogged[mode] = true;
         try
         {
             using var dxgiDevice = device.QueryInterface<SharpDX.DXGI.Device>();
