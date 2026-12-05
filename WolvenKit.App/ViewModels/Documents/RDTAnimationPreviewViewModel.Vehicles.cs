@@ -364,17 +364,9 @@ public partial class RDTAnimationPreviewViewModel
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var partComponents = new Dictionary<string, List<Types.entIComponent>>(StringComparer.OrdinalIgnoreCase);
 
-        // the entity's own mesh components (a prop's: no appearances)
-        if (entity is not null && entityPath is not null)
-        {
-            var (ownMeshes, ownPlacements) = AppearanceMeshes(EntityComponents(entity), entitySlots, bones);
-            if (ownMeshes.Length > 0)
-            {
-                var own = new BodyPreset(prefix ?? Path.GetFileNameWithoutExtension(entityPath), ownMeshes) { Placements = ownPlacements };
-                seen.Add(own.Paths);
-                presets.Add(own);
-            }
-        }
+        // the entity's own components: in the game they come with every appearance (mws_pac_06_trauma_av_3's front
+        // police lights); on their own only for an entity without appearances
+        List<Types.entIComponent> ownComponents = entity is not null ? EntityComponents(entity) : [];
         foreach (var appPath in appPaths)
         {
             if (Parent.GetFileFromDepotPathOrCache(appPath)?.RootChunk is not Types.appearanceAppearanceResource app)
@@ -391,7 +383,8 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
 
-                var (meshes, placements) = AppearanceMeshes(AppearanceComponents(definition, partComponents), entitySlots, bones);
+                var (meshes, placements) = AppearanceMeshes(
+                    [.. ownComponents, .. AppearanceComponents(definition, partComponents)], entitySlots, bones);
                 if (meshes.Length == 0)
                 {
                     continue;
@@ -410,6 +403,17 @@ public partial class RDTAnimationPreviewViewModel
                 {
                     presets.Add(preset);
                 }
+            }
+        }
+
+        // an entity without appearances (a prop): its own meshes, unless they are only effects (q115_av_smasher_temp:
+        // a spotlight beam, no vehicle)
+        if (presets.Count == 0 && entity is not null && entityPath is not null)
+        {
+            var (ownMeshes, ownPlacements) = AppearanceMeshes(ownComponents, entitySlots, bones);
+            if (ownMeshes.Length > 0 && !ownMeshes.All(m => m.Contains(@"\fx\", StringComparison.OrdinalIgnoreCase)))
+            {
+                presets.Add(new BodyPreset(prefix ?? Path.GetFileNameWithoutExtension(entityPath), ownMeshes) { Placements = ownPlacements });
             }
         }
 
