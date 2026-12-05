@@ -473,8 +473,19 @@ namespace WolvenKit.Views.Documents
                 0);
         }
 
-        // after the new geometry is in the viewport
+        // after the new geometry is in the viewport; a facial animation: the face from the front
         private void OnFitRequested(object sender, EventArgs e) =>
-            _ = Dispatcher.InvokeAsync(() => hxViewport.ZoomExtents(), DispatcherPriority.Background);
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (_viewModel?.IsFacial == true)
+                {
+                    FrameCharacter(new System.Windows.Media.Media3D.Vector3D(0, 0, 1),
+                        new System.Windows.Media.Media3D.Vector3D(0, 1, 0));
+                }
+                else
+                {
+                    hxViewport.ZoomExtents();
+                }
+            }, DispatcherPriority.Background);
     }
 }
