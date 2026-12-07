@@ -1018,7 +1018,8 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             List<entIComponent> components = [];
             try
             {
-                var meshEntityFile = GetProjectOrDepotFile(path);
+                // an ArchiveXL dynamic part (*...{gender}...) is the one for the chosen body
+                var meshEntityFile = GetProjectOrDepotFile(ResolveDynamicDepotPath(partValue.Resource.DepotPath));
                 if (meshEntityFile?.RootChunk is not entEntityTemplate entityTemplate)
                 {
                     continue;
@@ -1212,6 +1213,14 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             enabled = clothMesh.IsEnabled;
         }
 
+        // ArchiveXL dynamic appearances: *...{gender}_{body}.mesh and *{variant} as the game fills them in
+        depotPath = ResolveDynamicDepotPath(depotPath);
+        var isDynamicAppearance = meshApp?.StartsWith('*') is true;
+        if (isDynamicAppearance)
+        {
+            meshApp = ResolveDynamicName(meshApp!);
+        }
+
         var enabledChunks = new ObservableCollection<int>();
 
         for (var i = 0; i < 64; i++)
@@ -1310,6 +1319,11 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         if (apps.Count == 0)
         {
             apps.Add("default");
+        }
+
+        if (isDynamicAppearance)
+        {
+            NoteDynamicVariants(apps);
         }
 
         // Override with explicitly requested appearance if it exists
@@ -10727,7 +10741,9 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
         IsRendered = true;
         try
         {
+            BeginDynamicAppearances();
             RenderEntity(_data as entEntityTemplate);
+            EndDynamicAppearances();
             // a weapon's entity: its parts come from its records (see RDTMeshViewModel.Weapon.cs)
             LookForWeaponParts();
         }
