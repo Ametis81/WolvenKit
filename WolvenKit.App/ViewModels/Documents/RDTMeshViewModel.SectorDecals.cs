@@ -17,14 +17,21 @@ using MeshGeometry3D = HelixToolkit.SharpDX.Core.MeshGeometry3D;
 namespace WolvenKit.App.ViewModels.Documents;
 
 /// <summary>
-/// Static decals of a sector (worldStaticDecalNode, and worldCookedStaticDecalNode's inner nodes since game 2.5): drawn as their decal, a textured plane through the middle of the
-/// projection box, as the Blender add-on's plane mode does. Not baked into the surfaces under them yet: a decal whose
-/// surface is above or below the middle of its box shows floating or hidden.
+/// Static decals of a sector (worldStaticDecalNode, and worldCookedStaticDecalNode's inner nodes since game 2.5): a
+/// plane through the middle of the projection box, as the Blender add-on's plane mode does. Until Generate Materials
+/// they are see-through amber planes (a sector has hundreds); then they show their diffuse texture. Not baked into
+/// the surfaces under them yet: a decal whose surface is above or below the middle of its box shows floating or hidden.
 /// </summary>
 public partial class RDTMeshViewModel
 {
     /// <summary>A decal with no diffuse texture found: a faint magenta plane, so its place still shows.</summary>
     private static readonly SharpDX.Color4 s_decalFallbackColor = new(1f, 0f, 1f, 0.35f);
+
+    /// <summary>Decals before Generate Materials: see-through amber planes.</summary>
+    private static readonly SharpDX.Color4 s_decalUntexturedColor = new(1f, 0.6f, 0.1f, 0.4f);
+
+    /// <summary>A decal texture's PNG being written, by texture: one write per texture, however many decals use it.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, Task<string?>> s_decalPngs = new();
 
     /// <summary>One plane for all decals: game space X/Y from -0.5 to 0.5 at Z 0, in preview axes.</summary>
     private static MeshGeometry3D? s_decalPlane;
@@ -145,10 +152,11 @@ public partial class RDTMeshViewModel
         // one material per decal look, shared by its instances
         var materialName = $"sectordecal_{decal.Material.GetRedHash():x16}_{color.GetHashCode():x8}";
         var material = SetupPBRMaterial(materialName);
-        material.AlbedoColor = color;
+        material.AlbedoColor = _materialsGenerated ? color : s_decalUntexturedColor;
         material.RoughnessFactor = 1f;
         material.MetallicFactor = 0f;
-        if (look.Texture != ResourcePath.Empty)
+        RegisterSectorDecalMaterial(material, look.Texture, color);
+        if (_materialsGenerated && look.Texture != ResourcePath.Empty)
         {
             LoadSectorDecalTexture(material, look.Texture);
         }
@@ -192,7 +200,44 @@ public partial class RDTMeshViewModel
             SelectedItem = group;
         }
 
+        RegisterSectorDecal(group); // "Show decals"
         groups.Add(group);
+    }
+
+    /// <summary>Generate Materials: the decals of the sectors shown get their color and diffuse texture.</summary>
+    private void ShowSectorDecalTextures()
+    {
+        var sectors = new List<SectorGroup>();
+        if (_soloSector != null)
+        {
+            sectors.Add(_soloSector);
+        }
+
+        foreach (var sector in Sectors)
+        {
+            if (sector.Element != null)
+            {
+                sectors.Add(sector.Element);
+            }
+        }
+
+        var shown = new HashSet<PBRMaterial>();
+        foreach (var sector in sectors)
+        {
+            foreach (var (material, texture, color) in sector.DecalMaterials)
+            {
+                if (!shown.Add(material))
+                {
+                    continue;
+                }
+
+                material.AlbedoColor = color;
+                if (texture != ResourcePath.Empty)
+                {
+                    LoadSectorDecalTexture(material, texture);
+                }
+            }
+        }
     }
 
     /// <summary>What a decal material shows: its diffuse texture, color and alpha, from the .mi and the ones it is based on.</summary>
@@ -242,24 +287,41 @@ public partial class RDTMeshViewModel
             return;
         }
 
-        _ = Task.Run(async () =>
+        // Many decals share a texture: it is written once, the others wait for it (writing one file from
+        // several threads at once made GDI+ fail).
+        var write = s_decalPngs.GetOrAdd(texture.GetRedHash(), _ => Task.Run<string?>(async () =>
         {
             try
             {
                 using var bmp = await LoadTextureAsBitmap(texture);
                 if (bmp == null)
                 {
-                    return;
+                    return null;
                 }
 
-                bmp.Save(png, ImageFormat.Png);
-                DispatcherHelper.RunOnMainThread(() => ShowDecalTexture(material, png));
+                var temp = png + $".{Guid.NewGuid():N}.tmp";
+                bmp.Save(temp, ImageFormat.Png);
+                File.Move(temp, png, true);
+                return png;
             }
             catch (Exception ex)
             {
                 _loggerService.Warning($"Sector decal: texture {texture.GetResolvedText() ?? texture.ToString()} not shown: {ex.Message}");
+                return null;
             }
-        });
+            finally
+            {
+                s_decalPngs.TryRemove(texture.GetRedHash(), out _);
+            }
+        }));
+
+        _ = write.ContinueWith(t =>
+        {
+            if (t.Result is { } written)
+            {
+                DispatcherHelper.RunOnMainThread(() => ShowDecalTexture(material, written));
+            }
+        }, TaskScheduler.Default);
     }
 
     private void ShowDecalTexture(PBRMaterial material, string png)

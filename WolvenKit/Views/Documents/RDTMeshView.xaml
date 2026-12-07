@@ -736,6 +736,13 @@
                                     Content="Show foliage"
                                     ToolTip="Grass, bushes and trees (foliage nodes). Turn off to see the ground and the meshes under them, or when a sector with a lot of foliage is slow to move around." />
 
+                                <!-- Decals: see-through amber planes until Generate Materials, then textured -->
+                                <CheckBox
+                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                    IsChecked="{Binding ShowSectorDecals}"
+                                    Content="Show decals"
+                                    ToolTip="Static decals (signs, dirt, cracks...), drawn as a plane through the middle of their projection box. See-through amber until Generate Materials, then with their texture; magenta when it isn't found. Off: all hidden; single decals can still be switched in the tree." />
+
                                 <!-- Area volumes (triggers, light channels, GI spaces...): quick switch for all of them -->
                                 <CheckBox
                                     Margin="{DynamicResource WolvenKitMarginTiny}"

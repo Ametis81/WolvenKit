@@ -4231,6 +4231,7 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             else
                 PreviewTrace("Materials updated");
             _materialsGenerated = true;
+            ShowSectorDecalTextures();
             EnsureLiveMaterialUpdate();
         }
         catch (Exception ex)
