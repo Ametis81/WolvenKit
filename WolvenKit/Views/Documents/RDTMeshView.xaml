@@ -1024,6 +1024,66 @@
                                                UpdateSourceTrigger=LostFocus}"
                                 ToolTip="The body's meshes (torso, arms, legs, head...), one depot path per line or separated by ;. Project files are used before the game's." />
 
+                            <!-- ArchiveXL dynamic appearances: what {body} and {variant} stand for (RDTMeshViewModel.DynamicAppearances.cs) -->
+                            <Grid Visibility="{Binding HasDynamicAppearances,
+                                                       Converter={StaticResource VisibilityConverter}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="ColumnHeader" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock
+                                    Grid.Row="0"
+                                    Grid.Column="0"
+                                    Margin="{DynamicResource WolvenKitMarginTinyHorizontal}"
+                                    VerticalAlignment="Center"
+                                    Text="Body tag: " />
+                                <ComboBox
+                                    Grid.Row="0"
+                                    Grid.Column="1"
+                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                    Padding="{DynamicResource WolvenKitMarginTinyHorizontal}"
+                                    IsEditable="True"
+                                    ItemsSource="{Binding PreviewBodyTags,
+                                                          Mode=OneWay}"
+                                    Text="{Binding PreviewBodyTag,
+                                                   Mode=TwoWay,
+                                                   UpdateSourceTrigger=PropertyChanged,
+                                                   Delay=600}"
+                                    ToolTip="What {body} stands for in the item's * paths: base_body without a body mod, or a body mod's tag (lush, ebb, adonis...). Refits the project has come first. {gender} follows the body above: w, or m for the player man." />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Grid.Column="0"
+                                    Margin="{DynamicResource WolvenKitMarginTinyHorizontal}"
+                                    VerticalAlignment="Center"
+                                    Text="Variant: " />
+                                <ComboBox
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                    Padding="{DynamicResource WolvenKitMarginTinyHorizontal}"
+                                    IsEditable="True"
+                                    ItemsSource="{Binding PreviewVariants,
+                                                          Mode=OneWay}"
+                                    Text="{Binding PreviewVariant,
+                                                   Mode=TwoWay,
+                                                   UpdateSourceTrigger=PropertyChanged,
+                                                   Delay=600}"
+                                    ToolTip="What {variant} stands for: the part after ! in the item's appearance name (my_item_!black). The list holds the appearances of the meshes. Empty: each mesh's first appearance." />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="2"
+                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                    Opacity="0.7"
+                                    TextWrapping="Wrap"
+                                    Text="{Binding DynamicAppearanceStatus}" />
+                            </Grid>
+
                             <CheckBox
                                 Margin="{DynamicResource WolvenKitMarginTiny}"
                                 IsChecked="{Binding PreviewBodyClippingCheck}"
@@ -1035,6 +1095,56 @@
                                 Opacity="0.7"
                                 TextWrapping="Wrap"
                                 Text="{Binding PreviewBodyStatus}" />
+
+                            <!-- Morph targets of the meshes shown, one slider per target name (RDTMeshViewModel.PreviewMorphs.cs) -->
+                            <StackPanel Visibility="{Binding HasPreviewMorphs,
+                                                             Converter={StaticResource VisibilityConverter}}">
+                                <TextBlock
+                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                    Text="Morph targets:"
+                                    ToolTip="Targets of the .morphtarget files next to the meshes shown (same name). A slider moves every mesh with a target of that name, as character creation does: the body and the clothes made for it together." />
+                                <ItemsControl ItemsSource="{Binding PreviewMorphs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ToolTip="{Binding Sources}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition SharedSizeGroup="ColumnHeader" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="36" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock
+                                                    Grid.Column="0"
+                                                    Margin="{DynamicResource WolvenKitMarginTinyHorizontal}"
+                                                    VerticalAlignment="Center"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    Text="{Binding Name}" />
+                                                <Slider
+                                                    Grid.Column="1"
+                                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                                    VerticalAlignment="Center"
+                                                    Minimum="0"
+                                                    Maximum="1"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    Value="{Binding Weight,
+                                                                    Mode=TwoWay}" />
+                                                <TextBlock
+                                                    Grid.Column="2"
+                                                    VerticalAlignment="Center"
+                                                    Opacity="0.7"
+                                                    Text="{Binding Weight,
+                                                                   StringFormat={}{0:0.00}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <TextBlock
+                                Margin="{DynamicResource WolvenKitMarginTiny}"
+                                Opacity="0.7"
+                                TextWrapping="Wrap"
+                                Text="{Binding PreviewMorphStatus}" />
                         </StackPanel>
                     </Expander>
 
