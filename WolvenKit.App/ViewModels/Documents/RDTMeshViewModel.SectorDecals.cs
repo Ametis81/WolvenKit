@@ -289,7 +289,7 @@ public partial class RDTMeshViewModel
 
         // Many decals share a texture: it is written once, the others wait for it (writing one file from
         // several threads at once made GDI+ fail).
-        var write = s_decalPngs.GetOrAdd(texture.GetRedHash(), _ => Task.Run<string?>(async () =>
+        var write = s_decalPngs.GetOrAdd(texture.GetRedHash(), key => Task.Run<string?>(async () =>
         {
             try
             {
@@ -311,7 +311,7 @@ public partial class RDTMeshViewModel
             }
             finally
             {
-                s_decalPngs.TryRemove(texture.GetRedHash(), out Task<string?>? _);
+                s_decalPngs.TryRemove(key, out _);
             }
         }));
 
