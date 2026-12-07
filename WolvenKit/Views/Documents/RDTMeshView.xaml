@@ -720,7 +720,7 @@
                                     ToolTip="Sector variants are node sets a quest switches on and off (intact / destroyed, decorations...). Nodes that are always loaded always show." />
                             </Grid>
 
-                            <!-- What shows: one box per kind, two columns ("Color areas by type" only with the areas) -->
+                            <!-- What shows: one box per kind, two columns -->
                             <UniformGrid Columns="2">
                                 <!-- Proxy meshes: low detail stand-ins for content of other sectors -->
                                 <CheckBox
@@ -728,37 +728,18 @@
                                     IsChecked="{Binding ShowSectorProxies}"
                                     Content="Show proxy meshes"
                                     ToolTip="Proxy meshes are low detail stand-ins the game shows from far away instead of the real content. Off: hidden, so they don't cover the real meshes." />
-
                                 <!-- Foliage: grass, bushes, trees; can be thousands of instances -->
                                 <CheckBox
                                     Margin="{DynamicResource WolvenKitMarginTiny}"
                                     IsChecked="{Binding ShowSectorFoliage}"
                                     Content="Show foliage"
                                     ToolTip="Grass, bushes and trees (foliage nodes). Turn off to see the ground and the meshes under them, or when a sector with a lot of foliage is slow to move around." />
-
                                 <!-- Decals: see-through amber planes until Generate Materials, then textured -->
                                 <CheckBox
                                     Margin="{DynamicResource WolvenKitMarginTiny}"
                                     IsChecked="{Binding ShowSectorDecals}"
                                     Content="Show decals"
                                     ToolTip="Static decals (signs, dirt, cracks...), drawn as a plane through the middle of their projection box. See-through amber until Generate Materials, then with their texture; magenta when it isn't found. Off: all hidden; single decals can still be switched in the tree." />
-
-                                <!-- Area volumes (triggers, light channels, GI spaces...): quick switch for all of them -->
-                                <CheckBox
-                                    Margin="{DynamicResource WolvenKitMarginTiny}"
-                                    IsChecked="{Binding ShowSectorAreas}"
-                                    Content="Show areas"
-                                    ToolTip="Area volumes: triggers, interiors, ambient (sound), light channel and GI areas, world boundaries... Off: all hidden; single areas can still be switched in the tree." />
-
-                                <!-- Area volumes colored by kind (trigger, light channel, GI space...) or all plain; shown with the areas -->
-                                <CheckBox
-                                    Margin="{DynamicResource WolvenKitMarginTiny}"
-                                    Visibility="{Binding ShowSectorAreas,
-                                                         Converter={StaticResource VisibilityConverter}}"
-                                    IsChecked="{Binding ColorSectorAreas}"
-                                    Content="Color areas by type"
-                                    ToolTip="On: triggers orange, kill triggers red, world boundaries crimson, light channels purple, GI spaces teal, ambient (sound) areas blue, interiors light blue; other areas in the color the node carries. Off: all areas faint white. The Material column of an area's volume row names its kind." />
-
                                 <!-- Collision nodes -->
                                 <CheckBox
                                     Margin="{DynamicResource WolvenKitMarginTiny}"
@@ -767,6 +748,23 @@
                                     IsChecked="{Binding ShowCollision}"
                                     Content="Show collision"
                                     ToolTip="Collision nodes (the shapes the game uses for physics). Off: hidden." />
+                            </UniformGrid>
+
+                            <!-- Areas and their colors side by side: the colors only switch with the areas on -->
+                            <UniformGrid Columns="2">
+                                <!-- Area volumes (triggers, light channels, GI spaces...): quick switch for all of them -->
+                                <CheckBox
+                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                    IsChecked="{Binding ShowSectorAreas}"
+                                    Content="Show areas"
+                                    ToolTip="Area volumes: triggers, interiors, ambient (sound), light channel and GI areas, world boundaries... Off: all hidden; single areas can still be switched in the tree." />
+                                <!-- Area volumes colored by kind (trigger, light channel, GI space...) or all plain; only with the areas on -->
+                                <CheckBox
+                                    Margin="{DynamicResource WolvenKitMarginTiny}"
+                                    IsEnabled="{Binding ShowSectorAreas}"
+                                    IsChecked="{Binding ColorSectorAreas}"
+                                    Content="Color areas by type"
+                                    ToolTip="On: triggers orange, kill triggers red, world boundaries crimson, light channels purple, GI spaces teal, ambient (sound) areas blue, interiors light blue; other areas in the color the node carries. Off: all areas faint white. The Material column of an area's volume row names its kind." />
                             </UniformGrid>
 
                             <Border
