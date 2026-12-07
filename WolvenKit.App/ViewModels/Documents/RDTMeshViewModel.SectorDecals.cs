@@ -311,7 +311,7 @@ public partial class RDTMeshViewModel
             }
             finally
             {
-                s_decalPngs.TryRemove(texture.GetRedHash(), out _);
+                s_decalPngs.TryRemove(texture.GetRedHash(), out Task<string?>? _);
             }
         }));
 
