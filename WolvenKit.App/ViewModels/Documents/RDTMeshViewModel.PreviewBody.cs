@@ -113,6 +113,8 @@ public partial class RDTMeshViewModel
 
         var group = new MeshComponent() { Name = "preview_body", Text = "Preview body" };
         var missing = new List<string>();
+        var fromProject = new List<string>();
+        var modDirectory = Parent?.GetActiveProject()?.ModDirectory;
         foreach (var path in paths)
         {
             if (GetProjectOrDepotFile((ResourcePath)path)?.RootChunk is not CMesh mesh)
@@ -143,12 +145,27 @@ public partial class RDTMeshViewModel
             }
 
             group.Children.Add(part);
+
+            // a body of the project's own, maybe under a vanilla path: easy to forget, so it is named
+            if (modDirectory is { Length: > 0 } && System.IO.File.Exists(System.IO.Path.Combine(modDirectory, path)))
+            {
+                fromProject.Add(System.IO.Path.GetFileNameWithoutExtension(path));
+            }
         }
 
         var shown = group.Children.Count;
-        PreviewBodyStatus = missing.Count == 0
-            ? $"{shown} mesh(es) shown"
-            : $"{shown} mesh(es) shown, not found: {string.Join(", ", missing.Select(System.IO.Path.GetFileName))}";
+        var status = $"{shown} mesh(es) shown";
+        if (fromProject.Count > 0)
+        {
+            status += $", from the project: {string.Join(", ", fromProject)}";
+        }
+
+        if (missing.Count > 0)
+        {
+            status += $", not found: {string.Join(", ", missing.Select(System.IO.Path.GetFileName))}";
+        }
+
+        PreviewBodyStatus = status;
         foreach (var path in missing)
         {
             _loggerService.Warning($"Preview body: {path} not found in the project or the game");
