@@ -10063,11 +10063,11 @@ public partial class RDTMeshViewModel : RedDocumentTabViewModel, IDisposable
             }
             else if (handle.Chunk is worldStaticDecalNode decalNode)
             {
-                AddSectorDecal(groups, name, typeStr, handleIndex, indexStr, buffer, transforms, decalNode);
+                AddSectorDecal(groups, name, typeStr, handleIndex, buffer, transforms, decalNode);
             }
             else if (handle.Chunk is worldCookedStaticDecalNode wcsdn)
             {
-
+                AddCookedSectorDecals(groups, name, typeStr, handleIndex, buffer, transforms, wcsdn);
             }
             else if (handle.Chunk is worldCookedStaticMeshNode wcsmn)
             {

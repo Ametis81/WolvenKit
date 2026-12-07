@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Media.Media3D;
 using HelixToolkit.SharpDX.Core;
@@ -16,7 +17,7 @@ using MeshGeometry3D = HelixToolkit.SharpDX.Core.MeshGeometry3D;
 namespace WolvenKit.App.ViewModels.Documents;
 
 /// <summary>
-/// Static decals of a sector (worldStaticDecalNode): drawn as their decal, a textured plane through the middle of the
+/// Static decals of a sector (worldStaticDecalNode, and worldCookedStaticDecalNode's inner nodes since game 2.5): drawn as their decal, a textured plane through the middle of the
 /// projection box, as the Blender add-on's plane mode does. Not baked into the surfaces under them yet: a decal whose
 /// surface is above or below the middle of its box shows floating or hidden.
 /// </summary>
@@ -66,23 +67,83 @@ public partial class RDTMeshViewModel
         };
     }
 
-    private void AddSectorDecal(List<Element3D> groups, string name, string typeStr, ulong handleIndex, string indexStr,
+    /// <summary>What one decal draws: its material, the alpha and color scale over it, and its flips.</summary>
+    private sealed record SectorDecal(ResourcePath Material, float Alpha, (float Red, float Green, float Blue) ColorScale,
+        bool HorizontalFlip, bool VerticalFlip);
+
+    /// <summary>worldStaticDecalNode: one decal, placed by each of the node's nodeData entries.</summary>
+    private void AddSectorDecal(List<Element3D> groups, string name, string typeStr, ulong handleIndex,
         worldNodeDataBuffer buffer, IReadOnlyList<ICompiledNodeInstanceSetupInfo> transforms, worldStaticDecalNode node)
     {
-        bool horizontal = node.HorizontalFlip, vertical = node.VerticalFlip;
-        var flipped = horizontal || vertical;
-        var geometry = flipped ? DecalPlane(horizontal, vertical) : s_decalPlane ??= DecalPlane(false, false);
-
-        var look = DecalLook(node.Material.DepotPath);
         var scale = node.DiffuseColorScale;
-        var alpha = Math.Clamp((float)node.Alpha * look.Alpha, 0f, 1f);
+        var decal = new SectorDecal(node.Material.DepotPath, (float)node.Alpha,
+            ((float)scale.Red, (float)scale.Green, (float)scale.Blue), (bool)node.HorizontalFlip, (bool)node.VerticalFlip);
+        AddSectorDecalGroup(groups, name, typeStr, handleIndex, decal,
+            transforms.Select(t => (buffer.IndexOf(t), SectorNodeMatrix(t))).ToList());
+    }
+
+    /// <summary>
+    /// worldCookedStaticDecalNode (game 2.5): one node holds many decals (its inner nodes); a nodeData entry places
+    /// the inner node its instanceIndex picks. The color scale is one of the buffer's, by index.
+    /// </summary>
+    private void AddCookedSectorDecals(List<Element3D> groups, string name, string typeStr, ulong handleIndex,
+        worldNodeDataBuffer buffer, IReadOnlyList<ICompiledNodeInstanceSetupInfo> transforms, worldCookedStaticDecalNode node)
+    {
+        if (node.Buffer.Data is not worldCookedStaticDecalNodeBuffer decals)
+        {
+            return;
+        }
+
+        var byInner = new SortedDictionary<int, List<(int, Matrix3D)>>();
+        foreach (var info in transforms)
+        {
+            var inner = (int)GetInstanceIndex(info);
+            if (inner < 0 || inner >= decals.InnerNodes.Count)
+            {
+                continue;
+            }
+
+            if (!byInner.TryGetValue(inner, out var placements))
+            {
+                placements = [];
+                byInner[inner] = placements;
+            }
+
+            placements.Add((buffer.IndexOf(info), SectorNodeMatrix(info)));
+        }
+
+        foreach (var (inner, placements) in byInner)
+        {
+            var entry = decals.InnerNodes[inner];
+            var flags = (Enums.CookedStaticDecalNodeEntryData_EMiscFlags)entry.Flags;
+            var colorIndex = (ushort)entry.DiffuseColorScaleIndex;
+            var scale = colorIndex < decals.DiffuseColorScales.Count
+                ? ((float)decals.DiffuseColorScales[colorIndex].Red, (float)decals.DiffuseColorScales[colorIndex].Green,
+                    (float)decals.DiffuseColorScales[colorIndex].Blue)
+                : (1f, 1f, 1f);
+            var decal = new SectorDecal(entry.Material.DepotPath, (float)entry.Alpha, scale,
+                flags.HasFlag(Enums.CookedStaticDecalNodeEntryData_EMiscFlags.HorizontalFlip),
+                flags.HasFlag(Enums.CookedStaticDecalNodeEntryData_EMiscFlags.VerticalFlip));
+            var rowName = byInner.Count > 1 ? $"{name}_{inner}" : name;
+            AddSectorDecalGroup(groups, rowName, typeStr, handleIndex, decal, placements);
+        }
+    }
+
+    private void AddSectorDecalGroup(List<Element3D> groups, string name, string typeStr, ulong handleIndex,
+        SectorDecal decal, IReadOnlyList<(int NodeDataIndex, Matrix3D Matrix)> placements)
+    {
+        var flipped = decal.HorizontalFlip || decal.VerticalFlip;
+        var geometry = flipped ? DecalPlane(decal.HorizontalFlip, decal.VerticalFlip) : s_decalPlane ??= DecalPlane(false, false);
+
+        var look = DecalLook(decal.Material);
+        var alpha = Math.Clamp(decal.Alpha * look.Alpha, 0f, 1f);
         var color = look.Texture == ResourcePath.Empty
             ? s_decalFallbackColor
-            : new SharpDX.Color4(look.Color.Red * (float)scale.Red, look.Color.Green * (float)scale.Green,
-                look.Color.Blue * (float)scale.Blue, alpha);
+            : new SharpDX.Color4(look.Color.Red * decal.ColorScale.Red, look.Color.Green * decal.ColorScale.Green,
+                look.Color.Blue * decal.ColorScale.Blue, alpha);
 
         // one material per decal look, shared by its instances
-        var materialName = $"sectordecal_{node.Material.DepotPath.GetRedHash():x16}_{color.GetHashCode():x8}";
+        var materialName = $"sectordecal_{decal.Material.GetRedHash():x16}_{color.GetHashCode():x8}";
         var material = SetupPBRMaterial(materialName);
         material.AlbedoColor = color;
         material.RoughnessFactor = 1f;
@@ -98,32 +159,32 @@ public partial class RDTMeshViewModel
             Text = name,
             WorldNodeIndex = $"{handleIndex}",
             WorldNodeType = typeStr,
-            WorldNodeDataIndices = indexStr,
+            WorldNodeDataIndices = string.Join(", ", placements.Select(p => p.NodeDataIndex)),
+            DepotPath = decal.Material,
         };
 
         // node -> instance -> plane, as for meshes: a click on the plane picks the node (its grandparent)
-        for (var i = 0; i < transforms.Count; i++)
+        for (var i = 0; i < placements.Count; i++)
         {
-            var info = transforms[i];
             var instance = new MeshComponent()
             {
                 Name = name + $"_instance_{i:D2}",
                 Text = name + $"_instance_{i:D2}",
-                DepotPath = node.Material.DepotPath,
-                Transform = new MatrixTransform3D(SectorNodeMatrix(info)),
+                DepotPath = decal.Material,
+                Transform = new MatrixTransform3D(placements[i].Matrix),
             };
             instance.Children.Add(new SubmeshComponent()
             {
                 Name = name + "_decal",
                 Text = name + "_decal",
-                MaterialName = node.Material.DepotPath.GetResolvedText() ?? "decal",
+                MaterialName = decal.Material.GetResolvedText() ?? "decal",
                 Geometry = geometry,
                 Material = material,
                 IsTransparent = true,
                 CullMode = SharpDX.Direct3D11.CullMode.None,
             });
             group.Children.Add(instance);
-            RegisterSectorPlacement(instance, buffer.IndexOf(info));
+            RegisterSectorPlacement(instance, placements[i].NodeDataIndex);
         }
 
         if (group.WorldNodeIndex == SelectedNodeIndex)
