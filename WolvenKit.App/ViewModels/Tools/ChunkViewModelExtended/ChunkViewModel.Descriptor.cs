@@ -194,7 +194,8 @@ public partial class ChunkViewModel
             case ICompiledNodeInstanceSetupInfo cnisi when Parent?.Parent?.ResolvedData is worldStreamingSector wss &&
                 (int)(ulong)cnisi.NodeIdx < wss.Nodes.Count:
 
-                Descriptor = $"[{(int)(ulong)cnisi.NodeIdx}] {StringHelper.Stringify(wss.Nodes[(int)(ulong)cnisi.NodeIdx].Chunk)}";
+                // the node index is in the value already (#101 · instance 3 => ...)
+                Descriptor = StringHelper.Stringify(wss.Nodes[(int)(ulong)cnisi.NodeIdx].Chunk);
                 return;
             case worldNode worldNode when StringHelper.Stringify(worldNode) is string s && s != string.Empty:
                 Descriptor = s;
