@@ -101,9 +101,18 @@ public partial class RDTMeshViewModel
             WorldNodeDataIndices = indexStr,
         };
 
-        foreach (var info in transforms)
+        // node -> instance -> plane, as for meshes: a click on the plane picks the node (its grandparent)
+        for (var i = 0; i < transforms.Count; i++)
         {
-            var plane = new SubmeshComponent()
+            var info = transforms[i];
+            var instance = new MeshComponent()
+            {
+                Name = name + $"_instance_{i:D2}",
+                Text = name + $"_instance_{i:D2}",
+                DepotPath = node.Material.DepotPath,
+                Transform = new MatrixTransform3D(SectorNodeMatrix(info)),
+            };
+            instance.Children.Add(new SubmeshComponent()
             {
                 Name = name + "_decal",
                 Text = name + "_decal",
@@ -112,10 +121,9 @@ public partial class RDTMeshViewModel
                 Material = material,
                 IsTransparent = true,
                 CullMode = SharpDX.Direct3D11.CullMode.None,
-                Transform = new MatrixTransform3D(SectorNodeMatrix(info)),
-            };
-            group.Children.Add(plane);
-            RegisterSectorPlacement(plane, buffer.IndexOf(info));
+            });
+            group.Children.Add(instance);
+            RegisterSectorPlacement(instance, buffer.IndexOf(info));
         }
 
         if (group.WorldNodeIndex == SelectedNodeIndex)
