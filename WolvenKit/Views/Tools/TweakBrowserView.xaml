@@ -58,6 +58,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition />
                         <RowDefinition />
+                        <RowDefinition />
                     </Grid.RowDefinitions>
 
                     <CheckBox
@@ -69,9 +70,11 @@
                         Show non-resolvable entries
                     </CheckBox>
 
+                    <!-- Filter by record type: its own row, the whole width -->
                     <Grid
-                        Grid.Row="0"
-                        Grid.Column="1">
+                        Grid.Row="2"
+                        Grid.Column="0"
+                        Grid.ColumnSpan="2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -100,7 +103,7 @@
 
                     <!-- Records in a folder per type, as in CET's TweakDB browser -->
                     <CheckBox
-                        Grid.Row="1"
+                        Grid.Row="0"
                         Grid.Column="1"
                         IsEnabled="{Binding Path=IsLoading,
                                             Converter={StaticResource InvertBooleanConverter}}"
