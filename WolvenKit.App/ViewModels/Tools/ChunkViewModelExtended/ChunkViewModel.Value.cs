@@ -588,6 +588,15 @@ public partial class ChunkViewModel
                 {
                     var node = wss.Nodes[referencedNodeIndex].Chunk;
                     Value = $"#{referencedNodeIndex}";
+
+                    // since game 2.5 (sector version 68) a node with several instances (a cooked mesh node's
+                    // inner nodes, an instanced mesh node) has one entry per instance; -1: not an instance
+                    if (cnisi is worldCompiledNodeInstanceSetupInfo { InstanceIndex: var instanceIndex } &&
+                        (uint)instanceIndex != uint.MaxValue)
+                    {
+                        Value = $"{Value} · instance {(uint)instanceIndex}";
+                    }
+
                     if (node?.GetType().Name is {  } nodeName && !string.IsNullOrEmpty(node?.GetType().Name))
                     {
                         Value = $"{Value} => {nodeName}";
