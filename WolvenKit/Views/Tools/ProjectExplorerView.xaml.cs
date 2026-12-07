@@ -1105,7 +1105,7 @@ namespace WolvenKit.Views.Tools
         }
 
         // the search as the Asset Browser's (CyberSearch): words in order, !exclude, a|b, .ext, > refines, h:hash
-        private string? _searchMatcherQuery;
+        private string _searchMatcherQuery; // no nullable context in this file: null until the first search
         private Func<FileSystemModel, bool> _searchMatcher = static _ => true;
 
         private bool MatchesSearchQuery(FileSystemModel fm)
