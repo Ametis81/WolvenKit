@@ -588,15 +588,8 @@ public partial class ChunkViewModel
                 {
                     var node = wss.Nodes[referencedNodeIndex].Chunk;
 
-                    // the node index is in the descriptor already ([101]); the node's type, and since game 2.5
-                    // (sector version 68) the instance: a node with several instances (a cooked mesh node's inner
-                    // nodes, an instanced mesh node) has one entry per instance; -1: not an instance
-                    Value = node?.GetType().Name ?? string.Empty;
-                    if (cnisi is worldCompiledNodeInstanceSetupInfo { InstanceIndex: var instanceIndex } &&
-                        (uint)instanceIndex != uint.MaxValue)
-                    {
-                        Value = $"{Value} · instance {(uint)instanceIndex}";
-                    }
+                    // the node index and the instance are in the descriptor ([101] · instance 9)
+                    Value = node?.GetType().Name is { Length: > 0 } nodeName ? $"=> {nodeName}" : string.Empty;
                     IsValueExtrapolated = true;
                 }
 
