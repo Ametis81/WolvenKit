@@ -1064,13 +1064,34 @@
                                                 <MenuItem
                                                     Header="Clear Cache and Regenerate"
                                                     Command="{Binding RegenerateMaterialsCommand}" />
-                                                <Separator />
+                                                <!-- Sector / block previews have no appearances to switch: no switch for them -->
+                                                <Separator>
+                                                    <Separator.Style>
+                                                        <Style TargetType="Separator" BasedOn="{StaticResource {x:Type Separator}}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding PanelVisibility.ShowSearchPanel}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Separator.Style>
+                                                </Separator>
                                                 <MenuItem
                                                     Header="Generate on Appearance Switch"
                                                     IsCheckable="True"
                                                     IsChecked="{Binding GenerateOnAppearanceSwitch}"
                                                     StaysOpenOnClick="True"
-                                                    ToolTip="After Generate Materials, also generate the materials of each appearance you switch to. Off: a newly selected appearance stays as it is until Generate is pressed; appearances already generated keep their materials." />
+                                                    ToolTip="After Generate Materials, also generate the materials of each appearance you switch to. Off: a newly selected appearance stays as it is until Generate is pressed; appearances already generated keep their materials.">
+                                                    <MenuItem.Style>
+                                                        <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding PanelVisibility.ShowSearchPanel}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </MenuItem.Style>
+                                                </MenuItem>
                                             </ContextMenu>
                                         </Button.ContextMenu>
                                     </Button>
