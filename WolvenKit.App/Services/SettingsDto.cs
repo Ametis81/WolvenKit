@@ -78,6 +78,7 @@ public class SettingsDto : ISettingsDto
         // Interface
         UiScale = settings.UiScale;
         ShowFilePreview = settings.ShowFilePreview;
+        LiveSearch = settings.LiveSearch;
         ProjectExplorerSortOrder = settings.ProjectExplorerSortOrder;
         UseSwapChainRendering = settings.UseSwapChainRendering;
         ShowAdvancedOptions = settings.ShowAdvancedOptions;
@@ -164,6 +165,7 @@ public class SettingsDto : ISettingsDto
     // Default to 0 to automatically scale on first launch
     public int UiScale { get; set; }
     public bool ShowFilePreview { get; set; }
+    public bool LiveSearch { get; set; } = true;
     public ProjectExplorerSortOrder ProjectExplorerSortOrder { get; set; }
     public bool UseSwapChainRendering { get; set; }
     public bool ShowAdvancedOptions { get; set; }
@@ -240,6 +242,7 @@ public class SettingsDto : ISettingsDto
         // Interface
         settingsManager.UiScale = UiScale;
         settingsManager.ShowFilePreview = ShowFilePreview;
+        settingsManager.LiveSearch = LiveSearch;
         settingsManager.ProjectExplorerSortOrder = ProjectExplorerSortOrder;
         settingsManager.UseSwapChainRendering = UseSwapChainRendering;
         settingsManager.ShowAdvancedOptions = ShowAdvancedOptions;
