@@ -69,6 +69,7 @@ public interface ISettingsDto
 
     #region Interface
 
+    public bool LiveSearch { get; set; }
     public bool ShowFilePreview { get; set; }
     public bool ShowAdvancedOptions { get; set; }
     public bool RefactoringCheckboxDefaultValue { get; set; }
