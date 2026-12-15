@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:editors="clr-namespace:WolvenKit.Views.Editors"
+    xmlns:search="clr-namespace:WolvenKit.Helpers"
     xmlns:hc="https://handyorg.github.io/handycontrol"
     xmlns:local="clr-namespace:WolvenKit.Views.Tools"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -35,6 +36,8 @@
                 </Grid.RowDefinitions>
 
                 <hc:SearchBar
+                    x:Name="QueryBar"
+                    search:CyberSearchBehavior.Mode="LiveSetting"
                     Grid.Row="0"
                     Margin="{DynamicResource WolvenKitMarginTinyHeader}"
                     Style="{StaticResource SearchBarPlus}"
@@ -43,9 +46,7 @@
                     hc:InfoElement.Placeholder="Search all TweakDB Records"
                     hc:InfoElement.ShowClearButton="True"
                     FlowDirection="LeftToRight"
-                    IsRealTime="True"
-                    KeyUp="TextBox_KeyEnterUpdate"
-                    Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
 
                 <Grid
                     Grid.Row="1"
@@ -83,13 +84,14 @@
                         <Label Grid.Column="0">Record type or name:</Label>
 
                         <ComboBox
+                            x:Name="RecordTypeFilter"
                             Grid.Column="1"
                             IsEnabled="{Binding Path=IsLoading,
                                                 Converter={StaticResource InvertBooleanConverter}}"
                             IsEditable="True"
                             IsTextSearchEnabled="False"
                             ItemsSource="{Binding RecordTypes}"
-                            Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged}" />
+                            Text="{Binding RecordFilter, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
                     </Grid>
 
                     <CheckBox
