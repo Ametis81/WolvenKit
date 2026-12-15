@@ -82,8 +82,8 @@ public partial class SettingsManager : ObservableObject, ISettingsManager
 
             // Interface
             nameof(UiScale),
-            nameof(ShowFilePreview),
             nameof(LiveSearch),
+            nameof(ShowFilePreview),
             nameof(ShowAdvancedOptions),
             nameof(RefactoringCheckboxDefaultValue),
             nameof(ShowRedmodInRibbon),
@@ -370,13 +370,13 @@ public partial class SettingsManager : ObservableObject, ISettingsManager
         }
     }
 
-    [Display(Name = "Show File Preview", GroupName = "Interface")]
-    [ObservableProperty]
-    private bool _showFilePreview = true;
-
     [Display(Name = "Live Search", Description = "Filter as you type in Project Explorer, Tweak Browser and LocKey Browser. When disabled, press Enter or click Search to apply.", GroupName = "Interface")]
     [ObservableProperty]
     private bool _liveSearch = true;
+
+    [Display(Name = "Show File Preview", GroupName = "Interface")]
+    [ObservableProperty]
+    private bool _showFilePreview = true;
 
     [Display(Name = "Import/Export: Show advanced Options", GroupName = "Interface")]
     [ObservableProperty]
