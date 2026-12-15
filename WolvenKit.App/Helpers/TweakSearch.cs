@@ -21,7 +21,7 @@ internal sealed class TweakSearch
 
         _decimal = ulong.TryParse(text, out var dec) ? dec : null;
         _hex = ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.CurrentCulture, out var hex) ? hex : null;
-        _matchName = name => name.Contains(text, StringComparison.OrdinalIgnoreCase);
+        _matchName = CyberSearch.CompileText(text);
     }
 
     public bool Matches(ulong id, string name, bool resolved, bool showUnresolved) =>

@@ -10,6 +10,10 @@ namespace WolvenKit.UnitTests.App.Helpers;
 public class TweakSearchTests
 {
     [Theory]
+    [InlineData("kerry !guitar", 1, "Character.Kerry", true, false, true)]
+    [InlineData("kerry !guitar", 1, "Character.Kerry_Guitar", true, false, false)]
+    [InlineData("alex|kerry", 1, "Character.Kerry", true, false, true)]
+    [InlineData("character > kerry", 1, "Character.Alex", true, false, false)]
     [InlineData("character", 1, "Character.Kerry", true, false, true)]
     [InlineData("KERRY", 1, "Character.Kerry", true, false, true)]
     [InlineData("42", 42, "Unknown", false, true, true)]
