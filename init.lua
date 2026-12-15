@@ -7,7 +7,7 @@ local slot = "AttachmentSlots.WeaponRight"
 local menu, key, target, timer, overlay
 local lines = {}
 local function log(s)
-    print("[Kerry C] " .. s)
+    print("[Kerry C2] " .. s)
     table.insert(lines, s)
     if #lines > 13 then table.remove(lines, 1) end
 end
@@ -28,6 +28,12 @@ local function name(id)
     ok, value = pcall(function() return TDBID.ToStringDEBUG(id) end)
     if ok and type(value) == "string" and value ~= "" then return value end
     return tostring(id)
+end
+-- Match only the Johnny guitar record, allowing the single/double separator
+-- in the item name. The CET display value can match even if raw IDs differ.
+local function isJohnny(id, path)
+    return path == johnny or path == "Items.int_accessories_001_johnnysguitar"
+        or id == TweakDBID.new(johnny)
 end
 local function selector(ctrl, attr, options)
     -- Selector 6 observed for V. Do not let another list (57) overwrite it.
@@ -70,7 +76,12 @@ local function check(swap)
     if current ~= "Kerry_Guitar1" or config ~= "POSE_GUITAR" or key ~= 6 then
         return log("Stopped: need V + Kerry_Guitar1 + POSE_GUITAR")
     end
-    if not old or old.id ~= TweakDBID.new(johnny) then
+    log("Expected: " .. johnny)
+    if old then
+        log("Raw ID equal: " .. tostring(old.id == TweakDBID.new(johnny))
+            .. " | Name equal: " .. tostring(path == johnny) .. " | Length: " .. #path)
+    end
+    if not old or not isJohnny(old.id, path) then
         return log("Stopped: expected Johnny guitar in right hand")
     end
     if not TweakDB:GetRecord(k) then return log("Missing Kerry item") end
@@ -82,7 +93,9 @@ local function check(swap)
     if not data then return log("Item not ready") end
     local item = data:GetID()
     local now = ts:GetItemInSlot(p, hand)
-    if not now or now:GetItemID().id ~= old.id or selected() ~= current then return log("Selection changed") end
+    local live = now and now:GetItemID()
+    if not live or name(live.id) ~= path or not isJohnny(live.id, path)
+        or selected() ~= current or not copy(p) then return log("Selection changed") end
     log("Swapping Johnny -> Kerry")
     if not ts:RemoveItemFromSlot(p, hand) then return log("Could not detach original") end
     local ok, added = pcall(function()
@@ -91,7 +104,7 @@ local function check(swap)
     end)
     if not ok or not added then
         log("Attach failed: " .. tostring(added))
-        if ts:IsSlotEmpty(p, hand) then log("Restore: " .. tostring(ts:AddItemToSlot(p, hand, old, true))) end
+        if ts:IsSlotEmpty(p, hand) then log("Restore: " .. tostring(ts:AddItemToSlot(p, hand, live, true))) end
     else
         log("Kerry attach accepted")
     end
@@ -124,7 +137,7 @@ registerForEvent("onOverlayOpen", function() overlay = true end)
 registerForEvent("onOverlayClose", function() overlay = false end)
 registerForEvent("onDraw", function()
     if not overlay then return end
-    if ImGui.Begin("Kerry Guitar Test C1") then
+    if ImGui.Begin("Kerry Guitar Test C2") then
         if ImGui.Button("Check") then safe(check, false) end
         ImGui.SameLine()
         if ImGui.Button("Swap once") then safe(check, true) end
