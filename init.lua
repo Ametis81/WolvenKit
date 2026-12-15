@@ -2,6 +2,7 @@
 -- POSE_GUITAR on Kerry_Guitar1 only. Test with V alone, on foot.
 local pose = "PhotoModePoses.hound_basegame_pack_kerry_guitar1_male"
 local guitar = "Items.sq017_electric_guitar_kerry"
+local johnny = "Items.int_accessories_001__johnnysguitar"
 local slot = "AttachmentSlots.WeaponRight"
 local menu, key, target, timer, overlay
 local lines = {}
@@ -29,6 +30,8 @@ local function name(id)
     return tostring(id)
 end
 local function selector(ctrl, attr, options)
+    -- Selector 6 observed for V. Do not let another list (57) overwrite it.
+    if attr ~= 6 then return end
     if key == attr then key = nil end
     for _, v in ipairs(options) do
         if v.optionText == "Kerry_Guitar1" then
@@ -62,14 +65,13 @@ local function check(swap)
     local config = cfg and cfg.value or "missing"
     log("Guitar1 config: " .. tostring(config))
     local current = selected()
-    local npc = menu and (menu.m_currentNpc or menu.currentNpc)
-    log("Selected: " .. current .. " | NPC: " .. tostring(npc))
+    log("Selected: " .. current .. " | Selector: " .. tostring(key))
     if not swap or timer then return end
-    if current ~= "Kerry_Guitar1" or config ~= "POSE_GUITAR" or npc ~= -1 then
+    if current ~= "Kerry_Guitar1" or config ~= "POSE_GUITAR" or key ~= 6 then
         return log("Stopped: need V + Kerry_Guitar1 + POSE_GUITAR")
     end
-    if not old or old.id == k or not path:lower():find("guitar", 1, true) then
-        return log("Stopped: need a different identifiable guitar")
+    if not old or old.id ~= TweakDBID.new(johnny) then
+        return log("Stopped: expected Johnny guitar in right hand")
     end
     if not TweakDB:GetRecord(k) then return log("Missing Kerry item") end
     local data = ts:GetItemDataByTDBID(p, k)
@@ -81,6 +83,7 @@ local function check(swap)
     local item = data:GetID()
     local now = ts:GetItemInSlot(p, hand)
     if not now or now:GetItemID().id ~= old.id or selected() ~= current then return log("Selection changed") end
+    log("Swapping Johnny -> Kerry")
     if not ts:RemoveItemFromSlot(p, hand) then return log("Could not detach original") end
     local ok, added = pcall(function()
         return ts:IsSlotEmpty(p, hand) and ts:CanPlaceItemInSlot(p, hand, item)
@@ -121,7 +124,7 @@ registerForEvent("onOverlayOpen", function() overlay = true end)
 registerForEvent("onOverlayClose", function() overlay = false end)
 registerForEvent("onDraw", function()
     if not overlay then return end
-    if ImGui.Begin("Kerry Guitar Test C") then
+    if ImGui.Begin("Kerry Guitar Test C1") then
         if ImGui.Button("Check") then safe(check, false) end
         ImGui.SameLine()
         if ImGui.Button("Swap once") then safe(check, true) end
