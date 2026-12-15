@@ -130,6 +130,7 @@ namespace WolvenKit.Views.Tools
             };
 
             _searchDebounceTimer.Tick += SearchDebounceTimer_Tick;
+            WolvenKit.Helpers.SearchInput.Connect(PESearchBar, SubmitSearch, QueueSearch);
 
             _rowDragDropController = new CancellableRowDragDropController();
 
@@ -1134,18 +1135,24 @@ namespace WolvenKit.Views.Tools
         {
             _searchDebounceTimer.Stop();
 
-            if (PESearchBar == null)
-                return;
+            // File changes also restart this timer. In manual mode keep the submitted query.
+            if (Locator.Current.GetService<ISettingsManager>()?.LiveSearch != false)
+            {
+                _currentFolderQuery = PESearchBar.Text;
+            }
 
-            _currentFolderQuery = PESearchBar.Text ?? string.Empty;
             ReapplyCurrentSearchFilter(expandAllForSearch: !string.IsNullOrWhiteSpace(_currentFolderQuery));
         }
 
-        private void PESearchBar_TextChanged(object sender, TextChangedEventArgs e)
+        private void SubmitSearch()
         {
-            if (PESearchBar == null)
-                return;
+            _searchDebounceTimer.Stop();
+            _currentFolderQuery = PESearchBar.Text;
+            ReapplyCurrentSearchFilter(expandAllForSearch: !string.IsNullOrWhiteSpace(_currentFolderQuery));
+        }
 
+        private void QueueSearch()
+        {
             _searchDebounceTimer.Stop();
             _searchDebounceTimer.Start();
         }
