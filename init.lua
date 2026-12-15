@@ -1,13 +1,21 @@
--- Manual probe. No TweakDB writes. Use the original Hound pack with
--- POSE_GUITAR on Kerry_Guitar1 only. Test with V alone, on foot.
-local pose = "PhotoModePoses.hound_basegame_pack_kerry_guitar1_male"
+-- V only. Hound male pack, Kerry_Guitar1..8. No TweakDB writes.
+local prefix = "PhotoModePoses.hound_basegame_pack_kerry_guitar"
+local function number(label)
+    return type(label) == "string" and label:match("^Kerry_Guitar([1-8])$")
+end
+local enabled, elapsed = true, 0
+local last, attempts, cooldown, owned, pending
+local function restart()
+    last, attempts, cooldown, pending = nil, 0, 0, false
+end
+restart()
 local guitar = "Items.sq017_electric_guitar_kerry"
 local johnny = "Items.int_accessories_001__johnnysguitar"
 local slot = "AttachmentSlots.WeaponRight"
-local menu, key, target, timer, overlay
+local menu, key, target, overlay
 local lines = {}
 local function log(s)
-    print("[Kerry C2] " .. s)
+    print("[Kerry C3] " .. s)
     table.insert(lines, s)
     if #lines > 13 then table.remove(lines, 1) end
 end
@@ -16,7 +24,8 @@ local function safe(fn, ...)
     if not ok then log("Error: " .. tostring(err)) end
 end
 local function reset()
-    menu, key, target, timer = nil, nil, nil, nil
+    menu, key, target, owned = nil, nil, nil, false
+    restart()
 end
 local function copy(p)
     return p and p:GetRecordID() == TweakDBID.new("Character.Player_Puppet_Photomode")
@@ -40,7 +49,7 @@ local function selector(ctrl, attr, options)
     if attr ~= 6 then return end
     if key == attr then key = nil end
     for _, v in ipairs(options) do
-        if v.optionText == "Kerry_Guitar1" then
+        if number(v.optionText) then
             menu, key = ctrl, attr
             log("Found pose selector " .. tostring(attr))
             return
@@ -56,65 +65,78 @@ local function selected()
     local values = row.m_OptionSelectorValues or row.OptionSelectorValues
     return values and values[i+1] and values[i+1].optionText or "no option text"
 end
-local function check(swap)
-    if not target or not Game.GetPhotoModeSystem():IsPhotoModeActive() then
-        return log("No V copy. Re-enter Photo Mode on foot.")
-    end
+local function poll(inspect)
+    if not target or not Game.GetPhotoModeSystem():IsPhotoModeActive() then return end
     local p = Game.FindEntityByID(target)
-    if not copy(p) then return log("V copy unavailable") end
+    if not copy(p) then return end
+    local current = selected()
+    local n = number(current)
     local ts, hand, k = Game.GetTransactionSystem(), TweakDBID.new(slot), TweakDBID.new(guitar)
     local held = ts:GetItemInSlot(p, hand)
     local old = held and held:GetItemID()
     local path = old and name(old.id) or "empty"
-    log("Right: " .. path)
-    local cfg = TweakDB:GetFlat(pose .. ".acceptedWeaponConfig")
-    local config = cfg and cfg.value or "missing"
-    log("Guitar1 config: " .. tostring(config))
-    local current = selected()
-    log("Selected: " .. current .. " | Selector: " .. tostring(key))
-    if not swap or timer then return end
-    if current ~= "Kerry_Guitar1" or config ~= "POSE_GUITAR" or key ~= 6 then
-        return log("Stopped: need V + Kerry_Guitar1 + POSE_GUITAR")
+    if inspect then return log(current .. " | Right: " .. path) end
+    if current ~= last then
+        restart()
+        last = current
+        if n then log(current .. " | Right: " .. path) end
+        return -- Wait one poll for Photo Mode to finish changing the pose.
     end
-    log("Expected: " .. johnny)
-    if old then
-        log("Raw ID equal: " .. tostring(old.id == TweakDBID.new(johnny))
-            .. " | Name equal: " .. tostring(path == johnny) .. " | Length: " .. #path)
+    if old and path ~= guitar then owned = false end
+    if not enabled or not n then
+        if owned and path == guitar and cooldown <= 0 then
+            cooldown = 1
+            owned = not ts:RemoveItemFromSlot(p, hand)
+            log(owned and "Cleanup failed" or "Detached Kerry guitar")
+        end
+        return
     end
-    if not old or not isJohnny(old.id, path) then
-        return log("Stopped: expected Johnny guitar in right hand")
+    if path == guitar or cooldown > 0 or attempts >= 3 then return end
+    local cfg = TweakDB:GetFlat(prefix .. n .. "_male.acceptedWeaponConfig")
+    local config = cfg and cfg.value
+    -- C2 swap for stock guitars, B direct attachment for the original empty poses.
+    if config == "POSE_GUITAR" then
+        if not old or not isJohnny(old.id, path) then return end
+    elseif config == "POSE_HIDE_WEAPON" then
+        if old or not ts:IsSlotEmpty(p, hand) then return end
+    else
+        return
     end
+    attempts, cooldown = attempts + 1, 0.6
     if not TweakDB:GetRecord(k) then return log("Missing Kerry item") end
     local data = ts:GetItemDataByTDBID(p, k)
-    if not data then
-        if not ts:GiveItem(p, ItemID.FromTDBID(k), 1) then return log("GiveItem failed") end
+    if not data and not pending then
+        pending = ts:GiveItem(p, ItemID.FromTDBID(k), 1)
         data = ts:GetItemDataByTDBID(p, k)
     end
     if not data then return log("Item not ready") end
+    pending = false
     local item = data:GetID()
     local now = ts:GetItemInSlot(p, hand)
     local live = now and now:GetItemID()
-    if not live or name(live.id) ~= path or not isJohnny(live.id, path)
-        or selected() ~= current or not copy(p) then return log("Selection changed") end
-    log("Swapping Johnny -> Kerry")
-    if not ts:RemoveItemFromSlot(p, hand) then return log("Could not detach original") end
+    if selected() ~= current or not copy(p) then return end
+    if old then
+        if not live or name(live.id) ~= path then return end
+        if not ts:RemoveItemFromSlot(p, hand) then return log("Could not detach original") end
+    elseif live then return end
     local ok, added = pcall(function()
         return ts:IsSlotEmpty(p, hand) and ts:CanPlaceItemInSlot(p, hand, item)
             and ts:AddItemToSlot(p, hand, item, true)
     end)
     if not ok or not added then
         log("Attach failed: " .. tostring(added))
-        if ts:IsSlotEmpty(p, hand) then log("Restore: " .. tostring(ts:AddItemToSlot(p, hand, live, true))) end
+        if live and ts:IsSlotEmpty(p, hand) then log("Restore: " .. tostring(ts:AddItemToSlot(p, hand, live, true))) end
     else
-        log("Kerry attach accepted")
+        owned = true
+        log(current .. " | Kerry attached via " .. config)
     end
-    timer = 2
 end
 registerForEvent("onInit", function()
     ObserveAfter("PhotoModePlayerEntityComponent", "SetupInventory", function(c)
         safe(function()
             if copy(c.fakePuppet) then
-                target, timer = c.fakePuppet:GetEntityID(), nil
+                target, owned = c.fakePuppet:GetEntityID(), false
+                restart()
                 log("V copy ready")
             end
         end)
@@ -125,22 +147,27 @@ registerForEvent("onInit", function()
     end)
 end)
 registerForEvent("onUpdate", function(dt)
-    if not timer then return end
-    timer = timer - dt
-    if timer <= 0 then
-        timer = nil
-        log("After 2 seconds")
-        safe(check, false)
+    if not target or (not enabled and not owned) or (not key and not owned) then return end
+    elapsed = elapsed + dt
+    if elapsed < 0.12 then return end
+    cooldown, elapsed = cooldown - elapsed, 0
+    local ok, err = pcall(poll, false)
+    if not ok then
+        log("Auto stopped: " .. tostring(err))
+        reset()
     end
 end)
 registerForEvent("onOverlayOpen", function() overlay = true end)
 registerForEvent("onOverlayClose", function() overlay = false end)
 registerForEvent("onDraw", function()
     if not overlay then return end
-    if ImGui.Begin("Kerry Guitar Test C2") then
-        if ImGui.Button("Check") then safe(check, false) end
+    if ImGui.Begin("Kerry Guitar Test C3") then
+        if ImGui.Button("Check") then safe(poll, true) end
         ImGui.SameLine()
-        if ImGui.Button("Swap once") then safe(check, true) end
+        if ImGui.Button(enabled and "Pause auto" or "Resume auto") then
+            enabled = not enabled
+            restart()
+        end
         for _, s in ipairs(lines) do ImGui.TextWrapped(s) end
     end
     ImGui.End()
