@@ -75,6 +75,7 @@ public class SettingsDto : ISettingsDto
 
         // Interface
         UiScale = settings.UiScale;
+        LiveSearch = settings.LiveSearch;
         ShowFilePreview = settings.ShowFilePreview;
         ShowAdvancedOptions = settings.ShowAdvancedOptions;
         RefactoringCheckboxDefaultValue = settings.RefactoringCheckboxDefaultValue;
@@ -153,6 +154,7 @@ public class SettingsDto : ISettingsDto
 
     // Default to 0 to automatically scale on first launch
     public int UiScale { get; set; }
+    public bool LiveSearch { get; set; } = true;
     public bool ShowFilePreview { get; set; }
     public bool ShowAdvancedOptions { get; set; }
     public bool RefactoringCheckboxDefaultValue { get; set; }
@@ -221,6 +223,7 @@ public class SettingsDto : ISettingsDto
 
         // Interface
         settingsManager.UiScale = UiScale;
+        settingsManager.LiveSearch = LiveSearch;
         settingsManager.ShowFilePreview = ShowFilePreview;
         settingsManager.ShowAdvancedOptions = ShowAdvancedOptions;
         settingsManager.RefactoringCheckboxDefaultValue = RefactoringCheckboxDefaultValue;

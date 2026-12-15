@@ -82,6 +82,7 @@ public partial class SettingsManager : ObservableObject, ISettingsManager
 
             // Interface
             nameof(UiScale),
+            nameof(LiveSearch),
             nameof(ShowFilePreview),
             nameof(ShowAdvancedOptions),
             nameof(RefactoringCheckboxDefaultValue),
@@ -368,6 +369,10 @@ public partial class SettingsManager : ObservableObject, ISettingsManager
             SetProperty(ref _uiScale, value);
         }
     }
+
+    [Display(Name = "Live Search", Description = "Filter as you type in Project Explorer, Tweak Browser and LocKey Browser. When disabled, press Enter or click Search to apply.", GroupName = "Interface")]
+    [ObservableProperty]
+    private bool _liveSearch = true;
 
     [Display(Name = "Show File Preview", GroupName = "Interface")]
     [ObservableProperty]
