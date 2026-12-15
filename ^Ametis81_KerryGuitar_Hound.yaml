@@ -1,0 +1,12 @@
+# Requires Hound basegame poses (masc) and TweakXL. Keep ^ for late loading.
+photo_mode.poseItems.poseItemsDefinitions:
+  - !append-once POSE_PROP_AMETIS81_KERRY_GUITAR_R:AddItemId=Items.sq017_electric_guitar_kerry,AttachmentSlots.WeaponRight
+
+PhotoModePoses.hound_basegame_pack_kerry_guitar1_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
+PhotoModePoses.hound_basegame_pack_kerry_guitar2_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
+PhotoModePoses.hound_basegame_pack_kerry_guitar3_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
+PhotoModePoses.hound_basegame_pack_kerry_guitar4_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
+PhotoModePoses.hound_basegame_pack_kerry_guitar5_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
+PhotoModePoses.hound_basegame_pack_kerry_guitar6_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
+PhotoModePoses.hound_basegame_pack_kerry_guitar7_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
+PhotoModePoses.hound_basegame_pack_kerry_guitar8_male.acceptedWeaponConfig: CName("POSE_PROP_AMETIS81_KERRY_GUITAR_R")
