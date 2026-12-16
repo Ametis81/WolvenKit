@@ -853,7 +853,7 @@ public partial class AppViewModel : ObservableObject/*, IAppViewModel*/
         if (_recentlyUsedItemsService.Items.Items.All(x => x.Name != location))
         {
             projectExplorer.CancelProjectLoad();
-            throw new WolvenKitException(0x5002,
+            throw new WolvenKitException(0x9999,
                 "Failed to load project. Please open a github issue and attach a zip so that we can fix it!");
         }
 
@@ -2177,6 +2177,7 @@ public partial class AppViewModel : ObservableObject/*, IAppViewModel*/
     [NotifyCanExecuteChangedFor(nameof(GenerateInkatlasCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAXlItemFilesCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddOrEditRadioCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateCCXLHairFilesCommand))]
     private Cp77Project? _activeProject;
 
     [ObservableProperty]
@@ -2198,6 +2199,7 @@ public partial class AppViewModel : ObservableObject/*, IAppViewModel*/
     [NotifyCanExecuteChangedFor(nameof(AddAXlItemFilesCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddOrEditRadioCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddOrEditRadioCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateCCXLHairFilesCommand))]
     private EAppStatus? _status;
 
     [ObservableProperty]

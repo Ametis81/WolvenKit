@@ -158,7 +158,7 @@ namespace WolvenKit.Views.Documents
                     "If that doesn't help either, please get in touch with the devs!"
 
                 ];
-                throw new WolvenKitException(0x5002, string.Join('\n', exceptionMsg));
+                throw new WolvenKitException(0x9999, string.Join('\n', exceptionMsg));
             }
 
             if (_isRunning)
@@ -820,7 +820,7 @@ namespace WolvenKit.Views.Documents
             await Task.Run(() =>
             {
                 var ignoredArchives = _settingsManager.ArchiveNamesExcludeFromScan.Split(",")
-                    .Select(m => m.Replace(".archive", ""))
+                    .Select(m => m.Replace(".archive", "").Trim())
                     .ToArray();
                 _archiveManager.LoadModArchives(new FileInfo(_settingsManager.CP77ExecutablePath), true,
                     ignoredArchives);

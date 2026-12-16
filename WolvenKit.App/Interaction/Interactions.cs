@@ -338,8 +338,14 @@ public static class Interactions
     /// <summary>
     /// Shows dialogue to add item codes to .reds store and vendor yaml
     /// </summary>
-    public static Func<Cp77Project, AddItemsToStoreDialogViewModel> AddItemsToStore { get; set; } =
-        project => throw new NotImplementedException();
+    public static
+        Func<(Cp77Project project, ISettingsManager settings, List<string> itemCodes), AddItemsToStoreDialogViewModel>
+        AddItemsToStore
+    {
+        get;
+        set;
+    } =
+        args => throw new NotImplementedException();
 
     /// <summary>
     /// Shows dialogue to add item codes to .reds store and vendor yaml
@@ -352,4 +358,12 @@ public static class Interactions
     /// </summary>
     public static Func<Cp77Project, AddRadioExtFilesDialogViewModel?> CreateOrEditRadioDialog { get; set; } =
         project => throw new NotImplementedException();
+
+    /// <summary>
+    /// Shows dialogue to create CCXL-compatible Hair files
+    /// </summary>
+
+    public static Func<(Cp77Project activeProject, ISettingsManager settingsManager), CreateCCXLHairFilesDialogViewModel?>
+    ShowCCXLHairDialog
+    { get; set; } = _ => throw new NotImplementedException();
 }

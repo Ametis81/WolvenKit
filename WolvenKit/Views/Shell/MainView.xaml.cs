@@ -195,7 +195,16 @@ namespace WolvenKit.Views.Shell
 
                     return dialog.ViewModel;
                 };
+                Interactions.ShowCCXLHairDialog = (p) =>
+                {
+                    var dialog = new CreateCCXLHairFilesDialog(p.activeProject, p.settingsManager, projectResourceTools);
+                    if (dialog.ShowDialog() != true)
+                    {
+                        return null;
+                    }
 
+                    return dialog.ViewModel;
+                };
                 Interactions.ShowGenerateInkatlasDialogue = (activeProject) =>
                 {
                     var dialog = new AddInkatlasDialog(activeProject);
@@ -251,9 +260,9 @@ namespace WolvenKit.Views.Shell
                     return dialog.ViewModel;
                 };
 
-                Interactions.AddItemsToStore = (project) =>
+                Interactions.AddItemsToStore = (args) =>
                 {
-                    var dialog = new AddItemsToStoreDialog(project);
+                    var dialog = new AddItemsToStoreDialog(args.project, args.settings, args.itemCodes);
                     if (dialog.ShowDialog() != true)
                     {
                         return null;
