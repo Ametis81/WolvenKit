@@ -471,14 +471,14 @@ public partial class RDTAnimationPreviewViewModel
 
         foreach (var (clip, hints) in drinks)
         {
-            foreach (var hint in hints)
-            {
-                if (external.Any(e => string.Equals(e.Clip, clip, StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(e.Slot, hint.Bone, StringComparison.OrdinalIgnoreCase)) ||
-                    found.Any(f => (f.Clips is null || f.Clips.Contains(clip)) &&
-                        string.Equals(HandOfEntry(f.Entry), hint.Bone, StringComparison.OrdinalIgnoreCase)))
-                    continue;
+            bool Claimed(string bone) =>
+                external.Any(e => string.Equals(e.Clip, clip, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Slot, bone, StringComparison.OrdinalIgnoreCase)) ||
+                found.Any(f => (f.Clips is null || f.Clips.Contains(clip)) &&
+                    string.Equals(HandOfEntry(f.Entry), bone, StringComparison.OrdinalIgnoreCase));
 
+            foreach (var hint in AnimationDrinkProp.Unclaimed(hints, Claimed))
+            {
                 var record = hint.Record;
                 var entity = ItemEntity(record);
                 if (entity == null)
