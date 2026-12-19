@@ -91,12 +91,14 @@ public partial class RDTAnimationPreviewViewModel
 
         // the ones entered, then the ones found for this animation (with when they are held in it, if known)
         var clipName = SelectedClip?.Name ?? "";
+        var separateGlasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var windowsOf = new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase);
         foreach (var found in FoundPropsFor(SelectedClip))
         {
             if (found.Windows?.TryGetValue(clipName, out var windows) == true)
             {
                 windowsOf.TryAdd(found.Entry, windows);
+                if (found.SeparateGlasses) separateGlasses.Add(found.Entry);
             }
         }
 
@@ -185,8 +187,10 @@ public partial class RDTAnimationPreviewViewModel
             // timed in this animation (a scene's attach / detach): its own group, shown in its windows
             if (windowsOf.TryGetValue(entry, out var timed))
             {
-                _propWindows.Add(timed);
-                targets = [.. targets.Select(t => (t.Joint, t.Offset, TimedGroup + _propWindows.Count - 1))];
+                var tracks = AnimationPropTrack.Create(timed, separateGlasses.Contains(entry), FramesPerSecond);
+                var first = TimedGroup + _propWindows.Count;
+                _propWindows.AddRange(tracks);
+                targets = [.. targets.SelectMany(t => tracks.Select((_, i) => (t.Joint, t.Offset, first + i)))];
             }
 
             foreach (var (joint, at, group) in targets)
@@ -564,7 +568,7 @@ public partial class RDTAnimationPreviewViewModel
     partial void OnKeepReleasedPropsVisibleChanged(bool value) => SkinBody();
 
     private const int TimedGroup = 1000;
-    private List<List<(double From, double To)>> _propWindows = [];
+    private List<AnimationPropTrack> _propWindows = [];
 
     private IEnumerable<(double From, double To, int Slot)> EquipWindows()
     {
@@ -599,34 +603,45 @@ public partial class RDTAnimationPreviewViewModel
         // Share boundary poses across mesh components for this render only. Seeking, changing
         // clips or editing a hand never reuses a pose sampled from a previous render.
         Dictionary<double, (NMatrix[] World, bool[] Done)>? samples = null;
+        NMatrix Sample(int joint, double at)
+        {
+            samples ??= new();
+            if (!samples.TryGetValue(at, out var frame))
+            {
+                frame = (new NMatrix[current.Length], new bool[current.Length]);
+                samples.Add(at, frame);
+                if (_rigGraph != null && ShowRigGraph)
+                {
+                    for (var i = 0; i < current.Length; i++)
+                        World(i, (float)at, frame.World, frame.Done);
+                    ApplyRigGraph(frame.World);
+                }
+            }
+            return World(joint, (float)at, frame.World, frame.Done);
+        }
+
         return (index, joint) =>
         {
             if ((uint)joint >= current.Length) return null;
             var group = index < groups.Count ? groups[index] : -1;
             var sample = equip;
+            double? reference = null;
             if (group >= TimedGroup)
             {
                 if (group - TimedGroup >= _propWindows.Count) return null;
-                sample = AnimationPropTimeline.At(_propWindows[group - TimedGroup].Select(w => (w.From, w.To, 0)),
+                var track = _propWindows[group - TimedGroup];
+                reference = track.ReferenceTime;
+                sample = AnimationPropTimeline.At(track.Windows.Select(w => (w.From, w.To, 0)),
                     time, FramesPerSecond, ShowPropsBeforePickup, KeepReleasedPropsVisible);
             }
             else if (group >= 0 && group != equip?.Slot) return null;
 
             if (sample is not { } pose) return null;
             if (pose.Time == time) return current[joint];
-            samples ??= new();
-            if (!samples.TryGetValue(pose.Time, out var frame))
-            {
-                frame = (new NMatrix[current.Length], new bool[current.Length]);
-                samples.Add(pose.Time, frame);
-                if (_rigGraph != null && ShowRigGraph)
-                {
-                    for (var i = 0; i < current.Length; i++)
-                        World(i, (float)pose.Time, frame.World, frame.Done);
-                    ApplyRigGraph(frame.World);
-                }
-            }
-            return World(joint, (float)pose.Time, frame.World, frame.Done);
+            var placement = Sample(joint, pose.Time);
+            return reference is { } rest && pose.Time < time
+                ? AnimationPropTrack.RestingTransform(placement, Sample(joint, rest))
+                : placement;
         };
     }
 
