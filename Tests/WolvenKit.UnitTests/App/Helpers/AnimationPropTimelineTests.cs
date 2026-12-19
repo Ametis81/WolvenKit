@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Numerics;
 using WolvenKit.App.Helpers;
 using Xunit;
 
@@ -44,6 +45,21 @@ public class AnimationPropTimelineTests
         var b = a with { Instance = 2, Windows = [(3, 4)] };
         Assert.False(AnimationPropCandidate.Ambiguous([a, b]));
         Assert.True(AnimationPropCandidate.Ambiguous([a, b with { Windows = [(1, 3)] }]));
+    }
+
+    [Fact]
+    public void SynchronizedMotionReplacesRestOnceAndPreservesTheSlot()
+    {
+        var rest = Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(new Quaternion(0, 1, -1, 0)));
+        var slot = Matrix4x4.CreateTranslation(0.1f, 0, 0) * rest;
+        var placed = slot * rest;
+        var upright = rest * Matrix4x4.CreateTranslation(1, 2, 3);
+        var motion = AnimationPropTrack.FromRest(rest, t => t == 0 ? Matrix4x4.Identity : upright)!;
+        var onTable = placed * motion(1);
+        Assert.True(Vector3.Distance(Vector3.UnitY, Vector3.TransformNormal(Vector3.UnitY, onTable)) < 1e-5f);
+        Assert.True(Vector3.Distance(new Vector3(1.1f, 2, 3), onTable.Translation) < 1e-5f);
+        Assert.True(Vector3.Distance(-Vector3.UnitZ, Vector3.TransformNormal(Vector3.UnitY, placed * motion(0))) < 1e-5f);
+        Assert.Null(AnimationPropTrack.FromRest(default, _ => upright));
     }
 
     [Theory]
