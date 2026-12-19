@@ -6,20 +6,12 @@ namespace WolvenKit.App.Helpers;
 
 internal readonly record struct AnimationPropSample(int Slot, double Time);
 
-internal sealed record AnimationPropTrack(List<(double From, double To)> Windows, double? ReferenceTime = null)
+internal sealed record AnimationPropTrack(List<(double From, double To)> Windows, Func<double, Matrix4x4>? Motion = null)
 {
-    internal static AnimationPropTrack[] Create(List<(double From, double To)> windows, bool separateGlasses, double fps)
-    {
-        if (!separateGlasses || windows.Count != 2) return [new(windows)];
-        return [new([windows[0]]), new([windows[1]], AnimationPropTimeline.LastHeld(windows[0], fps))];
-    }
-
-    // Keep the second glass at its own release point but match the first glass's resting orientation.
-    internal static Matrix4x4 RestingTransform(Matrix4x4 placement, Matrix4x4 reference)
-    {
-        reference.Translation = placement.Translation;
-        return reference;
-    }
+    internal static double SynchronizedTime(double time, double actorFront, double actorStretch,
+        double propFront, double propStretch, double duration) =>
+        Math.Clamp(propFront + (time - actorFront) * (actorStretch > 0.001 ? actorStretch : 1) /
+            (propStretch > 0.001 ? propStretch : 1), 0, duration);
 }
 
 internal static class AnimationPropTimeline

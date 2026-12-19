@@ -91,15 +91,12 @@ public partial class RDTAnimationPreviewViewModel
 
         // the ones entered, then the ones found for this animation (with when they are held in it, if known)
         var clipName = SelectedClip?.Name ?? "";
-        var separateGlasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var windowsOf = new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase);
+        var tracksOf = new Dictionary<string, List<AnimationPropTrack>>(StringComparer.OrdinalIgnoreCase);
         foreach (var found in FoundPropsFor(SelectedClip))
         {
-            if (found.Windows?.TryGetValue(clipName, out var windows) == true)
-            {
-                windowsOf.TryAdd(found.Entry, windows);
-                if (found.SeparateGlasses) separateGlasses.Add(found.Entry);
-            }
+            if (found.Windows == null || !found.Windows.TryGetValue(clipName, out var windows)) continue;
+            if (!tracksOf.TryGetValue(found.Entry, out var tracks)) tracksOf[found.Entry] = tracks = [];
+            tracks.Add(new(windows, found.Motion));
         }
 
         // an entered prop that stands in for found ones (one's own bottle for a scene's can) is held when they were
@@ -109,7 +106,7 @@ public partial class RDTAnimationPreviewViewModel
             var replaced = FoundPropsReplacedBy(entry, SelectedClip).ToList();
             if (replaced.Count > 0 && replaced.All(r => r.Windows?.ContainsKey(clipName) == true))
             {
-                windowsOf.TryAdd(entry, [.. replaced.SelectMany(r => r.Windows![clipName]).OrderBy(w => w.From)]);
+                tracksOf.TryAdd(entry, [.. replaced.Select(r => new AnimationPropTrack(r.Windows![clipName], r.Motion))]);
             }
         }
 
@@ -133,7 +130,11 @@ public partial class RDTAnimationPreviewViewModel
             // where it goes: the bone entered; else each of the clip's equip slots; else the default bone
             var name = System.IO.Path.GetFileName(path);
             var targets = new List<(int Joint, NMatrix Offset, int Group)>();
-            if (bone is not null)
+            if (tracksOf.TryGetValue(entry, out var synced) && synced.All(t => t.Motion != null))
+            {
+                targets.Add((0, offset, -1));
+            }
+            else if (bone is not null)
             {
                 if (jointIndices.TryGetValue(bone, out var joint))
                 {
@@ -185,9 +186,8 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             // timed in this animation (a scene's attach / detach): its own group, shown in its windows
-            if (windowsOf.TryGetValue(entry, out var timed))
+            if (tracksOf.TryGetValue(entry, out var tracks))
             {
-                var tracks = AnimationPropTrack.Create(timed, separateGlasses.Contains(entry), FramesPerSecond);
                 var first = TimedGroup + _propWindows.Count;
                 _propWindows.AddRange(tracks);
                 targets = [.. targets.SelectMany(t => tracks.Select((_, i) => (t.Joint, t.Offset, first + i)))];
@@ -625,23 +625,19 @@ public partial class RDTAnimationPreviewViewModel
             if ((uint)joint >= current.Length) return null;
             var group = index < groups.Count ? groups[index] : -1;
             var sample = equip;
-            double? reference = null;
             if (group >= TimedGroup)
             {
                 if (group - TimedGroup >= _propWindows.Count) return null;
                 var track = _propWindows[group - TimedGroup];
-                reference = track.ReferenceTime;
                 sample = AnimationPropTimeline.At(track.Windows.Select(w => (w.From, w.To, 0)),
                     time, FramesPerSecond, ShowPropsBeforePickup, KeepReleasedPropsVisible);
+                if (track.Motion != null && sample is { } point) return track.Motion(point.Time);
             }
             else if (group >= 0 && group != equip?.Slot) return null;
 
             if (sample is not { } pose) return null;
             if (pose.Time == time) return current[joint];
-            var placement = Sample(joint, pose.Time);
-            return reference is { } rest && pose.Time < time
-                ? AnimationPropTrack.RestingTransform(placement, Sample(joint, rest))
-                : placement;
+            return Sample(joint, pose.Time);
         };
     }
 
