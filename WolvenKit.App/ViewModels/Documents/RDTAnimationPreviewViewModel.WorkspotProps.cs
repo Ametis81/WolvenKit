@@ -98,7 +98,7 @@ public partial class RDTAnimationPreviewViewModel
     /// <remarks><paramref name="Windows"/>: per animation, when in it the prop is held (seconds of the clip), as a scene
     /// attaches it and takes it away; an animation without windows holds it all along.</remarks>
     private sealed record FoundProp(string Entry, IReadOnlySet<string>? Clips, string Source,
-        IReadOnlyDictionary<string, List<(double From, double To)>>? Windows = null);
+        IReadOnlyDictionary<string, List<(double From, double To)>>? Windows = null, bool SeparateGlasses = false);
 
     /// <summary>The props found for this file's animations (each shown only in its own animations).</summary>
     private List<FoundProp> _foundProps = [];
@@ -185,7 +185,7 @@ public partial class RDTAnimationPreviewViewModel
         var found = new List<FoundProp>();
         var notes = new List<string>();
         void Add(string entity, string? bone, string source, IEnumerable<string>? clips,
-            Dictionary<string, List<(double From, double To)>>? windows = null)
+            Dictionary<string, List<(double From, double To)>>? windows = null, bool separateGlasses = false)
         {
             var entry = bone is null ? entity : $"{entity} @ {bone}";
             var set = clips?.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -197,7 +197,7 @@ public partial class RDTAnimationPreviewViewModel
             if (!found.Any(f => string.Equals(f.Entry, entry, StringComparison.OrdinalIgnoreCase) &&
                                 (f.Clips is null || (set is not null && set.IsSubsetOf(f.Clips)))))
             {
-                found.Add(new FoundProp(entry, set, source, windows));
+                found.Add(new FoundProp(entry, set, source, windows, separateGlasses));
             }
         }
 
@@ -492,11 +492,13 @@ public partial class RDTAnimationPreviewViewModel
                     continue;
                 }
                 var intervals = string.Join(", ", hint.Windows.Select(t => $"{t.From:0.##}–{t.To:0.##} s"));
-                Add(entity, hint.Bone, $"{record} (estimated from clip name / audio, {intervals})", [clip],
+                var separate = hint.SeparateGlasses(clip);
+                var label = separate ? $"{record} × 2" : record;
+                Add(entity, hint.Bone, $"{label} (estimated from clip name / audio, {intervals})", [clip],
                     new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase)
                     {
                         [clip] = hint.Windows
-                    });
+                    }, separate);
             }
         }
 
