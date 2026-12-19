@@ -8,6 +8,11 @@ internal readonly record struct AnimationPropSample(int Slot, double Time);
 
 internal sealed record AnimationPropTrack(List<(double From, double To)> Windows, Func<double, Matrix4x4>? Motion = null)
 {
+    // Prop mesh placements already include the slot and its bone at rest.
+    // Replace only the rest transform, preserving the slot offset and authored rotation.
+    internal static Func<double, Matrix4x4>? FromRest(Matrix4x4 rest, Func<double, Matrix4x4> sample) =>
+        Matrix4x4.Invert(rest, out var inverse) ? time => inverse * sample(time) : null;
+
     internal static double SynchronizedTime(double time, double actorFront, double actorStretch,
         double propFront, double propStretch, double duration) =>
         Math.Clamp(propFront + (time - actorFront) * (actorStretch > 0.001 ? actorStretch : 1) /

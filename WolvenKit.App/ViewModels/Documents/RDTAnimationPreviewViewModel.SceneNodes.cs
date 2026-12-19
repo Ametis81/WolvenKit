@@ -128,9 +128,10 @@ public partial class RDTAnimationPreviewViewModel
                     var propFront = (float)b.ClipFront;
                     var propStretch = (float)b.Stretch;
                     var start = (double)(uint)actor.StartTime;
-                    result[(sectionNumber, id, clip, start)] = time => node.GetWorldMatrix(animation,
+                    var motion = AnimationPropTrack.FromRest(node.WorldMatrix, time => node.GetWorldMatrix(animation,
                         (float)AnimationPropTrack.SynchronizedTime(time, actorFront, actorStretch,
-                            propFront, propStretch, animation.Duration));
+                            propFront, propStretch, animation.Duration)));
+                    if (motion != null) result[(sectionNumber, id, clip, start)] = motion;
                 }
             }
         }
