@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using WolvenKit.RED4.Types;
+using WolvenKit.App.Helpers;
 using NMatrix = System.Numerics.Matrix4x4;
 using NQuaternion = System.Numerics.Quaternion;
 using NVector3 = System.Numerics.Vector3;
@@ -491,8 +492,7 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>
-    /// When the clip's workspot item events (animAnimEvent_WorkspotItem) equip or unequip an item: the props are shown
-    /// only while held.
+    /// When the clip's workspot item events (animAnimEvent_WorkspotItem) equip or unequip an item.
     /// </summary>
     private static IReadOnlyList<AnimationPropChange> PropChangesOf(animEventsContainer? container)
     {
@@ -557,68 +557,76 @@ public partial class RDTAnimationPreviewViewModel
         return NMatrix.CreateFromQuaternion(q) * NMatrix.CreateTranslation(position.X, position.Z, -position.Y);
     }
 
-    /// <summary>
-    /// Whether the props are held at the time: as the last equip / unequip before it says; before the first one, the
-    /// opposite of it (held until an unequip, not held until an equip); always without such events.
-    /// </summary>
-    /// <summary>Held or not, and on which of the clip's equip slots (an index of <see cref="PropSlotsOf"/>).</summary>
-    private (bool Held, int Slot) PropStateAt(double time)
+    [ObservableProperty] private bool _showPropsBeforePickup = true;
+    [ObservableProperty] private bool _keepReleasedPropsVisible = true;
+
+    partial void OnShowPropsBeforePickupChanged(bool value) => SkinBody();
+    partial void OnKeepReleasedPropsVisibleChanged(bool value) => SkinBody();
+
+    private const int TimedGroup = 1000;
+    private List<List<(double From, double To)>> _propWindows = [];
+
+    private IEnumerable<(double From, double To, int Slot)> EquipWindows()
     {
         if (SelectedClip is not { PropChanges: { Count: > 0 } changes })
         {
-            return (true, 0);
+            yield return (0, double.PositiveInfinity, 0);
+            yield break;
         }
 
         var slots = PropSlotsOf(SelectedClip);
-        var held = !changes[0].Held;
+        double? start = changes[0].Held ? null : 0;
         var slot = 0;
         foreach (var change in changes)
         {
-            if (change.Time > time + 1e-6)
-            {
-                break;
-            }
-
-            held = change.Held;
+            if (start.HasValue) yield return (start.Value, change.Time, slot);
+            start = change.Held ? change.Time : null;
             if (change is { Held: true, Bone: { } bone })
             {
                 slot = Math.Max(0, slots.FindIndex(s => s.Bone == bone && s.Offset.Equals(change.Offset)));
             }
         }
-
-        return (held, slot);
+        if (start.HasValue) yield return (start.Value, double.PositiveInfinity, slot);
     }
 
-    /// <summary>The first group of props timed by a scene (their windows in <see cref="_propWindows"/>).</summary>
-    private const int TimedGroup = 1000;
-
-    /// <summary>The windows of the props timed in the selected animation, by their group.</summary>
-    private List<List<(double From, double To)>> _propWindows = [];
-
-    /// <summary>
-    /// Whether a prop placement shows now: a timed one in its windows; else while held, and for a copy per slot, while
-    /// that slot holds it.
-    /// </summary>
-    private Func<int, bool> PropShownAt(double time)
+    private Func<int, int, NMatrix?> PropWorldAt(double time, NMatrix[] current)
     {
-        if (UsePhotoMode)
-        {
-            return static _ => true;
-        }
+        if (UsePhotoMode) return (_, joint) => current[joint];
 
-        var (held, slot) = PropStateAt(time);
+        var equip = AnimationPropTimeline.At(EquipWindows(), time, FramesPerSecond,
+            ShowPropsBeforePickup, KeepReleasedPropsVisible);
         IReadOnlyList<int> groups = _body?.PropGroups ?? [];
-        var windows = _propWindows;
-        return index =>
+        // Share boundary poses across mesh components for this render only. Seeking, changing
+        // clips or editing a hand never reuses a pose sampled from a previous render.
+        Dictionary<double, (NMatrix[] World, bool[] Done)>? samples = null;
+        return (index, joint) =>
         {
+            if ((uint)joint >= current.Length) return null;
             var group = index < groups.Count ? groups[index] : -1;
+            var sample = equip;
             if (group >= TimedGroup)
             {
-                return group - TimedGroup < windows.Count &&
-                       windows[group - TimedGroup].Any(w => time >= w.From - 1e-6 && time < w.To);
+                if (group - TimedGroup >= _propWindows.Count) return null;
+                sample = AnimationPropTimeline.At(_propWindows[group - TimedGroup].Select(w => (w.From, w.To, 0)),
+                    time, FramesPerSecond, ShowPropsBeforePickup, KeepReleasedPropsVisible);
             }
+            else if (group >= 0 && group != equip?.Slot) return null;
 
-            return held && (group < 0 || group == slot);
+            if (sample is not { } pose) return null;
+            if (pose.Time == time) return current[joint];
+            samples ??= new();
+            if (!samples.TryGetValue(pose.Time, out var frame))
+            {
+                frame = (new NMatrix[current.Length], new bool[current.Length]);
+                samples.Add(pose.Time, frame);
+                if (_rigGraph != null && ShowRigGraph)
+                {
+                    for (var i = 0; i < current.Length; i++)
+                        World(i, (float)pose.Time, frame.World, frame.Done);
+                    ApplyRigGraph(frame.World);
+                }
+            }
+            return World(joint, (float)pose.Time, frame.World, frame.Done);
         };
     }
 
