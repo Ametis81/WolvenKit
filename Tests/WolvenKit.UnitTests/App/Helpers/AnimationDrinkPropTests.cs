@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using WolvenKit.App.Helpers;
 using Xunit;
@@ -43,6 +44,17 @@ public class AnimationDrinkPropTests
             ("g_sc_npc_work_put_glass_bottle_down", 406d / 30),
             ("sq011_sc_01_kerry_slide_glass", 458d / 30)
         ]).ToArray();
+        var found = new List<AnimationDrinkProp>();
+        bool Claimed(string bone) => found.Any(p => p.Bone == bone);
+        foreach (var hint in AnimationDrinkProp.Unclaimed(props, Claimed))
+        {
+            found.Add(hint);
+        }
+        Assert.Empty(AnimationDrinkProp.Unclaimed(props, Claimed));
+        Assert.Equal(2, found.Count);
+        Assert.Equal("Items.bottle_m_whiskey_no_cap", Assert.Single(found, p =>
+            p.Windows.Any(w => w.From <= 273d / 30 && 273d / 30 < w.To)).Record);
+        Assert.DoesNotContain(found, p => p.Windows.Any(w => w.From <= 406d / 30 && 406d / 30 < w.To));
         Assert.Equal(2, props.Length);
         Assert.All(props, p => Assert.Equal("WeaponRight", p.Bone));
         Assert.Equal(new[] { (0d, 56d / 30), (131d / 30, 240d / 30) }, props[0].Windows);
