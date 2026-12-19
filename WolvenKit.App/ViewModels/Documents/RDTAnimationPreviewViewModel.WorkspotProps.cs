@@ -368,6 +368,17 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
 
+        var containers = ReadEventContainers();
+        var drinks = new Dictionary<string, AnimationDrinkProp[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var clip in Clips.Where(c => !HoldsWeapon(c.Name)))
+        {
+            var sounds = containers.GetValueOrDefault(clip.Name)?.Events.Select(h => h.Chunk)
+                .OfType<animAnimEvent_Sound>()
+                .Select(e => (e.EventName.GetResolvedText(), (uint)e.StartFrame / FramesPerSecond)) ?? [];
+            var hints = AnimationDrinkProp.Infer(clip.Name, clip.Duration, sounds).ToArray();
+            if (hints.Length > 0) drinks[clip.Name] = hints;
+        }
+
         // 4. the props a scene attaches to a performer, in the clips that performer plays in the same section; held on
         // from another section only in a scene's own animations (synced__...): a shared file's (panam__transitions)
         // are played all over the scene, with whatever the scene put in the hand somewhere else
@@ -416,6 +427,13 @@ public partial class RDTAnimationPreviewViewModel
                 foreach (var clip in clips)
                 {
                     windows.TryGetValue(clip, out var times);
+                    // A weapon left equipped elsewhere in the scene is weak evidence. Keep explicit
+                    // timed attachments, including genuine weapon transitions in the current section.
+                    if (times is null && drinks.TryGetValue(clip, out var hints) &&
+                        hints.Any(h => h.ConflictsWithCarriedItem(bone ?? s_propBones[0], record, ItemTypeOf(record))))
+                    {
+                        continue;
+                    }
                     var when = times is null ? "carried from another section" :
                         string.Join(", ", times.Select(t => $"{t.From:0.##}–{t.To:0.##} s"));
                     var source = $"{record} ({Path.GetFileName(path)}, {playback}, {when})";
@@ -448,6 +466,37 @@ public partial class RDTAnimationPreviewViewModel
                     ? new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase) { [clip] = times }
                     : null;
                 found.Add(new FoundProp(choice.Entry, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { clip }, choice.Source, timing));
+            }
+        }
+
+        foreach (var (clip, hints) in drinks)
+        {
+            foreach (var hint in hints)
+            {
+                if (external.Any(e => string.Equals(e.Clip, clip, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(e.Slot, hint.Bone, StringComparison.OrdinalIgnoreCase)) ||
+                    found.Any(f => (f.Clips is null || f.Clips.Contains(clip)) &&
+                        string.Equals(HandOfEntry(f.Entry), hint.Bone, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                var record = hint.Record;
+                var entity = ItemEntity(record);
+                if (entity == null)
+                {
+                    record = record.Replace("Items.", "Items.crowd_", StringComparison.Ordinal);
+                    entity = ItemEntity(record);
+                }
+                if (entity == null)
+                {
+                    notes.Add($"{clip}: could not resolve {hint.Record} for {hint.Bone} (estimated).");
+                    continue;
+                }
+                var intervals = string.Join(", ", hint.Windows.Select(t => $"{t.From:0.##}–{t.To:0.##} s"));
+                Add(entity, hint.Bone, $"{record} (estimated from clip name / audio, {intervals})", [clip],
+                    new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [clip] = hint.Windows
+                    });
             }
         }
 
