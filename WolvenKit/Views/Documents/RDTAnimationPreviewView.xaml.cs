@@ -128,6 +128,30 @@ namespace WolvenKit.Views.Documents
             }
         }
 
+        private void PreviewCaptures(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel is not { } vm) return;
+            try
+            {
+                using var preview = vm.CreateOutputPreview();
+                var view = new RDTAnimationPreviewView { DataContext = preview };
+                var window = new Window
+                {
+                    Owner = Window.GetWindow(this), Content = view, Title = "Captured poses · " + vm.OutputRigLabel,
+                    Width = Math.Min(1200, SystemParameters.WorkArea.Width),
+                    Height = Math.Min(850, SystemParameters.WorkArea.Height),
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner
+                };
+                window.Loaded += (_, _) => preview.Load();
+                window.ShowDialog();
+                view.DataContext = null;
+            }
+            catch (Exception ex)
+            {
+                vm.CaptureStatus = ex.Message;
+            }
+        }
+
         private void AddCaptures(object sender, RoutedEventArgs e)
         {
             if (_viewModel is not { } vm) return;
@@ -141,7 +165,7 @@ namespace WolvenKit.Views.Documents
                     InitialDirectory = project.ModDirectory, Filter = "Animation sets (*.anims)|*.anims",
                     Title = "Add captured poses to an existing animation set"
                 };
-                RestoreCapturePath(dialog, project.ModDirectory);
+                RestoreCapturePath(dialog, project.ModDirectory + "|" + vm.OutputRigLabel);
                 if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
                 var path = PoseSource.ArchiveAnimationPath(project.ModDirectory, dialog.FileName);
                 if (path.Length == 0)
@@ -162,7 +186,7 @@ namespace WolvenKit.Views.Documents
                 if (!original.AsSpan().SequenceEqual(File.ReadAllBytes(dialog.FileName)))
                     throw new IOException("The target file changed. Please try again.");
                 CaptureItems.Save(dialog.FileName, merged, true, metadata, bindings);
-                s_capturePaths[project.ModDirectory] = dialog.FileName;
+                s_capturePaths[project.ModDirectory + "|" + vm.OutputRigLabel] = dialog.FileName;
                 vm.CaptureStatus = $"Updated {path}.";
             }
             catch (OperationCanceledException)
@@ -186,17 +210,17 @@ namespace WolvenKit.Views.Documents
                 var dialog = new Microsoft.Win32.SaveFileDialog
                 {
                     InitialDirectory = project.ModDirectory, Filter = "Animation sets (*.anims)|*.anims",
-                    DefaultExt = ".anims", FileName = "captured_poses.anims", OverwritePrompt = false,
+                    DefaultExt = ".anims", FileName = vm.CanRetarget ? $"captured_poses_{System.IO.Path.GetFileNameWithoutExtension(vm.OutputRigLabel)}.anims" : "captured_poses.anims", OverwritePrompt = false,
                     Title = "Save captured poses in the project archive"
                 };
-                RestoreCapturePath(dialog, project.ModDirectory);
+                RestoreCapturePath(dialog, project.ModDirectory + "|" + vm.OutputRigLabel);
                 if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
                 var path = PoseSource.ArchiveAnimationPath(project.ModDirectory, dialog.FileName);
                 if (path.Length == 0)
                     throw new IOException("Choose an .anims file inside the project archive.");
                 var replace = File.Exists(dialog.FileName);
                 if (replace && System.Windows.MessageBox.Show(Window.GetWindow(this),
-                    $"Replace {path} with the {vm.CapturedPoses.Count} captured pose(s)?\n" +
+                    $"Replace {path} with the {vm.CapturedPoses.Count} captured pose(s) ({vm.OutputRigLabel})?\n" +
                     "All animations currently in this file will be removed.",
                     "Replace animation set", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                     MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -206,7 +230,7 @@ namespace WolvenKit.Views.Documents
                 foreach (var pose in vm.CapturedPoses) bindings.Set(pose.Name, pose);
                 CaptureItems.Save(dialog.FileName, bytes, replace,
                     CaptureItems.MetadataPath(project.RawDirectory, path), bindings);
-                s_capturePaths[project.ModDirectory] = dialog.FileName;
+                s_capturePaths[project.ModDirectory + "|" + vm.OutputRigLabel] = dialog.FileName;
                 vm.CaptureStatus = $"Saved {path}. Select it in Pose Pack Generator.";
             }
             catch (Exception ex)

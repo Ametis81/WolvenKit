@@ -32,7 +32,7 @@ public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? Hel
     }
 
     public string? CdprClip { get; init; }
-    public bool AttachmentBaked { get; private init; }
+    public bool AttachmentBaked { get; init; }
     public string Label => HeldItem == null ? Name :
         $"{Name}  ·  {HeldItem.Label}" + (AttachmentBaked ? "  ·  baked" : "");
 
@@ -57,7 +57,7 @@ public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? Hel
 
     public enum Conflict { Cancel, Skip, Rename, Replace }
 
-    private static CR2WFile ReadSet(byte[] data)
+    internal static CR2WFile ReadSet(byte[] data)
     {
         using var reader = new CR2WReader(new MemoryStream(data));
         if (reader.ReadFile(out var file, false) != EFileReadErrorCodes.NoError || file?.RootChunk is not animAnimSet)
