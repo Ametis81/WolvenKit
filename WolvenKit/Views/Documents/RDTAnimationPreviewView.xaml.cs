@@ -78,17 +78,21 @@ namespace WolvenKit.Views.Documents
                 {
                     InitialDirectory = project.ModDirectory, Filter = "Animation sets (*.anims)|*.anims",
                     DefaultExt = ".anims", FileName = "captured_poses.anims", OverwritePrompt = false,
-                    Title = "Save a new pose set in the project archive"
+                    Title = "Save captured poses in the project archive"
                 };
                 if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
                 var path = PoseSource.ArchiveAnimationPath(project.ModDirectory, dialog.FileName);
                 if (path.Length == 0)
                     throw new IOException("Choose an .anims file inside the project archive.");
-                if (File.Exists(dialog.FileName))
-                    throw new IOException("File already exists. Choose a new name.");
+                var replace = File.Exists(dialog.FileName);
+                if (replace && System.Windows.MessageBox.Show(Window.GetWindow(this),
+                    $"Replace {path} with the {vm.CapturedPoses.Count} captured pose(s)?\n" +
+                    "All animations currently in this file will be removed.",
+                    "Replace animation set", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes)
+                    return;
 
-                using (var output = new FileStream(dialog.FileName, FileMode.CreateNew, FileAccess.Write))
-                    output.Write(bytes);
+                WolvenKit.App.Helpers.CapturedPose.Save(dialog.FileName, bytes, replace);
                 vm.CaptureStatus = $"Saved {path}. Select it in Pose Pack Generator.";
             }
             catch (Exception ex)

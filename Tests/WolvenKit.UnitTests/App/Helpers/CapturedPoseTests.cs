@@ -11,6 +11,28 @@ namespace WolvenKit.UnitTests.App.Helpers;
 public class CapturedPoseTests
 {
     [Fact]
+    public void SaveOnlyReplacesExistingSetWhenConfirmed()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "poses.anims");
+            var first = CapturedPose.Encode(new("man_base.rig"), [new("A", [M.Identity]), new("B", [M.Identity])]);
+            var second = CapturedPose.Encode(new("man_base.rig"), [new("B", [M.Identity])]);
+            CapturedPose.Save(path, first, false);
+            Assert.Throws<IOException>(() => CapturedPose.Save(path, second, false));
+            Assert.Equal(first, File.ReadAllBytes(path));
+            CapturedPose.Save(path, second, true);
+            Assert.Equal(second, File.ReadAllBytes(path));
+            Assert.Single(directory.GetFiles());
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public void StaticSetRoundTripsThroughPoseGenerator()
     {
         var bytes = CapturedPose.Encode(new("base\\man_base.rig"),

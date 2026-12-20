@@ -17,6 +17,21 @@ public sealed record CapturedPose(string Name, Matrix[] Locals)
     // Two identical samples on the 30 fps grid, stored as constant channels.
     private const float Duration = 1f / 30;
 
+    public static void Save(string path, byte[] bytes, bool replace)
+    {
+        // Finish writing on the same volume before replacing an existing set.
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, bytes);
+            File.Move(temporary, path, overwrite: replace);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
     public static byte[] Encode(CResourceReference<animRig> rig, IReadOnlyList<CapturedPose> poses)
     {
         if (poses.Count == 0)
