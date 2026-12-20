@@ -163,7 +163,8 @@
                                                 ToolTip="Pause and capture the current body pose without root motion, props or events." />
                                         <Button Content="Remove" Margin="0,2,6,2" Padding="8,4" Command="{Binding RemoveCaptureCommand}"
                                                 CommandParameter="{Binding SelectedItem, ElementName=CapturedList}" />
-                                        <Button Content="Save .anims…" Click="SaveCaptures" Margin="0,2,0,2" Padding="8,4" />
+                                        <Button Content="Save .anims…" Click="SaveCaptures" Margin="0,2,6,2" Padding="8,4" />
+                                        <Button Content="Add to .anims…" Click="AddCaptures" Margin="0,2,0,2" Padding="8,4" />
                                     </WrapPanel>
                                     <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
