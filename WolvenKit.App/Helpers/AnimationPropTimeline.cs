@@ -6,20 +6,38 @@ namespace WolvenKit.App.Helpers;
 
 internal readonly record struct AnimationPropSample(int Slot, double Time);
 
-internal sealed record AnimationPropTrack(List<(double From, double To)> Windows, double? ReferenceTime = null)
+internal sealed record AnimationPropMotion(IReadOnlyDictionary<string, Func<double, Matrix4x4>> Bones,
+    bool Attached, Matrix4x4 Offset)
 {
-    internal static AnimationPropTrack[] Create(List<(double From, double To)> windows, bool separateGlasses, double fps)
-    {
-        if (!separateGlasses || windows.Count != 2) return [new(windows)];
-        return [new([windows[0]]), new([windows[1]], AnimationPropTimeline.LastHeld(windows[0], fps))];
-    }
+    internal static AnimationPropMotion Rigid { get; } = new(
+        new Dictionary<string, Func<double, Matrix4x4>> { ["base"] = _ => Matrix4x4.Identity },
+        true, Matrix4x4.Identity);
 
-    // Keep the second glass at its own release point but match the first glass's resting orientation.
-    internal static Matrix4x4 RestingTransform(Matrix4x4 placement, Matrix4x4 reference)
+    internal static bool UseHolder(bool baseMoves, bool rootMoves, bool hasAttachment) =>
+        !baseMoves && (hasAttachment || !rootMoves);
+
+    internal static Matrix4x4 RelativeToHolder(Matrix4x4 part, Matrix4x4 animatedRoot, Matrix4x4 restRoot) =>
+        Matrix4x4.Invert(animatedRoot, out var inverse) ? part * inverse * restRoot : part;
+
+    internal Matrix4x4 Sample(string? bone, double time, Matrix4x4 holder)
     {
-        reference.Translation = placement.Translation;
-        return reference;
+        var delta = Bones.TryGetValue(bone ?? "base", out var sample) ? sample(time) : Bones["base"](time);
+        return Attached ? delta * Offset * holder : delta;
     }
+}
+
+internal sealed record AnimationPropTrack(List<(double From, double To)> Windows, AnimationPropMotion? Motion = null,
+    string? Bone = null)
+{
+    // Prop mesh placements already include the slot and its bone at rest.
+    // Replace only the rest transform, preserving the slot offset and authored rotation.
+    internal static Func<double, Matrix4x4>? FromRest(Matrix4x4 rest, Func<double, Matrix4x4> sample) =>
+        Matrix4x4.Invert(rest, out var inverse) ? time => inverse * sample(time) : null;
+
+    internal static double SynchronizedTime(double time, double actorFront, double actorStretch,
+        double propFront, double propStretch, double duration) =>
+        Math.Clamp(propFront + (time - actorFront) * (actorStretch > 0.001 ? actorStretch : 1) /
+            (propStretch > 0.001 ? propStretch : 1), 0, duration);
 }
 
 internal static class AnimationPropTimeline

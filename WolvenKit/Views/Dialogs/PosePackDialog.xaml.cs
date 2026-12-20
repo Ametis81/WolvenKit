@@ -317,7 +317,15 @@ public partial class PosePackDialog : Window
                 var parser = Locator.Current.GetService<Red4ParserService>();
                 var archive = _project.ModDirectory;
                 SetCurrentValue(IsEnabledProperty, false);
-                source = await Task.Run(() => PoseSource.Read(Path.Combine(archive, row.Path), archive, parser));
+                var raw = _project.RawDirectory;
+                source = await Task.Run(() =>
+                {
+                    var file = Path.Combine(archive, row.Path);
+                    var loaded = PoseSource.Read(file, archive, parser);
+                    WolvenKit.App.Helpers.CaptureItems.Apply(
+                        WolvenKit.App.Helpers.CaptureItems.MetadataPath(raw, loaded.DepotPath), file, loaded);
+                    return loaded;
+                });
                 if (!IsVisible)
                 {
                     return;

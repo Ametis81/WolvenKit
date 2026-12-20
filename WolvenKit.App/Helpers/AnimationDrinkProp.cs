@@ -7,11 +7,6 @@ namespace WolvenKit.App.Helpers;
 // Audio cues describe contact, not equipment. Use these estimates only for unclaimed preview slots.
 internal sealed record AnimationDrinkProp(string Bone, string Record, List<(double From, double To)> Windows)
 {
-    // In SQ011 Kerry serves two glasses. Other clips may pick up the same glass again.
-    internal bool SeparateGlasses(string clip) =>
-        clip.Equals("synced__kerry_pours_v_a_drink__01__male_average", StringComparison.OrdinalIgnoreCase) &&
-        Record == "Items.glass_f_whiskey" && Windows.Count == 2 && Windows[0].To <= Windows[1].From;
-
     // Infer already separates overlapping objects. Snapshot authoritative claims before
     // adding estimates so a glass cannot reserve its hand for the entire clip.
     internal static AnimationDrinkProp[] Unclaimed(IEnumerable<AnimationDrinkProp> hints, Func<string, bool> claimed) =>

@@ -36,6 +36,7 @@ public partial class RDTAnimationPreviewViewModel
 
     partial void OnPropMeshesChanged(string value)
     {
+        RefreshCaptureBake();
         // an entered prop takes the found ones' place on its bone
         UpdatePropsSource();
         _ = BuildBodyAsync();
@@ -91,15 +92,12 @@ public partial class RDTAnimationPreviewViewModel
 
         // the ones entered, then the ones found for this animation (with when they are held in it, if known)
         var clipName = SelectedClip?.Name ?? "";
-        var separateGlasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var windowsOf = new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase);
+        var tracksOf = new Dictionary<string, List<AnimationPropTrack>>(StringComparer.OrdinalIgnoreCase);
         foreach (var found in FoundPropsFor(SelectedClip))
         {
-            if (found.Windows?.TryGetValue(clipName, out var windows) == true)
-            {
-                windowsOf.TryAdd(found.Entry, windows);
-                if (found.SeparateGlasses) separateGlasses.Add(found.Entry);
-            }
+            if (found.Windows == null || !found.Windows.TryGetValue(clipName, out var windows)) continue;
+            if (!tracksOf.TryGetValue(found.Entry, out var tracks)) tracksOf[found.Entry] = tracks = [];
+            tracks.Add(new(windows, found.Motion));
         }
 
         // an entered prop that stands in for found ones (one's own bottle for a scene's can) is held when they were
@@ -109,7 +107,7 @@ public partial class RDTAnimationPreviewViewModel
             var replaced = FoundPropsReplacedBy(entry, SelectedClip).ToList();
             if (replaced.Count > 0 && replaced.All(r => r.Windows?.ContainsKey(clipName) == true))
             {
-                windowsOf.TryAdd(entry, [.. replaced.SelectMany(r => r.Windows![clipName]).OrderBy(w => w.From)]);
+                tracksOf.TryAdd(entry, [.. replaced.Select(r => new AnimationPropTrack(r.Windows![clipName], r.Motion))]);
             }
         }
 
@@ -133,7 +131,11 @@ public partial class RDTAnimationPreviewViewModel
             // where it goes: the bone entered; else each of the clip's equip slots; else the default bone
             var name = System.IO.Path.GetFileName(path);
             var targets = new List<(int Joint, NMatrix Offset, int Group)>();
-            if (bone is not null)
+            if (tracksOf.TryGetValue(entry, out var synced) && synced.All(t => t.Motion is { Attached: false }))
+            {
+                targets.Add((0, offset, -1));
+            }
+            else if (bone is not null)
             {
                 if (jointIndices.TryGetValue(bone, out var joint))
                 {
@@ -162,7 +164,7 @@ public partial class RDTAnimationPreviewViewModel
                 continue;
             }
 
-            List<(CMesh Mesh, NMatrix[] Locals)> placed;
+            List<(CMesh Mesh, MeshPlacement[] Locals)> placed;
             var (file, look) = SplitLook(path);
             if (file.EndsWith(".ent", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
             {
@@ -176,7 +178,7 @@ public partial class RDTAnimationPreviewViewModel
             }
             else if (FindMesh(path).Mesh is { } single)
             {
-                placed = [(single, [NMatrix.Identity])];
+                placed = [(single, [new MeshPlacement(null, NMatrix.Identity)])];
             }
             else
             {
@@ -185,9 +187,8 @@ public partial class RDTAnimationPreviewViewModel
             }
 
             // timed in this animation (a scene's attach / detach): its own group, shown in its windows
-            if (windowsOf.TryGetValue(entry, out var timed))
+            if (tracksOf.TryGetValue(entry, out var tracks))
             {
-                var tracks = AnimationPropTrack.Create(timed, separateGlasses.Contains(entry), FramesPerSecond);
                 var first = TimedGroup + _propWindows.Count;
                 _propWindows.AddRange(tracks);
                 targets = [.. targets.SelectMany(t => tracks.Select((_, i) => (t.Joint, t.Offset, first + i)))];
@@ -197,8 +198,18 @@ public partial class RDTAnimationPreviewViewModel
             {
                 foreach (var (mesh, locals) in placed)
                 {
-                    props.Add((mesh, false, locals.Select(l => (joint, l * at)).ToArray()));
-                    groups.Add(UsePhotoMode && entry == _photoProp?.Entry ? PhotoGroup : group);
+                    var timed = group >= TimedGroup ? _propWindows[group - TimedGroup] : null;
+                    foreach (var parts in locals.GroupBy(l => timed?.Motion == null ? null : l.Bone))
+                    {
+                        var partGroup = group;
+                        if (timed != null && parts.Key != null)
+                        {
+                            partGroup = TimedGroup + _propWindows.Count;
+                            _propWindows.Add(timed with { Bone = parts.Key });
+                        }
+                        props.Add((mesh, false, parts.Select(l => (joint, l.Local * at)).ToArray()));
+                        groups.Add(UsePhotoMode && entry == _photoProp?.Entry ? PhotoGroup : partGroup);
+                    }
                 }
             }
         }
@@ -282,7 +293,7 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     /// <summary>A prop .ent's meshes, each where its components put it relative to the entity's root.</summary>
-    private List<(CMesh Mesh, NMatrix[] Locals)> PropEntityMeshes(string entityPath, string? look = null)
+    private List<(CMesh Mesh, MeshPlacement[] Locals)> PropEntityMeshes(string entityPath, string? look = null)
     {
         if (ReadEntity(entityPath) is not { } entity)
         {
@@ -299,7 +310,7 @@ public partial class RDTAnimationPreviewViewModel
     /// A look of an .app (a weapon's: every part of it already in each appearance, the receiver, barrel, magazine and
     /// scope on their own rigs), else its default one.
     /// </summary>
-    private List<(CMesh Mesh, NMatrix[] Locals)> PropAppearanceMeshes(string appPath, string? look)
+    private List<(CMesh Mesh, MeshPlacement[] Locals)> PropAppearanceMeshes(string appPath, string? look)
     {
         if (Parent.GetFileFromDepotPathOrCache(appPath)?.RootChunk is not appearanceAppearanceResource app ||
             AppearanceNamed(app, look) is not { } definition)
@@ -337,9 +348,9 @@ public partial class RDTAnimationPreviewViewModel
     /// (..._shadow.mesh) and the meshes hidden by default (a weapon's spare magazine: its visibility parameter
     /// showMagazineReload is 0 until a reload).
     /// </summary>
-    private List<(CMesh Mesh, NMatrix[] Locals)> PropMeshesOf(List<entIComponent> components, List<entIComponent> slots)
+    private List<(CMesh Mesh, MeshPlacement[] Locals)> PropMeshesOf(List<entIComponent> components, List<entIComponent> slots)
     {
-        var result = new List<(CMesh, NMatrix[])>();
+        var result = new List<(CMesh, MeshPlacement[])>();
         var hiddenParameters = components.OfType<entAnimatedComponent>()
             .SelectMany(a => a.AnimParameters)
             .Where(p => (float)p.DefaultValue == 0f)
@@ -383,8 +394,8 @@ public partial class RDTAnimationPreviewViewModel
             if (FindMesh(path).Mesh is { } mesh)
             {
                 result.Add((mesh, placements.TryGetValue(path, out var at)
-                    ? at.Select(p => p.Local).ToArray()
-                    : [skinnedAt.GetValueOrDefault(path, NMatrix.Identity)]));
+                    ? at
+                    : [new MeshPlacement(null, skinnedAt.GetValueOrDefault(path, NMatrix.Identity))]));
             }
         }
 
@@ -561,8 +572,8 @@ public partial class RDTAnimationPreviewViewModel
         return NMatrix.CreateFromQuaternion(q) * NMatrix.CreateTranslation(position.X, position.Z, -position.Y);
     }
 
-    [ObservableProperty] private bool _showPropsBeforePickup = true;
-    [ObservableProperty] private bool _keepReleasedPropsVisible = true;
+    [ObservableProperty] private bool _showPropsBeforePickup;
+    [ObservableProperty] private bool _keepReleasedPropsVisible;
 
     partial void OnShowPropsBeforePickupChanged(bool value) => SkinBody();
     partial void OnKeepReleasedPropsVisibleChanged(bool value) => SkinBody();
@@ -625,23 +636,24 @@ public partial class RDTAnimationPreviewViewModel
             if ((uint)joint >= current.Length) return null;
             var group = index < groups.Count ? groups[index] : -1;
             var sample = equip;
-            double? reference = null;
             if (group >= TimedGroup)
             {
                 if (group - TimedGroup >= _propWindows.Count) return null;
                 var track = _propWindows[group - TimedGroup];
-                reference = track.ReferenceTime;
                 sample = AnimationPropTimeline.At(track.Windows.Select(w => (w.From, w.To, 0)),
                     time, FramesPerSecond, ShowPropsBeforePickup, KeepReleasedPropsVisible);
+                if (track.Motion is { } motion && sample is { } point)
+                {
+                    var holder = !motion.Attached ? NMatrix.Identity :
+                        point.Time == time ? current[joint] : Sample(joint, point.Time);
+                    return motion.Sample(track.Bone, point.Time, holder);
+                }
             }
             else if (group >= 0 && group != equip?.Slot) return null;
 
             if (sample is not { } pose) return null;
             if (pose.Time == time) return current[joint];
-            var placement = Sample(joint, pose.Time);
-            return reference is { } rest && pose.Time < time
-                ? AnimationPropTrack.RestingTransform(placement, Sample(joint, rest))
-                : placement;
+            return Sample(joint, pose.Time);
         };
     }
 
