@@ -353,6 +353,26 @@ public partial class PosePackDialog : Window
     private void SelectAllClips(object sender, RoutedEventArgs e) => SetSelection(true);
     private void SelectNone(object sender, RoutedEventArgs e) => SetSelection(false);
 
+    private void ApplyPropToAll(object sender, RoutedEventArgs e)
+    {
+        if (Files.SelectedItem is not AnimationRow { Source: PoseSource source } || !CommitEdits()) return;
+        var value = BulkProp.Text.Trim();
+        if (!PoseClip.IsValidProp(value))
+        {
+            MessageBox.Show(this, "Choose or enter a POSE_* configuration or Items.* ID.", Title);
+            BulkProp.Focus();
+            return;
+        }
+
+        if (MessageBox.Show(this,
+                $"Set Prop / config to {value} for all {source.Clips.Count} poses in {source.FileName}?\n" +
+                "This includes unchecked rows. Item slots will stay unchanged.",
+                "Apply to all", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        source.ApplyPropToAll(value);
+    }
+
     private void FormatLabels(object sender, RoutedEventArgs e)
     {
         if (Files.SelectedItem is AnimationRow { Source: PoseSource source } && CommitEdits())
