@@ -12,8 +12,10 @@ using V = System.Numerics.Vector3;
 
 namespace WolvenKit.App.Helpers;
 
-public sealed record CapturedPose(string Name, Matrix[] Locals)
+public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? HeldItem = null)
 {
+    public string Label => HeldItem == null ? Name : $"{Name}  ·  {HeldItem.Label}";
+
     // Two identical samples on the 30 fps grid, stored as constant channels.
     private const float Duration = 1f / 30;
 
@@ -27,7 +29,8 @@ public sealed record CapturedPose(string Name, Matrix[] Locals)
         return file;
     }
 
-    public static byte[]? Merge(byte[] original, byte[] captures, Func<string, string, Conflict> resolve)
+    public static byte[]? Merge(byte[] original, byte[] captures, Func<string, string, Conflict> resolve,
+        Action<string, string>? onMerged = null)
     {
         var file = ReadSet(original);
         var target = (animAnimSet)file.RootChunk;
@@ -45,7 +48,8 @@ public sealed record CapturedPose(string Name, Matrix[] Locals)
         var oldCount = target.AnimationDataChunks.Count;
         foreach (var entry in incoming.Animations)
         {
-            var name = Name(entry);
+            var originalName = Name(entry);
+            var name = originalName;
             var index = names.FindIndex(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
             var clip = entry.Chunk!.Animation.Chunk!;
             if (index >= 0)
@@ -82,6 +86,7 @@ public sealed record CapturedPose(string Name, Matrix[] Locals)
             else
                 target.Animations[index] = entry;
             changed.Add(index);
+            onMerged?.Invoke(originalName, name);
         }
         if (changed.Count == 0) return null;
 
