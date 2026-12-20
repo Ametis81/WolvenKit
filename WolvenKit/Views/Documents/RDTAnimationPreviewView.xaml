@@ -152,6 +152,22 @@
                                         ToolTip="The body's meshes, from the project or the game, separated by ';': any meshes skinned to this rig (a vehicle's, an animal's, a mod's body...). Press Enter or leave the box to apply; empty it to go back to the rig's body." />
                                 </StackPanel>
                             </Expander>
+                            <Expander Margin="0,5,0,0" Header="Capture Pose">
+                                <StackPanel Margin="4">
+                                    <TextBlock Text="Pose name (optional)" />
+                                    <TextBox Text="{Binding CaptureName, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button Content="Capture Pose" Command="{Binding CapturePoseCommand}"
+                                            ToolTip="Pause and capture the current body pose without root motion, props or events." />
+                                    <ListBox x:Name="CapturedList" ItemsSource="{Binding CapturedPoses}"
+                                             DisplayMemberPath="Name" MaxHeight="130" />
+                                    <WrapPanel>
+                                        <Button Content="Remove" Command="{Binding RemoveCaptureCommand}"
+                                                CommandParameter="{Binding SelectedItem, ElementName=CapturedList}" />
+                                        <Button Content="Save new .anims…" Click="SaveCaptures" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Expander>
                             <Expander Margin="0,5,0,0" IsExpanded="True">
                                 <Expander.Header>
                                     <TextBlock Text="Props" FontWeight="SemiBold" />

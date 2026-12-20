@@ -805,13 +805,8 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
     private static readonly string[] s_helperPrefixes = ["Torso_", "arms_", "arm_", "leg_", "legs_", "weapon_target"];
 
     // parents first; the rig usually lists them first, but nothing relies on it
-    private NMatrix World(int index, float time, NMatrix[] world, bool[] done)
+    private NMatrix SampleLocal(int index, float time)
     {
-        if (done[index])
-        {
-            return world[index];
-        }
-
         var local = _samplers.Length != _joints.Length
             ? _joints[index].LocalMatrix
             : _baseClip is { } baseClip
@@ -824,8 +819,18 @@ public partial class RDTAnimationPreviewViewModel : RedDocumentTabViewModel, IDi
             local = faceLocal;
         }
 
+        return ApplyHandPose(index, local);
+    }
+
+    private NMatrix World(int index, float time, NMatrix[] world, bool[] done)
+    {
+        if (done[index])
+        {
+            return world[index];
+        }
+
+        var local = SampleLocal(index, time);
         var parent = _parents[index];
-        local = ApplyHandPose(index, local);
         world[index] = parent >= 0 ? local * World(parent, time, world, done) : local * _outerParents[index];
         done[index] = true;
         return world[index];
