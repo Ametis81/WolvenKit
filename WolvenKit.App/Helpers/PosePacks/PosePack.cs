@@ -272,6 +272,12 @@ public sealed class PosePack(string author, string title, string category, IEnum
                         var original = Regex.Replace(clip.CdprClip, @"[\p{Cc}\p{Zl}\p{Zp}]+", " ");
                         yaml.AppendLine($"# Captured from an original CD PROJEKT RED (CDPR) animation: {original}");
                     }
+                    if (clip.SourceFrame is { } frame)
+                    {
+                        if (string.IsNullOrWhiteSpace(clip.CdprClip))
+                            yaml.AppendLine("# Source animation: " + Regex.Replace(frame.Clip ?? "", @"[\p{Cc}\p{Zl}\p{Zp}]+", " "));
+                        yaml.AppendLine(FormattableString.Invariant($"# Captured frame: {frame.Frame} ({frame.Seconds:0.00} s)"));
+                    }
                     yaml.AppendLine($"{record}:");
                     yaml.AppendLine("  $base: PhotoModePoses.idle_stand_01");
                     yaml.AppendLine($"  acceptedWeaponConfig: {config}");

@@ -47,6 +47,48 @@ public class CapturedPoseTests
     }
 
     [Fact]
+    public void IncrementSkipsExistingNamesAndReusesGaps()
+    {
+        CapturedPose[] poses = [new("Guitar_01", [M.Identity]), new("guitar_03", [M.Identity])];
+        Assert.Equal("Guitar_02", CapturedPose.NextName("Guitar", poses));
+        Assert.Equal("Test_01", CapturedPose.NextName("Test", poses));
+    }
+
+    [Fact]
+    public void ReorderedAndRenamedCapturesKeepFrameDetailsInYaml()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(dir.FullName, "test.anims");
+            var path = CaptureItems.MetadataPath(dir.FullName, "test.anims");
+            var original = new CapturedPose("A", [M.Identity])
+            {
+                SourceFrame = new("guitar", 127, 127.0 / 30), CdprClip = "guitar"
+            };
+            CapturedPose[] poses = [original with { Name = "Z" }, original];
+            var metadata = new CaptureItems("", new());
+            foreach (var pose in poses) metadata.Set(pose.Name, pose);
+            var bytes = CapturedPose.Encode(new("man_base.rig"), poses);
+            CaptureItems.Save(file, bytes, false, path, metadata);
+            using var reader = new CR2WReader(new MemoryStream(bytes));
+            reader.ReadFile(out var red, false);
+            var source = PoseSource.FromSet(file, Assert.IsType<animAnimSet>(red!.RootChunk));
+            CaptureItems.Apply(path, file, source);
+            Assert.Equal("Z", source.Clips[0].Name);
+            Assert.Equal("A", source.Clips[1].Name);
+            Assert.Equal(original.SourceFrame, source.Clips[0].SourceFrame);
+            var yaml = new PosePack("author", "test", "Guitar", [source]).PhotoMode();
+            Assert.Contains("animation: guitar" + System.Environment.NewLine + "# Captured frame: 127 (4.23 s)", yaml);
+            Assert.Contains("animationTime: 0", yaml);
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
     public void CreditSurvivesWithoutPropsAndDoesNotChangeYamlRecords()
     {
         var directory = Directory.CreateTempSubdirectory();
@@ -157,11 +199,14 @@ public class CapturedPoseTests
         var bindings = new System.Collections.Generic.Dictionary<string, CaptureItem> { ["A"] = left, ["B"] = left };
         var metadata = new CaptureItems("", bindings);
         metadata.CdprClips["B"] = "previous";
-        poses[0] = poses[0] with { CdprClip = "original" };
+        metadata.Frames["B"] = new("old", 0, 0);
+        poses[0] = poses[0] with { CdprClip = "original", SourceFrame = new("original", 127, 127.0 / 30) };
         CaptureItems.Merge(original, incoming, poses, metadata, (name, _) =>
             name == "A" ? CapturedPose.Conflict.Rename : CapturedPose.Conflict.Replace);
         Assert.Equal("original", Assert.Single(metadata.CdprClips).Value);
         Assert.Equal("original", metadata.CdprClips["A_2"]);
+        Assert.Equal(poses[0].SourceFrame, metadata.Frames["A_2"]);
+        Assert.False(metadata.Frames.ContainsKey("B"));
         Assert.Equal(left, bindings["A"]);
         Assert.Equal(right, bindings["A_2"]);
         Assert.False(bindings.ContainsKey("B"));

@@ -154,7 +154,11 @@
                             </Expander>
                             <Expander Margin="0,5,0,0" Header="Capture Pose">
                                 <StackPanel Margin="4">
-                                    <TextBlock Text="Pose name (optional)" />
+                                    <WrapPanel>
+                                        <TextBlock Text="Pose name (optional)" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <CheckBox Content="Auto increment" IsChecked="{Binding AutoIncrement}"
+                                                  ToolTip="Keep the prefix and add _01, _02, … using the first available number." />
+                                    </WrapPanel>
                                     <TextBox Text="{Binding CaptureName, UpdateSourceTrigger=PropertyChanged}" />
                                     <WrapPanel Margin="0,4,0,0">
                                         <Button Content="Detect held items" Command="{Binding DetectHeldItemsCommand}"
@@ -180,7 +184,11 @@
                                               IsChecked="{Binding CreditCdpr}" IsEnabled="{Binding CanEditCredit}"
                                               ToolTipService.ShowOnDisabled="True"
                                               ToolTip="Game archives are credited automatically. For extracted game animations, enable this before capturing." />
+                                    <TextBlock Text="{Binding CapturedPoses.Count, StringFormat='Captured poses ({0})'}" Margin="0,5,0,0" />
                                     <ListBox x:Name="CapturedList" ItemsSource="{Binding CapturedPoses}"
+                                             SelectedItem="{Binding SelectedCapture, Mode=TwoWay}"
+                                             MouseDoubleClick="RenameCaptureOnDoubleClick" SelectionChanged="ScrollToCapture"
+                                             ToolTip="Double-click or press F2 to rename. Delete removes the selected pose."
                                              DisplayMemberPath="Label" MaxHeight="130" Margin="0,4,0,0" />
                                     <WrapPanel Margin="0,5,0,0">
                                         <Button Content="Capture Pose" Margin="0,2,6,2" Padding="8,4" Command="{Binding CapturePoseCommand}"
@@ -190,6 +198,17 @@
                                         <Button Content="Save .anims…" Click="SaveCaptures" Margin="0,2,6,2" Padding="8,4" />
                                         <Button Content="Add to .anims…" Click="AddCaptures" Margin="0,2,0,2" Padding="8,4" />
                                     </WrapPanel>
+                                    <WrapPanel IsEnabled="{Binding HasSelectedCapture}">
+                                        <Button Content="Rename" Command="{Binding RenameCaptureCommand}" Margin="0,2,6,2" Padding="8,4" />
+                                        <Button Content="Duplicate" Command="{Binding DuplicateCaptureCommand}" Margin="0,2,6,2" Padding="8,4" />
+                                        <Button Content="Move up" Command="{Binding MoveCaptureCommand}" CommandParameter="Up" Margin="0,2,6,2" Padding="8,4" />
+                                        <Button Content="Move down" Command="{Binding MoveCaptureCommand}" CommandParameter="Down" Margin="0,2,6,2" Padding="8,4" />
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Content="Go to source frame" Command="{Binding GoToSourceFrameCommand}" Margin="0,2,6,2" Padding="8,4" />
+                                        <Button Content="Clear all" Command="{Binding ClearCapturesCommand}" Margin="0,2,6,2" Padding="8,4" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding SelectedCapture.SourceFrame}" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Expander>

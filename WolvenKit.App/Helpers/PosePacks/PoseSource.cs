@@ -48,6 +48,7 @@ public sealed partial class PoseClip(string name, float duration) : CommunityToo
             Label = formatted;
         }
     }
+    public CaptureFrame? SourceFrame { get; set; }
     public string? CdprClip { get; set; }
     public string Time { get; set; } = "0";
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]

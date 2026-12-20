@@ -102,6 +102,32 @@ namespace WolvenKit.Views.Documents
             return result;
         }
 
+        // Share the last successful destination across animation tabs in this session.
+        private static readonly System.Collections.Generic.Dictionary<string, string> s_capturePaths =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private static void RestoreCapturePath(Microsoft.Win32.FileDialog dialog, string archive)
+        {
+            if (!s_capturePaths.TryGetValue(archive, out var path) || !File.Exists(path)) return;
+            dialog.InitialDirectory = System.IO.Path.GetDirectoryName(path);
+            dialog.FileName = System.IO.Path.GetFileName(path);
+        }
+
+        private void ScrollToCapture(object sender, SelectionChangedEventArgs e)
+        {
+            if (sender is ListBox { SelectedItem: { } item } list) list.ScrollIntoView(item);
+        }
+
+        private void RenameCaptureOnDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is DependencyObject source &&
+                ItemsControl.ContainerFromElement(CapturedList, source) is ListBoxItem)
+            {
+                e.Handled = true;
+                _viewModel?.RenameCaptureCommand.Execute(null);
+            }
+        }
+
         private void AddCaptures(object sender, RoutedEventArgs e)
         {
             if (_viewModel is not { } vm) return;
@@ -115,6 +141,7 @@ namespace WolvenKit.Views.Documents
                     InitialDirectory = project.ModDirectory, Filter = "Animation sets (*.anims)|*.anims",
                     Title = "Add captured poses to an existing animation set"
                 };
+                RestoreCapturePath(dialog, project.ModDirectory);
                 if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
                 var path = PoseSource.ArchiveAnimationPath(project.ModDirectory, dialog.FileName);
                 if (path.Length == 0)
@@ -135,6 +162,7 @@ namespace WolvenKit.Views.Documents
                 if (!original.AsSpan().SequenceEqual(File.ReadAllBytes(dialog.FileName)))
                     throw new IOException("The target file changed. Please try again.");
                 CaptureItems.Save(dialog.FileName, merged, true, metadata, bindings);
+                s_capturePaths[project.ModDirectory] = dialog.FileName;
                 vm.CaptureStatus = $"Updated {path}.";
             }
             catch (OperationCanceledException)
@@ -161,6 +189,7 @@ namespace WolvenKit.Views.Documents
                     DefaultExt = ".anims", FileName = "captured_poses.anims", OverwritePrompt = false,
                     Title = "Save captured poses in the project archive"
                 };
+                RestoreCapturePath(dialog, project.ModDirectory);
                 if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
                 var path = PoseSource.ArchiveAnimationPath(project.ModDirectory, dialog.FileName);
                 if (path.Length == 0)
@@ -177,6 +206,7 @@ namespace WolvenKit.Views.Documents
                 foreach (var pose in vm.CapturedPoses) bindings.Set(pose.Name, pose);
                 CaptureItems.Save(dialog.FileName, bytes, replace,
                     CaptureItems.MetadataPath(project.RawDirectory, path), bindings);
+                s_capturePaths[project.ModDirectory] = dialog.FileName;
                 vm.CaptureStatus = $"Saved {path}. Select it in Pose Pack Generator.";
             }
             catch (Exception ex)
@@ -404,6 +434,18 @@ namespace WolvenKit.Views.Documents
             var modifiers = Keyboard.Modifiers;
             if (_viewModel is null || e.OriginalSource is TextBoxBase || (modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
             {
+                return;
+            }
+
+            if (CapturedList.IsKeyboardFocusWithin && modifiers == ModifierKeys.None &&
+                e.Key is Key.F2 or Key.Delete)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat && _viewModel.SelectedCapture is { } pose)
+                {
+                    if (e.Key == Key.F2) _viewModel.RenameCaptureCommand.Execute(null);
+                    else _viewModel.RemoveCaptureCommand.Execute(pose);
+                }
                 return;
             }
 
