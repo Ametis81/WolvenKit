@@ -18,19 +18,19 @@ public partial class RDTAnimationPreviewViewModel
 
     [ObservableProperty] private CaptureItem[] _captureOptions = [];
     [ObservableProperty] private CaptureItem? _captureSelection;
-    private (string Path, string Bone)[] _detectedAt = [];
+    private (string Path, string Bone, string? Record)[] _detectedAt = [];
     private ILookup<string, string>? _captureIndex;
 
-    private (string Path, string Bone)[] HeldEntities()
+    private (string Path, string Bone, string? Record)[] HeldEntities()
     {
         if (SelectedClip is not { } clip) return [];
         var equip = AnimationPropTimeline.At(EquipWindows(), Time, FramesPerSecond, false, false);
         var slots = PropSlotsOf(clip);
         var entries = FoundPropsFor(clip).Concat(PropMeshes
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .SelectMany(e => FoundPropsReplacedBy(e, clip).Select(p => p with { Entry = e })
+            .SelectMany(e => FoundPropsReplacedBy(e, clip).Select(p => p with { Entry = e, ItemRecord = null })
                 .DefaultIfEmpty(new FoundProp(e, null, ""))));
-        var result = new List<(string Path, string Bone)>();
+        var result = new List<(string Path, string Bone, string? Record)>();
         foreach (var prop in entries)
         {
             if (prop.Motion is { Attached: false }) continue;
@@ -45,7 +45,8 @@ public partial class RDTAnimationPreviewViewModel
             bone ??= !UsePhotoMode && equip is { } sample && sample.Slot < slots.Count
                 ? slots[sample.Slot].Bone : "WeaponRight";
             if (bone is "WeaponRight" or "WeaponLeft")
-                result.Add((SplitLook(path).File, bone));
+                result.Add((SplitLook(path).File, bone,
+                    prop.ItemRecord?.StartsWith("Items.", StringComparison.Ordinal) == true ? prop.ItemRecord : null));
         }
         return result.Distinct().ToArray();
     }
@@ -65,26 +66,51 @@ public partial class RDTAnimationPreviewViewModel
         CaptureStatus = "Checking item records and hand slots…";
         try
         {
-            var index = _captureIndex ?? await Task.Run(() => CaptureItem.Index(Records("Items."), FactoryEntities(), Flat));
-            if (_disposed) return;
-            if (index.Count > 0 && s_factoryEntities != null) _captureIndex = index;
+            var matches = new List<CaptureItem>();
+            var unverified = new HashSet<CaptureItem>();
+            var incompatible = new List<string>();
+            foreach (var prop in held)
+            {
+                if (prop.Record is not { } id) continue;
+                var slots = (Flat(id + ".placementSlots") as IEnumerable<TweakDBID>)?.ToArray();
+                if (CaptureItem.FromRecord(id, prop.Bone, slots) is { } match)
+                {
+                    matches.Add(match);
+                    if (slots is not { Length: > 0 }) unverified.Add(match);
+                }
+                else incompatible.Add($"{id} does not support {prop.Bone}.");
+            }
+
+            if (held.Any(p => p.Record == null))
+            {
+                var index = _captureIndex ?? await Task.Run(() => CaptureItem.Index(Records("Items."), FactoryEntities(), Flat));
+                if (_disposed) return;
+                if (index.Count > 0 && s_factoryEntities != null) _captureIndex = index;
+                foreach (var prop in held.Where(p => p.Record == null))
+                foreach (var id in index[prop.Path])
+                {
+                    if (Flat(id + ".placementSlots") is IEnumerable<TweakDBID> slots &&
+                        CaptureItem.Match(id, prop.Bone, slots) is { } match)
+                        matches.Add(match);
+                }
+            }
             if (!held.SequenceEqual(HeldEntities()))
             {
                 CaptureStatus = "Props changed. Detect again.";
                 return;
             }
             _detectedAt = held;
-            CaptureOptions = held.SelectMany(p => index[p.Path].Select(id =>
-                    Flat(id + ".placementSlots") is IEnumerable<TweakDBID> slots
-                        ? CaptureItem.Match(id, p.Bone, slots) : null))
-                .OfType<CaptureItem>().Distinct().OrderBy(i => i.Item.Length).ThenBy(i => i.Item).ToArray();
+            CaptureOptions = matches.Distinct().OrderBy(i => i.Item.Length).ThenBy(i => i.Item).ToArray();
             CaptureSelection = CaptureOptions.Length == 1 ? CaptureOptions[0] : null;
             CaptureStatus = CaptureOptions.Length switch
             {
+                0 when incompatible.Count > 0 => string.Join(" ", incompatible),
                 0 => "No compatible Items.* record. Check TweakDB and the hand slot.",
                 1 => "Item selected. Only the item ID and hand are saved with the pose.",
-                _ => "Choose one compatible item or leave blank for pose only."
+                _ => "Choose one item or leave blank for pose only."
             };
+            if (unverified.Count > 0)
+                CaptureStatus += " Slot not verified in TweakDB: " + string.Join(", ", unverified.Select(i => i.Label));
         }
         catch (Exception ex)
         {
