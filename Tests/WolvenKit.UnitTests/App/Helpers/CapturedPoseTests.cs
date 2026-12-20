@@ -330,4 +330,43 @@ public class CapturedPoseTests
         foreach (var joint in new[] { src[1] with { Parent = -1 }, src[1] with { Name = "Leg" }, src[0] })
             Assert.Throws<InvalidDataException>(() => PoseRetarget.Convert([pose], src, [src[0], joint], true, true));
     }
+
+    [Fact]
+    public void AutomaticWeaponConfigSurvivesSaveAndOverridesPreviewModelOnlyForItsPose()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "poses.anims");
+            var path = CaptureItems.MetadataPath(directory.FullName, "poses.anims");
+            CapturedPose[] poses =
+            [
+                new("Sword", [M.Identity], new("Items.preview", "Right")) { WeaponConfig = "POSE_WEAPON_KATANA" },
+                new("Smoke", [M.Identity], new("Items.cigarette_i_stick", "Left")),
+                new("Empty", [M.Identity])
+            ];
+            var bytes = CapturedPose.Encode(new(PoseRetarget.Man), poses);
+            var metadata = new CaptureItems("", new());
+            foreach (var pose in poses) metadata.Set(pose.Name, pose);
+            CaptureItems.Save(file, bytes, false, path, metadata);
+            using var reader = new CR2WReader(new MemoryStream(bytes));
+            reader.ReadFile(out var red, false);
+            var source = PoseSource.FromSet(file, Assert.IsType<animAnimSet>(red!.RootChunk));
+            CaptureItems.Apply(path, file, source);
+            var yaml = new PosePack("author", "test", "Mixed", [source]).PhotoMode();
+            Assert.Contains("acceptedWeaponConfig: POSE_WEAPON_KATANA", yaml);
+            Assert.DoesNotContain("Items.preview", yaml);
+            Assert.Contains("AddItemId=Items.cigarette_i_stick,AttachmentSlots.WeaponLeft", yaml);
+            Assert.Contains("acceptedWeaponConfig: POSE_HIDE_WEAPON", yaml);
+            metadata.Set("Sword", poses[1]);
+            Assert.Empty(metadata.WeaponConfigs);
+            Assert.Equal("Left", metadata.Bindings["Sword"].Hand);
+            metadata.Set("Sword", poses[2]);
+            Assert.False(metadata.Bindings.ContainsKey("Sword"));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
 }
