@@ -54,6 +54,7 @@ public sealed record CaptureItem(string Item, string Hand)
 // Project metadata only. A changed or independently replaced .anims must never inherit stale bindings.
 public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> Bindings)
 {
+    public Dictionary<string, string> WeaponConfigs { get; init; } = new();
     public Dictionary<string, CaptureFrame> Frames { get; init; } = new();
     public Dictionary<string, string> CdprClips { get; init; } = new();
 
@@ -83,7 +84,9 @@ public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> B
 
     public void Set(string name, CapturedPose pose)
     {
-        if (pose.HeldItem is { } item) Bindings[name] = item;
+        if (pose.WeaponConfig is { } config) WeaponConfigs[name] = config;
+        else WeaponConfigs.Remove(name);
+        if (pose.WeaponConfig == null && pose.HeldItem is { } item) Bindings[name] = item;
         else Bindings.Remove(name);
         if (pose.SourceFrame is { } frame) Frames[name] = frame;
         else Frames.Remove(name);
@@ -99,7 +102,10 @@ public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> B
         {
             clip.SourceFrame = metadata.Frames.GetValueOrDefault(clip.Name);
             clip.CdprClip = metadata.CdprClips.GetValueOrDefault(clip.Name);
-            if (metadata.Bindings.TryGetValue(clip.Name, out var item) && item?.Hand is "Left" or "Right" &&
+            if (metadata.WeaponConfigs.TryGetValue(clip.Name, out var config) && config != null &&
+                System.Text.RegularExpressions.Regex.IsMatch(config, @"\APOSE_[A-Za-z0-9_]+\z"))
+                clip.Prop = config;
+            else if (metadata.Bindings.TryGetValue(clip.Name, out var item) && item?.Hand is "Left" or "Right" &&
                 item.Item?.StartsWith("Items.", StringComparison.Ordinal) == true)
             {
                 clip.Prop = item.Item;
@@ -110,7 +116,7 @@ public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> B
 
     public static void Save(string file, byte[] data, bool replace, string path, CaptureItems metadata)
     {
-        if (metadata.Bindings.Count == 0 && metadata.CdprClips.Count == 0 && metadata.Frames.Count == 0 && !File.Exists(path))
+        if (metadata.WeaponConfigs.Count == 0 && metadata.Bindings.Count == 0 && metadata.CdprClips.Count == 0 && metadata.Frames.Count == 0 && !File.Exists(path))
         {
             CapturedPose.Save(file, data, replace);
             return;

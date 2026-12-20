@@ -34,14 +34,32 @@ public partial class RDTAnimationPreviewViewModel
     [ObservableProperty] private bool _includeHeldItem;
     [ObservableProperty] private bool _bakeAttachment;
     [ObservableProperty] private string _captureSource = "";
-    public bool HasCaptureItem => CaptureSelection != null;
+    private CaptureItem? _resolvedPhotoItem;
+    private string? _automaticConfig;
+    private (string? Config, CaptureItem? Item) _photoCapture;
+    public bool HasCaptureItem => CaptureSelection != null || _automaticConfig != null;
+
+    private void SyncPhotoCapture()
+    {
+        var next = (_automaticConfig, _resolvedPhotoItem);
+        if (_photoCapture == next) return;
+        // Resolving the preview model asynchronously must respect an unchecked Include held item.
+        var excluded = _automaticConfig != null && _automaticConfig == _photoCapture.Config && !IncludeHeldItem;
+        _photoCapture = next;
+        CaptureOptions = _resolvedPhotoItem == null ? [] : [_resolvedPhotoItem];
+        CaptureSelection = _resolvedPhotoItem;
+        IncludeHeldItem = HasCaptureItem && !excluded;
+        CaptureSource = _automaticConfig != null ? $"Photo Mode · {_automaticConfig} (Automatic)" :
+            _resolvedPhotoItem != null ? "Photo Mode · selected item" : "";
+        OnPropertyChanged(nameof(HasCaptureItem));
+    }
     public bool CanBakeAttachment => IncludeHeldItem && CaptureSelection is { } item &&
         UsePhotoMode && _photoProp?.ItemRecord == item.Item &&
         AttachmentOffset("Weapon" + item.Hand) != System.Numerics.Matrix4x4.Identity;
 
     partial void OnCaptureSelectionChanged(CaptureItem? value)
     {
-        IncludeHeldItem = value != null;
+        IncludeHeldItem = HasCaptureItem;
         BakeAttachment = false;
         OnPropertyChanged(nameof(HasCaptureItem));
         RefreshCaptureBake();
@@ -159,7 +177,11 @@ public partial class RDTAnimationPreviewViewModel
     }
 
     [RelayCommand]
-    private void ClearCaptureItem() => CaptureSelection = null;
+    private void ClearCaptureItem()
+    {
+        CaptureSelection = null;
+        IncludeHeldItem = false;
+    }
 
     [RelayCommand]
     private void CapturePose()
@@ -205,13 +227,15 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         var item = IncludeHeldItem ? CaptureSelection : null;
-        if (item != null && !_detectedAt.SequenceEqual(HeldEntities()))
+        var config = IncludeHeldItem && (item == null || item == _resolvedPhotoItem) ? _automaticConfig : null;
+        if (item != null && item != _resolvedPhotoItem && !_detectedAt.SequenceEqual(HeldEntities()))
         {
             CaptureStatus = "Held props changed. Detect again or clear the item.";
             return;
         }
         var pose = new CapturedPose(name, locals, item)
         {
+            WeaponConfig = config,
             SourceFrame = new(clip.Name, (int)Math.Round(Time * FramesPerSecond), Time),
             CdprClip = CreditCdpr ? clip.Name : null
         };

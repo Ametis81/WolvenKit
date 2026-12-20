@@ -174,7 +174,7 @@
                                     <WrapPanel>
                                         <CheckBox Content="Include held item" IsChecked="{Binding IncludeHeldItem}"
                                                   IsEnabled="{Binding HasCaptureItem}" Margin="0,2,10,2"
-                                                  ToolTip="Pass the selected item and hand to Pose Pack Generator." />
+                                                  ToolTip="Automatic passes the Photo Mode configuration to Pose Pack Generator. A specific item passes its record and hand." />
                                         <CheckBox Content="Bake attachment transform" IsChecked="{Binding BakeAttachment}"
                                                   IsEnabled="{Binding CanBakeAttachment}" Margin="0,2,0,2"
                                                   ToolTipService.ShowOnDisabled="True"

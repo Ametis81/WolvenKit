@@ -293,7 +293,10 @@ public partial class RDTAnimationPreviewViewModel
     private void ResolvePhotoProp()
     {
         _selectionVersion++;
+        _resolvedPhotoItem = null;
+        _automaticConfig = null;
         ResolvePhotoSelection();
+        SyncPhotoCapture();
         RefreshCaptureBake();
         if (_typeFilter == null && PhotoItems.Length > 0)
         {
@@ -382,6 +385,7 @@ public partial class RDTAnimationPreviewViewModel
         {
             if (_itemsByType == null)
             {
+                _automaticConfig = choice;
                 PhotoStatus = "Indexing TweakDB items…";
                 if (!_indexing) _ = IndexItemsAsync();
                 return;
@@ -398,6 +402,7 @@ public partial class RDTAnimationPreviewViewModel
             var item = PhotoItem.Trim();
             if (item is "" or Automatic)
             {
+                _automaticConfig = choice;
                 if (!_automaticItems.TryGetValue(cacheKey, out var resolved))
                 {
                     PhotoStatus = $"Looking for a visible model among {PhotoItems.Length - 1} compatible records…";
@@ -455,6 +460,8 @@ public partial class RDTAnimationPreviewViewModel
         PhotoStatus = $"{prop.Config} · {prop.Item} @ {prop.Bone}";
         if (_variant != null)
             PhotoStatus += preferred.Contains(prop.Item) ? " (model name match)" : " (type match only)";
+        if (prop.Bone is "WeaponLeft" or "WeaponRight" && prop.Item.StartsWith("Items.", StringComparison.Ordinal))
+            _resolvedPhotoItem = new(prop.Item, prop.Bone["Weapon".Length..]);
         _photoProp = new(entry, null, "Photo Mode: " + PhotoStatus, ItemRecord: prop.Item);
         if (_dualConfigs.Contains(prop.Config))
         {

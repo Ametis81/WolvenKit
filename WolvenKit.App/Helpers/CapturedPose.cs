@@ -19,6 +19,7 @@ public sealed record CaptureFrame(string Clip, int Frame, double Seconds)
 
 public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? HeldItem = null)
 {
+    public string? WeaponConfig { get; init; }
     public CaptureFrame? SourceFrame { get; init; }
 
     public static string NextName(string prefix, IEnumerable<CapturedPose> poses)
@@ -33,8 +34,9 @@ public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? Hel
 
     public string? CdprClip { get; init; }
     public bool AttachmentBaked { get; init; }
-    public string Label => HeldItem == null ? Name :
-        $"{Name}  ·  {HeldItem.Label}" + (AttachmentBaked ? "  ·  baked" : "");
+    public string Label => (WeaponConfig ?? HeldItem?.Label) is { } prop
+        ? $"{Name}  ·  {prop}" + (AttachmentBaked ? "  ·  baked" : "")
+        : Name;
 
     public CapturedPose BakeAttachment(IReadOnlyList<string> bones, Matrix offset)
     {
