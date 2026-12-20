@@ -454,11 +454,11 @@ public partial class RDTAnimationPreviewViewModel
         PhotoStatus = $"{prop.Config} · {prop.Item} @ {prop.Bone}";
         if (_variant != null)
             PhotoStatus += preferred.Contains(prop.Item) ? " (model name match)" : " (type match only)";
-        _photoProp = new(entry, null, "Photo Mode: " + PhotoStatus);
+        _photoProp = new(entry, null, "Photo Mode: " + PhotoStatus, ItemRecord: prop.Item);
         if (_dualConfigs.Contains(prop.Config))
         {
             var other = PhotoLeft ? "WeaponRight" : "WeaponLeft";
-            _secondPhotoProp = new($"{entity} @ {other}", null, $"Photo Mode: {prop.Item} @ {other}");
+            _secondPhotoProp = new($"{entity} @ {other}", null, $"Photo Mode: {prop.Item} @ {other}", ItemRecord: prop.Item);
             PhotoStatus += $" + {other} (offset applies to {prop.Bone} only)";
         }
     }

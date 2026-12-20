@@ -34,6 +34,15 @@ public sealed record CaptureItem(string Item, string Hand)
         return pairs.ToLookup(p => p.Path, p => p.Item, StringComparer.OrdinalIgnoreCase);
     }
 
+    // An equip event identifies the item even when the preview resolved an appearance
+    // instead of the entity factory's path. Never substitute a different look-alike item.
+    public static CaptureItem? FromRecord(string item, string bone, IEnumerable<TweakDBID>? slots)
+    {
+        if (bone is not ("WeaponRight" or "WeaponLeft") || !item.StartsWith("Items.", StringComparison.Ordinal))
+            return null;
+        return slots == null || !slots.Any() ? new(item, bone["Weapon".Length..]) : Match(item, bone, slots);
+    }
+
     public static CaptureItem? Match(string item, string bone, IEnumerable<TweakDBID> slots)
     {
         if (bone is not ("WeaponRight" or "WeaponLeft") || !item.StartsWith("Items.", StringComparison.Ordinal) ||

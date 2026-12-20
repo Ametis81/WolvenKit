@@ -11,6 +11,20 @@ namespace WolvenKit.UnitTests.App.Helpers;
 public class CapturedPoseTests
 {
     [Fact]
+    public void KnownGuitarRecordDoesNotNeedAReverseFactoryMatch()
+    {
+        const string id = "Items.sq017_electric_guitar_kerry";
+        var expected = new CaptureItem(id, "Right");
+        Assert.Equal(expected, CaptureItem.FromRecord(id, "WeaponRight", null));
+        Assert.Equal(expected, CaptureItem.FromRecord(id, "WeaponRight", []));
+        Assert.Equal(expected, CaptureItem.FromRecord(id, "WeaponRight",
+            ["AttachmentSlots.WeaponLeft", "AttachmentSlots.WeaponRight"]));
+        Assert.Null(CaptureItem.FromRecord(id, "WeaponRight", ["AttachmentSlots.WeaponLeft"]));
+        Assert.Null(CaptureItem.FromRecord("Props.guitar", "WeaponRight", null));
+        Assert.Null(CaptureItem.FromRecord(id, "Head", null));
+    }
+
+    [Fact]
     public void OnlyCompatibleWeaponSlotsMatch()
     {
         TweakDBID[] slots = ["AttachmentSlots.WeaponLeft"];
