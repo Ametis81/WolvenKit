@@ -331,8 +331,12 @@ public class CapturedPoseTests
             Assert.Throws<InvalidDataException>(() => PoseRetarget.Convert([pose], src, [src[0], joint], true, true));
     }
 
-    [Fact]
-    public void AutomaticWeaponConfigSurvivesSaveAndOverridesPreviewModelOnlyForItsPose()
+    [Theory]
+    [InlineData("POSE_WEAPON_KATANA")]
+    [InlineData("POSE_CIGARETTE")]
+    [InlineData("POSE_PHONE")]
+    [InlineData("POSE_MICROPHONE")]
+    public void NamedConfigSurvivesSaveAndOverridesPreviewModelOnlyForItsPose(string config)
     {
         var directory = Directory.CreateTempSubdirectory();
         try
@@ -341,7 +345,7 @@ public class CapturedPoseTests
             var path = CaptureItems.MetadataPath(directory.FullName, "poses.anims");
             CapturedPose[] poses =
             [
-                new("Sword", [M.Identity], new("Items.preview", "Right")) { WeaponConfig = "POSE_WEAPON_KATANA" },
+                new("Named", [M.Identity], new("Items.preview", "Right")) { WeaponConfig = config },
                 new("Smoke", [M.Identity], new("Items.cigarette_i_stick", "Left")),
                 new("Empty", [M.Identity])
             ];
@@ -354,15 +358,15 @@ public class CapturedPoseTests
             var source = PoseSource.FromSet(file, Assert.IsType<animAnimSet>(red!.RootChunk));
             CaptureItems.Apply(path, file, source);
             var yaml = new PosePack("author", "test", "Mixed", [source]).PhotoMode();
-            Assert.Contains("acceptedWeaponConfig: POSE_WEAPON_KATANA", yaml);
+            Assert.Contains($"acceptedWeaponConfig: {config}", yaml);
             Assert.DoesNotContain("Items.preview", yaml);
             Assert.Contains("AddItemId=Items.cigarette_i_stick,AttachmentSlots.WeaponLeft", yaml);
             Assert.Contains("acceptedWeaponConfig: POSE_HIDE_WEAPON", yaml);
-            metadata.Set("Sword", poses[1]);
+            metadata.Set("Named", poses[1]);
             Assert.Empty(metadata.WeaponConfigs);
-            Assert.Equal("Left", metadata.Bindings["Sword"].Hand);
-            metadata.Set("Sword", poses[2]);
-            Assert.False(metadata.Bindings.ContainsKey("Sword"));
+            Assert.Equal("Left", metadata.Bindings["Named"].Hand);
+            metadata.Set("Named", poses[2]);
+            Assert.False(metadata.Bindings.ContainsKey("Named"));
         }
         finally
         {
