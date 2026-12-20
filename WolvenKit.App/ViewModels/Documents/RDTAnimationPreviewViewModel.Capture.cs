@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WolvenKit.App.Helpers;
+using WolvenKit.App.Interaction;
 using WolvenKit.RED4.Types;
 
 namespace WolvenKit.App.ViewModels.Documents;
@@ -13,6 +14,10 @@ namespace WolvenKit.App.ViewModels.Documents;
 public partial class RDTAnimationPreviewViewModel
 {
     public ObservableCollection<CapturedPose> CapturedPoses { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelectedCapture))]
+    private CapturedPose? _selectedCapture;
+    public bool HasSelectedCapture => SelectedCapture != null;
+    [ObservableProperty] private bool _autoIncrement;
     [ObservableProperty] private string _captureName = "";
     [ObservableProperty] private string _captureStatus = "Save before closing this tab.";
 
@@ -169,7 +174,9 @@ public partial class RDTAnimationPreviewViewModel
         }
 
         var name = CaptureName.Trim();
-        if (name.Length == 0)
+        if (AutoIncrement)
+            name = CapturedPose.NextName(name.Length == 0 ? clip.Name : name, CapturedPoses);
+        else if (name.Length == 0)
             name = $"{clip.Name}_f{Math.Round(Time * FramesPerSecond)}";
         if (name.Equals("None", StringComparison.OrdinalIgnoreCase) ||
             CapturedPoses.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -200,6 +207,7 @@ public partial class RDTAnimationPreviewViewModel
         }
         var pose = new CapturedPose(name, locals, item)
         {
+            SourceFrame = new(clip.Name, (int)Math.Round(Time * FramesPerSecond), Time),
             CdprClip = CreditCdpr ? clip.Name : null
         };
         if (BakeAttachment)
@@ -221,7 +229,8 @@ public partial class RDTAnimationPreviewViewModel
             }
         }
         CapturedPoses.Add(pose);
-        CaptureName = "";
+        SelectedCapture = pose;
+        if (!AutoIncrement) CaptureName = "";
         CaptureStatus = $"Captured {name}. Save before closing this tab.";
     }
 
@@ -230,6 +239,73 @@ public partial class RDTAnimationPreviewViewModel
     {
         if (pose != null && CapturedPoses.Remove(pose))
             CaptureStatus = $"Removed {pose.Name} from the list.";
+    }
+
+    [RelayCommand]
+    private async Task RenameCaptureAsync()
+    {
+        if (SelectedCapture is not { } pose) return;
+        var name = (await Interactions.ShowInputBoxAsync("Rename captured pose", pose.Name))?.Trim();
+        var index = CapturedPoses.IndexOf(pose);
+        if (string.IsNullOrEmpty(name) || name == pose.Name || index < 0) return;
+        if (name.Equals("None", StringComparison.OrdinalIgnoreCase) ||
+            CapturedPoses.Any(p => p != pose && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            CaptureStatus = "Choose a different pose name.";
+            return;
+        }
+        var renamed = pose with { Name = name };
+        CapturedPoses[index] = renamed;
+        SelectedCapture = renamed;
+        CaptureStatus = $"Renamed {pose.Name} to {name}.";
+    }
+
+    [RelayCommand]
+    private void DuplicateCapture()
+    {
+        if (SelectedCapture is not { } pose) return;
+        var copy = pose with { Name = CapturedPose.NextName(pose.Name, CapturedPoses) };
+        CapturedPoses.Insert(CapturedPoses.IndexOf(pose) + 1, copy);
+        SelectedCapture = copy;
+        CaptureStatus = $"Duplicated as {copy.Name}.";
+    }
+
+    [RelayCommand]
+    private void MoveCapture(string direction)
+    {
+        if (SelectedCapture is not { } pose) return;
+        var index = CapturedPoses.IndexOf(pose);
+        var target = index + (direction == "Up" ? -1 : 1);
+        if (index < 0 || target < 0 || target >= CapturedPoses.Count) return;
+        CapturedPoses.Move(index, target);
+        SelectedCapture = pose;
+    }
+
+    [RelayCommand]
+    private void ClearCaptures()
+    {
+        if (CapturedPoses.Count == 0 || !Interactions.ShowQuestionYesNo((
+            $"Remove all {CapturedPoses.Count} poses from this tab? Saved files will stay unchanged.", "Clear captured poses"))) return;
+        CapturedPoses.Clear();
+        CaptureStatus = "Capture list cleared.";
+    }
+
+    [RelayCommand]
+    private void GoToSourceFrame()
+    {
+        if (IsBusy || SelectedCapture?.SourceFrame is not { } frame) return;
+        var clip = Clips.FirstOrDefault(c => c.Name == frame.Clip);
+        if (clip == null)
+        {
+            CaptureStatus = "The source animation is no longer available.";
+            return;
+        }
+        IsPlaying = false;
+        if (!FilteredClips.Contains(clip)) FilterText = "";
+        SelectedClip = clip;
+        IsPlaying = false;
+        Time = Math.Clamp(frame.Seconds, 0, Duration);
+        CaptureStatus = $"Source: {frame}";
     }
 
     public byte[] EncodeCaptures() => CapturedPose.Encode(_animSet.Rig, CapturedPoses);

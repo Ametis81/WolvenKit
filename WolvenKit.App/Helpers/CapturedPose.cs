@@ -12,8 +12,25 @@ using V = System.Numerics.Vector3;
 
 namespace WolvenKit.App.Helpers;
 
+public sealed record CaptureFrame(string Clip, int Frame, double Seconds)
+{
+    public override string ToString() => FormattableString.Invariant($"{Clip} · frame {Frame} ({Seconds:0.00} s)");
+}
+
 public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? HeldItem = null)
 {
+    public CaptureFrame? SourceFrame { get; init; }
+
+    public static string NextName(string prefix, IEnumerable<CapturedPose> poses)
+    {
+        var used = poses.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var i = 1; ; i++)
+        {
+            var candidate = FormattableString.Invariant($"{prefix}_{i:00}");
+            if (!used.Contains(candidate)) return candidate;
+        }
+    }
+
     public string? CdprClip { get; init; }
     public bool AttachmentBaked { get; private init; }
     public string Label => HeldItem == null ? Name :

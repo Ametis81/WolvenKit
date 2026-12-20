@@ -54,6 +54,7 @@ public sealed record CaptureItem(string Item, string Hand)
 // Project metadata only. A changed or independently replaced .anims must never inherit stale bindings.
 public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> Bindings)
 {
+    public Dictionary<string, CaptureFrame> Frames { get; init; } = new();
     public Dictionary<string, string> CdprClips { get; init; } = new();
 
     public static string MetadataPath(string raw, string depotPath) =>
@@ -84,6 +85,8 @@ public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> B
     {
         if (pose.HeldItem is { } item) Bindings[name] = item;
         else Bindings.Remove(name);
+        if (pose.SourceFrame is { } frame) Frames[name] = frame;
+        else Frames.Remove(name);
         if (pose.CdprClip is { } original) CdprClips[name] = original;
         else CdprClips.Remove(name);
     }
@@ -94,6 +97,7 @@ public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> B
         var metadata = Read(path, File.ReadAllBytes(file));
         foreach (var clip in source.Clips)
         {
+            clip.SourceFrame = metadata.Frames.GetValueOrDefault(clip.Name);
             clip.CdprClip = metadata.CdprClips.GetValueOrDefault(clip.Name);
             if (metadata.Bindings.TryGetValue(clip.Name, out var item) && item?.Hand is "Left" or "Right" &&
                 item.Item?.StartsWith("Items.", StringComparison.Ordinal) == true)
@@ -106,7 +110,7 @@ public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> B
 
     public static void Save(string file, byte[] data, bool replace, string path, CaptureItems metadata)
     {
-        if (metadata.Bindings.Count == 0 && metadata.CdprClips.Count == 0 && !File.Exists(path))
+        if (metadata.Bindings.Count == 0 && metadata.CdprClips.Count == 0 && metadata.Frames.Count == 0 && !File.Exists(path))
         {
             CapturedPose.Save(file, data, replace);
             return;
