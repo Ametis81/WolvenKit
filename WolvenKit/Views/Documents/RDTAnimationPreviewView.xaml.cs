@@ -2,6 +2,9 @@
 using System.ComponentModel;
 using System.IO;
 using Splat;
+using WolvenKit.App.ViewModels.Shell;
+using CapturedPose = WolvenKit.App.Helpers.CapturedPose;
+using Conflict = WolvenKit.App.Helpers.CapturedPose.Conflict;
 using WolvenKit.App.Services;
 using WolvenKit.App.Helpers.PosePacks;
 using System.Linq;
@@ -66,6 +69,81 @@ namespace WolvenKit.Views.Documents
             };
         }
 
+        private Conflict ResolveCapture(string name, string suggestion)
+        {
+            var panel = new StackPanel { Margin = new Thickness(14) };
+            var dialog = new Window
+            {
+                Owner = Window.GetWindow(this), Title = "Animation already exists",
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                SizeToContent = SizeToContent.WidthAndHeight, Content = panel,
+                ResizeMode = ResizeMode.NoResize, Background = SystemColors.WindowBrush
+            };
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"“{name}” already exists. Rename keeps both as “{name}” and “{suggestion}”.",
+                MaxWidth = 420, TextWrapping = TextWrapping.Wrap, Foreground = SystemColors.WindowTextBrush
+            });
+            var buttons = new WrapPanel();
+            panel.Children.Add(buttons);
+            var result = Conflict.Cancel;
+            foreach (var choice in new[] { Conflict.Skip, Conflict.Rename, Conflict.Replace, Conflict.Cancel })
+            {
+                var button = new Button
+                {
+                    Content = choice.ToString(), Margin = new Thickness(0, 10, 6, 0),
+                    Padding = new Thickness(8, 4, 8, 4), IsCancel = choice == Conflict.Cancel
+                };
+                button.Click += (_, _) => { result = choice; dialog.Close(); };
+                buttons.Children.Add(button);
+            }
+            dialog.ShowDialog();
+            return result;
+        }
+
+        private void AddCaptures(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel is not { } vm) return;
+            try
+            {
+                var project = Locator.Current.GetService<IProjectManager>()?.ActiveProject
+                    ?? throw new InvalidOperationException("Open a project to add captured poses.");
+                var captures = vm.EncodeCaptures();
+                var dialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    InitialDirectory = project.ModDirectory, Filter = "Animation sets (*.anims)|*.anims",
+                    Title = "Add captured poses to an existing animation set"
+                };
+                if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+                var path = PoseSource.ArchiveAnimationPath(project.ModDirectory, dialog.FileName);
+                if (path.Length == 0)
+                    throw new IOException("Choose an .anims file inside the project archive.");
+                if (Locator.Current.GetService<AppViewModel>()?.DockedViews.OfType<RedDocumentViewModel>()
+                    .Any(d => string.Equals(d.ContentId, dialog.FileName, StringComparison.OrdinalIgnoreCase)) == true)
+                    throw new IOException("Save and close the target animation set before adding poses.");
+
+                var original = File.ReadAllBytes(dialog.FileName);
+                var merged = CapturedPose.Merge(original, captures, ResolveCapture);
+                if (merged == null)
+                {
+                    vm.CaptureStatus = "All poses skipped. File unchanged.";
+                    return;
+                }
+                if (!original.AsSpan().SequenceEqual(File.ReadAllBytes(dialog.FileName)))
+                    throw new IOException("The target file changed. Please try again.");
+                CapturedPose.Save(dialog.FileName, merged, true);
+                vm.CaptureStatus = $"Updated {path}.";
+            }
+            catch (OperationCanceledException)
+            {
+                vm.CaptureStatus = "Cancelled. File unchanged.";
+            }
+            catch (Exception ex)
+            {
+                vm.CaptureStatus = ex.Message;
+            }
+        }
+
         private void SaveCaptures(object sender, RoutedEventArgs e)
         {
             if (_viewModel is not { } vm) return;
@@ -92,7 +170,7 @@ namespace WolvenKit.Views.Documents
                     MessageBoxResult.No) != MessageBoxResult.Yes)
                     return;
 
-                WolvenKit.App.Helpers.CapturedPose.Save(dialog.FileName, bytes, replace);
+                CapturedPose.Save(dialog.FileName, bytes, replace);
                 vm.CaptureStatus = $"Saved {path}. Select it in Pose Pack Generator.";
             }
             catch (Exception ex)

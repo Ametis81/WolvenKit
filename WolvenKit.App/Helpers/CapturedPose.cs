@@ -17,6 +17,97 @@ public sealed record CapturedPose(string Name, Matrix[] Locals)
     // Two identical samples on the 30 fps grid, stored as constant channels.
     private const float Duration = 1f / 30;
 
+    public enum Conflict { Cancel, Skip, Rename, Replace }
+
+    private static CR2WFile ReadSet(byte[] data)
+    {
+        using var reader = new CR2WReader(new MemoryStream(data));
+        if (reader.ReadFile(out var file, false) != EFileReadErrorCodes.NoError || file?.RootChunk is not animAnimSet)
+            throw new InvalidDataException("Could not read animation set.");
+        return file;
+    }
+
+    public static byte[]? Merge(byte[] original, byte[] captures, Func<string, string, Conflict> resolve)
+    {
+        var file = ReadSet(original);
+        var target = (animAnimSet)file.RootChunk;
+        var incoming = (animAnimSet)ReadSet(captures).RootChunk;
+        if (target.Rig.DepotPath.GetResolvedText() is not { Length: > 0 } rig ||
+            !rig.Equals(incoming.Rig.DepotPath.GetResolvedText(), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The selected file uses a different or unknown rig.");
+
+        static string Name(CHandle<animAnimSetEntry> entry) =>
+            entry.Chunk?.Animation.Chunk?.Name.GetResolvedText() ?? throw new InvalidDataException("Unknown clip name.");
+
+        var names = target.Animations.Select(Name).ToList();
+        var reserved = names.Concat(incoming.Animations.Select(Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changed = new List<int>();
+        var oldCount = target.AnimationDataChunks.Count;
+        foreach (var entry in incoming.Animations)
+        {
+            var name = Name(entry);
+            var index = names.FindIndex(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var clip = entry.Chunk!.Animation.Chunk!;
+            if (index >= 0)
+            {
+                var suffix = 2;
+                while (reserved.Contains($"{name}_{suffix}")) suffix++;
+                var suggestion = $"{name}_{suffix}";
+                switch (resolve(name, suggestion))
+                {
+                    case Conflict.Skip: continue;
+                    case Conflict.Rename:
+                        clip.Name = name = suggestion;
+                        reserved.Add(name);
+                        index = -1;
+                        break;
+                    case Conflict.Replace:
+                        clip.Name = name = names[index];
+                        break;
+                    default: throw new OperationCanceledException();
+                }
+            }
+
+            var buffer = (animAnimationBufferCompressed)clip.AnimBuffer.Chunk!;
+            var chunk = incoming.AnimationDataChunks[(int)(uint)buffer.DataAddress.UnkIndex];
+            // Existing clips may share a chunk. Never overwrite their byte ranges.
+            buffer.DataAddress.UnkIndex = (uint)target.AnimationDataChunks.Count;
+            target.AnimationDataChunks.Add(chunk);
+            if (index < 0)
+            {
+                index = names.Count;
+                target.Animations.Add(entry);
+                names.Add(name);
+            }
+            else
+                target.Animations[index] = entry;
+            changed.Add(index);
+        }
+        if (changed.Count == 0) return null;
+
+        using var stream = new MemoryStream();
+        using (var writer = new CR2WWriter(stream, Encoding.UTF8, true))
+            writer.WriteFile(file);
+        var bytes = stream.ToArray();
+        var check = (animAnimSet)ReadSet(bytes).RootChunk;
+        if (!check.Animations.Select(Name).SequenceEqual(names) ||
+            check.AnimationDataChunks.Count != target.AnimationDataChunks.Count)
+            throw new InvalidDataException("Animation set verification failed.");
+        for (var i = 0; i < check.AnimationDataChunks.Count; i++)
+        {
+            if (!check.AnimationDataChunks[i].Buffer.Buffer.GetBytes().AsSpan()
+                    .SequenceEqual(target.AnimationDataChunks[i].Buffer.Buffer.GetBytes()))
+                throw new InvalidDataException("Animation data verification failed.");
+        }
+        for (var i = 0; i < changed.Count; i++)
+        {
+            if (check.Animations[changed[i]].Chunk?.Animation.Chunk?.AnimBuffer.Chunk
+                is not animAnimationBufferCompressed b || (uint)b.DataAddress.UnkIndex != oldCount + i)
+                throw new InvalidDataException("Pose buffer verification failed.");
+        }
+        return bytes;
+    }
+
     public static void Save(string path, byte[] bytes, bool replace)
     {
         // Finish writing on the same volume before replacing an existing set.
