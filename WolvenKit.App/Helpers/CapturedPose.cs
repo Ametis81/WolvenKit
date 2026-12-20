@@ -14,6 +14,7 @@ namespace WolvenKit.App.Helpers;
 
 public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? HeldItem = null)
 {
+    public string? CdprClip { get; init; }
     public bool AttachmentBaked { get; private init; }
     public string Label => HeldItem == null ? Name :
         $"{Name}  ·  {HeldItem.Label}" + (AttachmentBaked ? "  ·  baked" : "");

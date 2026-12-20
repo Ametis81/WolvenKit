@@ -18,6 +18,14 @@ public partial class RDTAnimationPreviewViewModel
 
     [ObservableProperty] private CaptureItem[] _captureOptions = [];
     [ObservableProperty] private CaptureItem? _captureSelection;
+    public bool CanEditCredit => Parent.SourceArchive is not (WolvenKit.Common.EArchiveSource.Base or WolvenKit.Common.EArchiveSource.EP1);
+    private bool _creditCdpr;
+    public bool CreditCdpr
+    {
+        get => !CanEditCredit || _creditCdpr;
+        set => SetProperty(ref _creditCdpr, value);
+    }
+
     [ObservableProperty] private bool _includeHeldItem;
     [ObservableProperty] private bool _bakeAttachment;
     [ObservableProperty] private string _captureSource = "";
@@ -190,7 +198,10 @@ public partial class RDTAnimationPreviewViewModel
             CaptureStatus = "Held props changed. Detect again or clear the item.";
             return;
         }
-        var pose = new CapturedPose(name, locals, item);
+        var pose = new CapturedPose(name, locals, item)
+        {
+            CdprClip = CreditCdpr ? clip.Name : null
+        };
         if (BakeAttachment)
         {
             if (!CanBakeAttachment || item == null)

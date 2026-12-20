@@ -176,6 +176,10 @@
                                                   ToolTipService.ShowOnDisabled="True"
                                                   ToolTip="Adjust the primary Photo Mode prop and detect it. Bake its position and rotation into the captured attachment bone." />
                                     </WrapPanel>
+                                    <CheckBox Content="Credit CD PROJEKT RED in YAML" Margin="0,2,0,2"
+                                              IsChecked="{Binding CreditCdpr}" IsEnabled="{Binding CanEditCredit}"
+                                              ToolTipService.ShowOnDisabled="True"
+                                              ToolTip="Game archives are credited automatically. For extracted game animations, enable this before capturing." />
                                     <ListBox x:Name="CapturedList" ItemsSource="{Binding CapturedPoses}"
                                              DisplayMemberPath="Label" MaxHeight="130" Margin="0,4,0,0" />
                                     <WrapPanel Margin="0,5,0,0">

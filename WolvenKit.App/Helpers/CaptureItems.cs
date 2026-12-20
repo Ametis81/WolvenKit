@@ -54,38 +54,48 @@ public sealed record CaptureItem(string Item, string Hand)
 // Project metadata only. A changed or independently replaced .anims must never inherit stale bindings.
 public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> Bindings)
 {
+    public Dictionary<string, string> CdprClips { get; init; } = new();
+
     public static string MetadataPath(string raw, string depotPath) =>
         Path.Combine(raw, "pose-captures", depotPath + ".items.json");
 
-    public static Dictionary<string, CaptureItem> Read(string path, byte[] data)
+    public static CaptureItems Read(string path, byte[] data)
     {
-        if (!File.Exists(path)) return new();
+        if (!File.Exists(path)) return new("", new());
         var meta = JsonSerializer.Deserialize<CaptureItems>(File.ReadAllBytes(path));
-        if (meta?.Hash != Convert.ToHexString(SHA256.HashData(data))) return new();
-        return meta.Bindings ?? new();
+        if (meta?.Hash != Convert.ToHexString(SHA256.HashData(data))) return new("", new());
+        return meta;
     }
 
     public static byte[]? Merge(byte[] original, byte[] captures, IEnumerable<CapturedPose> poses,
-        Dictionary<string, CaptureItem> bindings, Func<string, string, CapturedPose.Conflict> resolve)
+        CaptureItems metadata, Func<string, string, CapturedPose.Conflict> resolve)
     {
-        var incoming = poses.ToDictionary(p => p.Name, p => p.HeldItem);
+        var incoming = poses.ToDictionary(p => p.Name);
         var updates = new List<(string Source, string Target)>();
         var bytes = CapturedPose.Merge(original, captures, resolve, (from, to) => updates.Add((from, to)));
         foreach (var (from, to) in updates)
         {
-            if (incoming[from] is { } item) bindings[to] = item;
-            else bindings.Remove(to);
+            metadata.Set(to, incoming[from]);
         }
         return bytes;
+    }
+
+    public void Set(string name, CapturedPose pose)
+    {
+        if (pose.HeldItem is { } item) Bindings[name] = item;
+        else Bindings.Remove(name);
+        if (pose.CdprClip is { } original) CdprClips[name] = original;
+        else CdprClips.Remove(name);
     }
 
     public static void Apply(string path, string file, PoseSource source)
     {
         if (!File.Exists(path)) return;
-        var bindings = Read(path, File.ReadAllBytes(file));
+        var metadata = Read(path, File.ReadAllBytes(file));
         foreach (var clip in source.Clips)
         {
-            if (bindings.TryGetValue(clip.Name, out var item) && item?.Hand is "Left" or "Right" &&
+            clip.CdprClip = metadata.CdprClips.GetValueOrDefault(clip.Name);
+            if (metadata.Bindings.TryGetValue(clip.Name, out var item) && item?.Hand is "Left" or "Right" &&
                 item.Item?.StartsWith("Items.", StringComparison.Ordinal) == true)
             {
                 clip.Prop = item.Item;
@@ -94,16 +104,16 @@ public sealed record CaptureItems(string Hash, Dictionary<string, CaptureItem> B
         }
     }
 
-    public static void Save(string file, byte[] data, bool replace, string path, Dictionary<string, CaptureItem> bindings)
+    public static void Save(string file, byte[] data, bool replace, string path, CaptureItems metadata)
     {
-        if (bindings.Count == 0 && !File.Exists(path))
+        if (metadata.Bindings.Count == 0 && metadata.CdprClips.Count == 0 && !File.Exists(path))
         {
             CapturedPose.Save(file, data, replace);
             return;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var previous = File.Exists(path) ? File.ReadAllBytes(path) : null;
-        var meta = new CaptureItems(Convert.ToHexString(SHA256.HashData(data)), bindings);
+        var meta = metadata with { Hash = Convert.ToHexString(SHA256.HashData(data)) };
         CapturedPose.Save(path, JsonSerializer.SerializeToUtf8Bytes(meta), true);
         try
         {
