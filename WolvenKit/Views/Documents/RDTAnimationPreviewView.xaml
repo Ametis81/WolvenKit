@@ -166,6 +166,16 @@
                                     <ComboBox ItemsSource="{Binding CaptureOptions}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding CaptureSelection, Mode=TwoWay}"
                                               ToolTip="Optional Photo Mode item for the next pose" />
+                                    <TextBlock Text="{Binding CaptureSource}" TextWrapping="Wrap" />
+                                    <WrapPanel>
+                                        <CheckBox Content="Include held item" IsChecked="{Binding IncludeHeldItem}"
+                                                  IsEnabled="{Binding HasCaptureItem}" Margin="0,2,10,2"
+                                                  ToolTip="Pass the selected item and hand to Pose Pack Generator." />
+                                        <CheckBox Content="Bake attachment transform" IsChecked="{Binding BakeAttachment}"
+                                                  IsEnabled="{Binding CanBakeAttachment}" Margin="0,2,0,2"
+                                                  ToolTipService.ShowOnDisabled="True"
+                                                  ToolTip="Adjust the primary Photo Mode prop and detect it. Bake its position and rotation into the captured attachment bone." />
+                                    </WrapPanel>
                                     <ListBox x:Name="CapturedList" ItemsSource="{Binding CapturedPoses}"
                                              DisplayMemberPath="Label" MaxHeight="130" Margin="0,4,0,0" />
                                     <WrapPanel Margin="0,5,0,0">

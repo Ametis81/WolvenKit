@@ -18,6 +18,30 @@ public partial class RDTAnimationPreviewViewModel
 
     [ObservableProperty] private CaptureItem[] _captureOptions = [];
     [ObservableProperty] private CaptureItem? _captureSelection;
+    [ObservableProperty] private bool _includeHeldItem;
+    [ObservableProperty] private bool _bakeAttachment;
+    [ObservableProperty] private string _captureSource = "";
+    public bool HasCaptureItem => CaptureSelection != null;
+    public bool CanBakeAttachment => IncludeHeldItem && CaptureSelection is { } item &&
+        UsePhotoMode && _photoProp?.ItemRecord == item.Item &&
+        AttachmentOffset("Weapon" + item.Hand) != System.Numerics.Matrix4x4.Identity;
+
+    partial void OnCaptureSelectionChanged(CaptureItem? value)
+    {
+        IncludeHeldItem = value != null;
+        BakeAttachment = false;
+        OnPropertyChanged(nameof(HasCaptureItem));
+        RefreshCaptureBake();
+    }
+
+    partial void OnIncludeHeldItemChanged(bool value) => RefreshCaptureBake();
+
+    private void RefreshCaptureBake()
+    {
+        if (!CanBakeAttachment) BakeAttachment = false;
+        OnPropertyChanged(nameof(CanBakeAttachment));
+    }
+
     private (string Path, string Bone, string? Record)[] _detectedAt = [];
     private ILookup<string, string>? _captureIndex;
 
@@ -55,6 +79,7 @@ public partial class RDTAnimationPreviewViewModel
     private async Task DetectHeldItemsAsync()
     {
         IsPlaying = false;
+        CaptureSource = "";
         CaptureOptions = [];
         CaptureSelection = null;
         var held = HeldEntities();
@@ -100,13 +125,15 @@ public partial class RDTAnimationPreviewViewModel
                 return;
             }
             _detectedAt = held;
+            CaptureSource = "Detected from " + (UsePhotoMode ? "Photo Mode props" : "Found props");
+            if (!string.IsNullOrWhiteSpace(PropMeshes)) CaptureSource += " / manual props";
             CaptureOptions = matches.Distinct().OrderBy(i => i.Item.Length).ThenBy(i => i.Item).ToArray();
             CaptureSelection = CaptureOptions.Length == 1 ? CaptureOptions[0] : null;
             CaptureStatus = CaptureOptions.Length switch
             {
                 0 when incompatible.Count > 0 => string.Join(" ", incompatible),
                 0 => "No compatible Items.* record. Check TweakDB and the hand slot.",
-                1 => "Item selected. Only the item ID and hand are saved with the pose.",
+                1 => "Item selected. Enable baking to include a Photo Mode offset.",
                 _ => "Choose one item or leave blank for pose only."
             };
             if (unverified.Count > 0)
@@ -157,12 +184,32 @@ public partial class RDTAnimationPreviewViewModel
             locals[i] = _roots[j] || IsTrajectory(bone) ? _joints[j].LocalMatrix : SampleLocal(j, (float)Time);
         }
 
-        if (CaptureSelection != null && !_detectedAt.SequenceEqual(HeldEntities()))
+        var item = IncludeHeldItem ? CaptureSelection : null;
+        if (item != null && !_detectedAt.SequenceEqual(HeldEntities()))
         {
             CaptureStatus = "Held props changed. Detect again or clear the item.";
             return;
         }
-        CapturedPoses.Add(new(name, locals, CaptureSelection));
+        var pose = new CapturedPose(name, locals, item);
+        if (BakeAttachment)
+        {
+            if (!CanBakeAttachment || item == null)
+            {
+                CaptureStatus = "Detect the adjusted Photo Mode item again before baking.";
+                return;
+            }
+            try
+            {
+                var names = rig.BoneNames.Select(b => b.GetResolvedText() ?? "").ToArray();
+                pose = pose.BakeAttachment(names, AttachmentOffset("Weapon" + item.Hand));
+            }
+            catch (System.IO.InvalidDataException ex)
+            {
+                CaptureStatus = ex.Message;
+                return;
+            }
+        }
+        CapturedPoses.Add(pose);
         CaptureName = "";
         CaptureStatus = $"Captured {name}. Save before closing this tab.";
     }

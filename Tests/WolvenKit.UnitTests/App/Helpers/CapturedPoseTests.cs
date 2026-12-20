@@ -10,6 +10,42 @@ namespace WolvenKit.UnitTests.App.Helpers;
 
 public class CapturedPoseTests
 {
+    [Theory]
+    [InlineData("Right", 1)]
+    [InlineData("Left", 2)]
+    public void BakedAttachmentRoundTripsWithThePreviewTransform(string hand, int joint)
+    {
+        string[] bones = ["Root", "WeaponRight", "WeaponLeft"];
+        var offset = new PhotoPropTransform(new(0.01f, -0.04f, 0.06f), new(12, 24, -35)).Matrix;
+        var local = M.CreateRotationY(0.6f) * M.CreateTranslation(0.11f, 0.2f, -0.23f);
+        var source = new CapturedPose("Adjusted", [M.Identity, local, local], new("Items.test", hand));
+        var pose = source.BakeAttachment(bones, offset);
+        Assert.Equal(local, source.Locals[joint]);
+        Assert.Equal(local, pose.Locals[3 - joint]);
+        Assert.Equal(M.Identity, pose.Locals[0]);
+        Assert.Throws<InvalidDataException>(() => pose.BakeAttachment(bones, offset));
+        Assert.Throws<InvalidDataException>(() => source.BakeAttachment(["Root", "A", "B"], offset));
+
+        var bytes = CapturedPose.Encode(new("base\\man_base.rig"), [pose]);
+        using var reader = new CR2WReader(new MemoryStream(bytes));
+        reader.ReadFile(out var file, false);
+        var set = Assert.IsType<animAnimSet>(file!.RootChunk);
+        var buffer = Assert.IsType<animAnimationBufferCompressed>(set.Animations[0].Chunk!.Animation.Chunk!.AnimBuffer.Chunk);
+        buffer.TempBuffer = set.AnimationDataChunks[0].Buffer;
+        buffer.ReadBuffer();
+        var p = Assert.IsType<animKeyPosition>(buffer.ConstAnimKeys[joint * 2]).Position;
+        var q = Assert.IsType<animKeyRotation>(buffer.ConstAnimKeys[joint * 2 + 1]).Rotation;
+        var decoded = M.CreateFromQuaternion(new(q.I, q.K, -(float)q.J, q.R)) *
+                      M.CreateTranslation(p.X, p.Z, -(float)p.Y);
+        var parent = M.CreateRotationX(0.8f);
+        var expected = offset * local * parent;
+        var actual = decoded * parent;
+        Assert.True(System.Numerics.Vector3.Distance(expected.Translation, actual.Translation) < 0.00001f);
+        Assert.Equal(expected.M11, actual.M11, 5);
+        Assert.Equal(expected.M23, actual.M23, 5);
+        Assert.Equal(expected.M32, actual.M32, 5);
+    }
+
     [Fact]
     public void KnownGuitarRecordDoesNotNeedAReverseFactoryMatch()
     {

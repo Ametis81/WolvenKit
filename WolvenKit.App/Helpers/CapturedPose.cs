@@ -14,7 +14,25 @@ namespace WolvenKit.App.Helpers;
 
 public sealed record CapturedPose(string Name, Matrix[] Locals, CaptureItem? HeldItem = null)
 {
-    public string Label => HeldItem == null ? Name : $"{Name}  ·  {HeldItem.Label}";
+    public bool AttachmentBaked { get; private init; }
+    public string Label => HeldItem == null ? Name :
+        $"{Name}  ·  {HeldItem.Label}" + (AttachmentBaked ? "  ·  baked" : "");
+
+    public CapturedPose BakeAttachment(IReadOnlyList<string> bones, Matrix offset)
+    {
+        if (AttachmentBaked || HeldItem?.Hand is not ("Left" or "Right") || bones.Count != Locals.Length)
+            throw new InvalidDataException("Select a matching hand item before baking.");
+        var bone = "Weapon" + HeldItem.Hand;
+        var joint = Enumerable.Range(0, bones.Count).FirstOrDefault(i => bones[i] == bone, -1);
+        if (joint < 0) throw new InvalidDataException($"Missing attachment bone {bone}.");
+
+        // Preview uses row vectors: mesh * offset * jointLocal * parentWorld.
+        var baked = (Matrix[])Locals.Clone();
+        baked[joint] = offset * baked[joint];
+        if (!Matrix.Decompose(baked[joint], out _, out _, out _))
+            throw new InvalidDataException($"Cannot bake the transform on {bone}.");
+        return this with { Locals = baked, AttachmentBaked = true };
+    }
 
     // Two identical samples on the 30 fps grid, stored as constant channels.
     private const float Duration = 1f / 30;
