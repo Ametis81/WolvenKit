@@ -1,5 +1,9 @@
 ﻿using System;
 using System.ComponentModel;
+using System.IO;
+using Splat;
+using WolvenKit.App.Services;
+using WolvenKit.App.Helpers.PosePacks;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -60,6 +64,37 @@ namespace WolvenKit.Views.Documents
                     FocusViewportIfFilterFocused();
                 }
             };
+        }
+
+        private void SaveCaptures(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel is not { } vm) return;
+            try
+            {
+                var project = Locator.Current.GetService<IProjectManager>()?.ActiveProject
+                    ?? throw new InvalidOperationException("Open a project to save captured poses.");
+                var bytes = vm.EncodeCaptures();
+                var dialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    InitialDirectory = project.ModDirectory, Filter = "Animation sets (*.anims)|*.anims",
+                    DefaultExt = ".anims", FileName = "captured_poses.anims", OverwritePrompt = false,
+                    Title = "Save a new pose set in the project archive"
+                };
+                if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+                var path = PoseSource.ArchiveAnimationPath(project.ModDirectory, dialog.FileName);
+                if (path.Length == 0)
+                    throw new IOException("Choose an .anims file inside the project archive.");
+                if (File.Exists(dialog.FileName))
+                    throw new IOException("File already exists. Choose a new name.");
+
+                using (var output = new FileStream(dialog.FileName, FileMode.CreateNew, FileAccess.Write))
+                    output.Write(bytes);
+                vm.CaptureStatus = $"Saved {path}. Select it in Pose Pack Generator.";
+            }
+            catch (Exception ex)
+            {
+                vm.CaptureStatus = ex.Message;
+            }
         }
 
         private void Attach(RDTAnimationPreviewViewModel viewModel)
