@@ -152,7 +152,7 @@
                                         ToolTip="The body's meshes, from the project or the game, separated by ';': any meshes skinned to this rig (a vehicle's, an animal's, a mod's body...). Press Enter or leave the box to apply; empty it to go back to the rig's body." />
                                 </StackPanel>
                             </Expander>
-                            <Expander Margin="0,5,0,0" Header="Capture Pose">
+                            <Expander Margin="0,5,0,0" Header="Capture Pose" Visibility="{Binding IsSourcePreview, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <StackPanel Margin="4">
                                     <WrapPanel>
                                         <TextBlock Text="Pose name (optional)" VerticalAlignment="Center" Margin="0,0,12,0" />
@@ -195,6 +195,19 @@
                                                 ToolTip="Capture the body pose and optional item binding for Pose Pack Generator." />
                                         <Button Content="Remove" Margin="0,2,6,2" Padding="8,4" Command="{Binding RemoveCaptureCommand}"
                                                 CommandParameter="{Binding SelectedItem, ElementName=CapturedList}" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding SourceRigLabel}" Margin="0,5,0,2" />
+                                    <TextBlock Text="Target rig for all captured poses" />
+                                    <ComboBox ItemsSource="{Binding TargetRigs}" SelectedIndex="{Binding TargetRigIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanRetarget}" />
+                                    <WrapPanel Visibility="{Binding IsRetargeting, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <CheckBox Content="Preserve target bone lengths" IsChecked="{Binding PreserveLengths}" Margin="0,3,10,2"
+                                                  ToolTip="Use target rest positions and keep pelvis movement. Disable to copy source translations." />
+                                        <CheckBox Content="Preserve attachment transforms" IsChecked="{Binding PreserveAttachments}" Margin="0,3,0,2"
+                                                  ToolTip="Keep local WeaponLeft and WeaponRight transforms, including baked offsets. Disable to use target rest transforms." />
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Content="Preview output" Click="PreviewCaptures" Margin="0,2,6,2" Padding="8,4" />
                                         <Button Content="Save .anims…" Click="SaveCaptures" Margin="0,2,6,2" Padding="8,4" />
                                         <Button Content="Add to .anims…" Click="AddCaptures" Margin="0,2,0,2" Padding="8,4" />
                                     </WrapPanel>
@@ -270,7 +283,7 @@
                                         <WrapPanel Margin="0,4,0,6">
                                             <Button Content="Reset" Command="{Binding ResetPhotoOffsetCommand}"
                                                     Margin="0,2,6,2" Padding="8,4" />
-                                            <Button Content="Apply to animation" Click="ApplyPhotoPose" Margin="0,2,0,2" Padding="8,4"
+                                            <Button Content="Apply to animation" IsEnabled="{Binding IsSourcePreview}" Click="ApplyPhotoPose" Margin="0,2,0,2" Padding="8,4"
                                                     ToolTip="Apply pasted bones and the static offset to this clip. Use Save or Save As to write the document." />
                                         </WrapPanel>
                                         <TextBox Text="{Binding PhotoStatus, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" />
@@ -336,7 +349,7 @@
                                         <Button Content="Copy" Command="{Binding CopyHandPoseCommand}" Margin="0,2,6,2" Padding="8,4" />
                                         <Button Content="Paste" Command="{Binding PasteHandPoseCommand}" Margin="0,2,6,2" Padding="8,4" />
                                         <Button Content="Reset" Command="{Binding ResetHandPoseCommand}" Margin="0,2,6,2" Padding="8,4" />
-                                        <Button Content="Apply to animation" Click="ApplyPhotoPose" Margin="0,2,0,2" Padding="8,4"
+                                        <Button Content="Apply to animation" IsEnabled="{Binding IsSourcePreview}" Click="ApplyPhotoPose" Margin="0,2,0,2" Padding="8,4"
                                                 ToolTip="Apply static channels of the selected clip, including any active Photo Mode offset." />
                                     </WrapPanel>
                                     <TextBlock Text="{Binding HandStatus}" TextWrapping="Wrap" Margin="0,4,0,0" />

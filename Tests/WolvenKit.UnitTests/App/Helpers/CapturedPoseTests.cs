@@ -5,6 +5,9 @@ using WolvenKit.RED4.Archive.IO;
 using WolvenKit.RED4.Types;
 using Xunit;
 using M = System.Numerics.Matrix4x4;
+using Q = System.Numerics.Quaternion;
+using V = System.Numerics.Vector3;
+using Joint = WolvenKit.App.Helpers.PoseRetarget.Joint;
 
 namespace WolvenKit.UnitTests.App.Helpers;
 
@@ -293,4 +296,38 @@ public class CapturedPoseTests
     public void DuplicateNamesAreRejected() =>
         Assert.Throws<InvalidDataException>(() => CapturedPose.Encode(new("man_base.rig"),
             [new("Pose", [M.Identity]), new("pose", [M.Identity])]));
+
+    [Fact]
+    public void RetargetMapsByNameAndEncodesTargetWithoutChangingCapture()
+    {
+        Joint[] src = [new("Root", -1, default, Q.Identity), new("Hips", 0, V.UnitY, Q.Identity),
+            new("Arm", 1, V.UnitX, Q.CreateFromAxisAngle(V.UnitX, .5f)), new("WeaponRight", 0, default, Q.Identity)];
+        Joint[] dst = [src[0], src[1] with { Position = 2 * V.UnitY }, src[3],
+            new("Arm", 1, V.UnitZ, Q.CreateFromAxisAngle(V.UnitY, .3f))];
+        var arm = M.CreateRotationX(.5f) * M.CreateTranslation(V.UnitX);
+        var prop = M.CreateTranslation(V.One);
+        var pose = new CapturedPose("Test", [M.Identity, M.CreateTranslation(.75f * V.UnitY), arm, prop]);
+        var result = PoseRetarget.Convert([pose], src, dst, true, true);
+        var bones = result[0].Locals;
+        Assert.Equal(1.75f * V.UnitY, bones[1].Translation);
+        Assert.Equal(prop, bones[2]);
+        Assert.Equal(V.UnitZ, bones[3].Translation);
+        Assert.True(V.Distance(V.TransformNormal(V.UnitX, bones[3]), V.Transform(V.UnitX, dst[3].Rotation)) < .0001f);
+        Assert.Equal(arm, pose.Locals[2]);
+        var reset = PoseRetarget.Convert([pose], src, dst, false, false)[0];
+        Assert.Equal(M.Identity, reset.Locals[2]);
+        Assert.Equal(V.UnitX, reset.Locals[3].Translation);
+        using var reader = new CR2WReader(new MemoryStream(CapturedPose.Encode(new(PoseRetarget.Woman), result)));
+        reader.ReadFile(out var file, false);
+        Assert.Equal(PoseRetarget.Woman, Assert.IsType<animAnimSet>(file!.RootChunk).Rig.DepotPath.GetResolvedText());
+    }
+
+    [Fact]
+    public void RetargetRejectsIncompatibleBones()
+    {
+        Joint[] src = [new("Root", -1, default, Q.Identity), new("Arm", 0, default, Q.Identity)];
+        var pose = new CapturedPose("Test", [M.Identity, M.Identity]);
+        foreach (var joint in new[] { src[1] with { Parent = -1 }, src[1] with { Name = "Leg" }, src[0] })
+            Assert.Throws<InvalidDataException>(() => PoseRetarget.Convert([pose], src, [src[0], joint], true, true));
+    }
 }

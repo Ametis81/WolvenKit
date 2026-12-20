@@ -173,6 +173,11 @@ public partial class RDTAnimationPreviewViewModel
             return;
         }
 
+        if (!CheckCaptureRig(rig))
+        {
+            CaptureStatus = "The rig changed. Reload the original animation before capturing more poses.";
+            return;
+        }
         var name = CaptureName.Trim();
         if (AutoIncrement)
             name = CapturedPose.NextName(name.Length == 0 ? clip.Name : name, CapturedPoses);
@@ -227,6 +232,11 @@ public partial class RDTAnimationPreviewViewModel
                 CaptureStatus = ex.Message;
                 return;
             }
+        }
+        if (CapturedPoses.Count == 0)
+        {
+            _captureRig = _loadedRig;
+            _captureBones = rig.BoneNames.Select(b => b.GetResolvedText() ?? "").ToArray();
         }
         CapturedPoses.Add(pose);
         SelectedCapture = pose;
@@ -308,5 +318,73 @@ public partial class RDTAnimationPreviewViewModel
         CaptureStatus = $"Source: {frame}";
     }
 
-    public byte[] EncodeCaptures() => CapturedPose.Encode(_animSet.Rig, CapturedPoses);
+    private WolvenKit.RED4.Archive.CR2W.CR2WFile? _outputPreview;
+    private CResourceReference<animRig> _loadedRig;
+    private CResourceReference<animRig> _captureRig;
+    private string[] _captureBones = [];
+    public bool IsSourcePreview => _outputPreview == null;
+    public string SourceRigLabel => "Source rig: " + System.IO.Path.GetFileName(_loadedRig.DepotPath.GetResolvedText());
+    public bool CanRetarget => PoseRetarget.IsAverage(_loadedRig.DepotPath.GetResolvedText());
+    public string[] TargetRigs { get; } = ["Original rig", "Man Average", "Woman Average"];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRetargeting))]
+    private int _targetRigIndex;
+    [ObservableProperty] private bool _preserveLengths = true;
+    [ObservableProperty] private bool _preserveAttachments = true;
+
+    public string OutputRigLabel => System.IO.Path.GetFileName(TargetPath) ?? "Original rig";
+    private string? TargetPath => TargetRigIndex switch
+    {
+        1 => PoseRetarget.Man,
+        2 => PoseRetarget.Woman,
+        _ => _loadedRig.DepotPath.GetResolvedText()
+    };
+
+    public bool IsRetargeting => CanRetarget &&
+        !string.Equals(TargetPath, _loadedRig.DepotPath.GetResolvedText(), StringComparison.OrdinalIgnoreCase);
+
+    private void SetCaptureRig(CResourceReference<animRig> rig)
+    {
+        _loadedRig = rig;
+        if (!CanRetarget) TargetRigIndex = 0;
+        OnPropertyChanged(nameof(SourceRigLabel));
+        OnPropertyChanged(nameof(CanRetarget));
+        OnPropertyChanged(nameof(IsRetargeting));
+    }
+
+    private bool CheckCaptureRig(animRig rig)
+    {
+        if (_loadedRig.DepotPath != _animSet.Rig.DepotPath) return false;
+        if (CapturedPoses.Count == 0) return true;
+        return _captureRig.DepotPath == _loadedRig.DepotPath &&
+            _captureBones.SequenceEqual(rig.BoneNames.Select(b => b.GetResolvedText() ?? ""));
+    }
+
+    public byte[] EncodeCaptures()
+    {
+        if (CapturedPoses.Count == 0) throw new InvalidOperationException("Capture a pose first.");
+        if (IsBusy || Parent.GetFileFromDepotPathOrCache(_loadedRig.DepotPath)?.RootChunk is not animRig source ||
+            !CheckCaptureRig(source))
+            throw new InvalidOperationException("The preview rig changed. Restore the original rig before saving these poses.");
+        if (!IsRetargeting) return CapturedPose.Encode(_captureRig, CapturedPoses);
+
+        var target = new CResourceReference<animRig>(TargetPath!);
+        if (Parent.GetFileFromDepotPathOrCache(target.DepotPath)?.RootChunk is not animRig destination)
+            throw new InvalidOperationException($"Target rig not found: {TargetPath}");
+        var converted = PoseRetarget.Convert(CapturedPoses, PoseRetarget.Read(source), PoseRetarget.Read(destination),
+            PreserveLengths, PreserveAttachments);
+        return CapturedPose.Encode(target, converted);
+    }
+
+    public RDTAnimationPreviewViewModel CreateOutputPreview()
+    {
+        IsPlaying = false;
+        var file = CapturedPose.ReadSet(EncodeCaptures());
+        return new RDTAnimationPreviewViewModel((animAnimSet)file.RootChunk, Parent, _loggerService, _modTools, _archiveManager)
+        {
+            _outputPreview = file,
+            _preferredCapture = SelectedCapture?.Name
+        };
+    }
+
+    private string? _preferredCapture;
 }
