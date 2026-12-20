@@ -255,15 +255,15 @@ public sealed class PosePack(string author, string title, string category, IEnum
                         throw new InvalidDataException($"Duplicate record {record}. Use distinct group names for different sets.");
                     }
                     var config = clip.Prop.Trim();
-                    if (Regex.IsMatch(config, @"\AItems\.[A-Za-z0-9_]+\z") && clip.Hand is "Left" or "Right")
+                    if (!PoseClip.IsValidProp(config) || (clip.IsCustomItem && clip.Hand is not ("Left" or "Right")))
+                    {
+                        throw new InvalidDataException($"{clip.Name} needs a POSE_* config or Items.* record with a valid slot.");
+                    }
+                    if (clip.IsCustomItem)
                     {
                         var item = config;
                         config = $"POSE_PROP_{Id}_{item[6..]}_{clip.Hand}";
                         props[config] = $"{config}:AddItemId={item},AttachmentSlots.Weapon{clip.Hand}";
-                    }
-                    else if (!Regex.IsMatch(config, @"\APOSE_[A-Za-z0-9_]+\z"))
-                    {
-                        throw new InvalidDataException($"{clip.Name} needs a POSE_* config or Items.* record.");
                     }
 
                     yaml.AppendLine();
