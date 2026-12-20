@@ -294,16 +294,8 @@
                                         IsChecked="{Binding UseFoundProps}"
                                         Visibility="{Binding HasFoundProps, Converter={StaticResource BooleanToVisibilityConverter}}"
                                         ToolTip="Show the props found for the selected animation (its equip actions, the workspots and scenes that play it, or a guess), besides the ones entered below" />
-                                    <StackPanel Margin="12,0,0,3">
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding UsePhotoMode}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
+                                    <StackPanel Margin="12,0,0,3"
+                                                Visibility="{Binding HasTimedProps, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <CheckBox Content="Show props before pickup" IsChecked="{Binding ShowPropsBeforePickup}"
                                                   ToolTip="Show timed props at their first pickup position until the hand reaches them." />
                                         <CheckBox Content="Keep released props visible" IsChecked="{Binding KeepReleasedPropsVisible}"
