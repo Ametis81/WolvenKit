@@ -294,6 +294,7 @@ public partial class RDTAnimationPreviewViewModel
     {
         _selectionVersion++;
         ResolvePhotoSelection();
+        RefreshCaptureBake();
         if (_typeFilter == null && PhotoItems.Length > 0)
         {
             PhotoItems = [];
