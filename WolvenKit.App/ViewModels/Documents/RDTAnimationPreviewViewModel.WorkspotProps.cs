@@ -113,8 +113,9 @@ public partial class RDTAnimationPreviewViewModel
     /// <summary>Whether the found props are shown (besides the ones entered).</summary>
     [ObservableProperty] private bool _useFoundProps = true;
 
-    /// <summary>Whether any prop was found for this file's animations (the Found props switch is shown then).</summary>
+    /// <summary>Whether the selected animation has any detected props outside Photo Mode.</summary>
     [ObservableProperty] private bool _hasFoundProps;
+    [ObservableProperty] private bool _hasTimedProps;
 
     partial void OnUseFoundPropsChanged(bool value)
     {
@@ -162,6 +163,13 @@ public partial class RDTAnimationPreviewViewModel
     private void UpdatePropsSource()
     {
         var clip = SelectedClip;
+        HasFoundProps = !UsePhotoMode && clip != null &&
+            _foundProps.Any(p => p.Clips == null || p.Clips.Contains(clip.Name));
+        // Manual replacements inherit the original prop's timing. Other manual props follow equip events.
+        HasTimedProps = !UsePhotoMode && clip != null &&
+            ((UseFoundProps && _foundProps.Any(p => (p.Clips == null || p.Clips.Contains(clip.Name)) &&
+                p.Windows?.TryGetValue(clip.Name, out var windows) == true && windows.Count > 0)) ||
+             (clip.PropChanges.Count > 0 && (UseFoundProps && HasFoundProps || !string.IsNullOrWhiteSpace(PropMeshes))));
         var lines = FoundPropsFor(clip).Select(p => p.Source + Environment.NewLine + p.Entry);
         PropsSource = string.Join(Environment.NewLine, UsePhotoMode ? lines : lines.Concat(_propNotes));
         PropAlternatives = !UsePhotoMode && clip is not null && _alternatives.TryGetValue(clip.Name, out var options)
@@ -572,7 +580,6 @@ public partial class RDTAnimationPreviewViewModel
 
         _foundProps = found;
         _propNotes = notes;
-        HasFoundProps = !UsePhotoMode && found.Count > 0;
         UpdatePropsSource();
         if (found.Count > 0)
         {
