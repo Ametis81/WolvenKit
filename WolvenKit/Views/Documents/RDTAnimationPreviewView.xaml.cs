@@ -173,7 +173,8 @@ namespace WolvenKit.Views.Documents
                     MessageBoxResult.No) != MessageBoxResult.Yes)
                     return;
 
-                var bindings = vm.CapturedPoses.Where(p => p.HeldItem != null).ToDictionary(p => p.Name, p => p.HeldItem!);
+                var bindings = new CaptureItems("", new());
+                foreach (var pose in vm.CapturedPoses) bindings.Set(pose.Name, pose);
                 CaptureItems.Save(dialog.FileName, bytes, replace,
                     CaptureItems.MetadataPath(project.RawDirectory, path), bindings);
                 vm.CaptureStatus = $"Saved {path}. Select it in Pose Pack Generator.";

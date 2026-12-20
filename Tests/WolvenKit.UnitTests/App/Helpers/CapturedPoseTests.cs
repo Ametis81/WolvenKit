@@ -47,6 +47,39 @@ public class CapturedPoseTests
     }
 
     [Fact]
+    public void CreditSurvivesWithoutPropsAndDoesNotChangeYamlRecords()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "poses.anims");
+            var path = CaptureItems.MetadataPath(directory.FullName, "poses.anims");
+            var pose = new CapturedPose("Renamed", [M.Identity]) { CdprClip = "original_clip" };
+            var bytes = CapturedPose.Encode(new("man_base.rig"), [pose, new("Custom", [M.Identity])]);
+            var metadata = new CaptureItems("", new());
+            metadata.Set(pose.Name, pose);
+            CaptureItems.Save(file, bytes, false, path, metadata);
+            using var reader = new CR2WReader(new MemoryStream(bytes));
+            reader.ReadFile(out var red, false);
+            var source = PoseSource.FromSet(file, Assert.IsType<animAnimSet>(red!.RootChunk));
+            var pack = new PosePack("author", "test", "Test", [source]);
+            var before = pack.PhotoMode();
+            CaptureItems.Apply(path, file, source);
+            var yaml = pack.PhotoMode();
+            const string credit = "# Captured from an original CD PROJEKT RED (CDPR) animation: original_clip";
+            Assert.Contains(credit + System.Environment.NewLine + "PhotoModePoses.", yaml);
+            Assert.Equal(before, yaml.Replace(credit + System.Environment.NewLine, ""));
+            Assert.Null(source.Clips[1].CdprClip);
+            source.Clips[0].CdprClip = "clip\nInjected: true";
+            Assert.DoesNotContain("\nInjected:", pack.PhotoMode());
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public void KnownGuitarRecordDoesNotNeedAReverseFactoryMatch()
     {
         const string id = "Items.sq017_electric_guitar_kerry";
@@ -79,7 +112,7 @@ public class CapturedPoseTests
             var file = Path.Combine(directory.FullName, "poses.anims");
             var path = CaptureItems.MetadataPath(directory.FullName, "poses.anims");
             var bytes = CapturedPose.Encode(new("base\\man_base.rig"), [new("Smoke", [M.Identity])]);
-            CaptureItems.Save(file, bytes, false, path, new() { ["Smoke"] = new("Items.cigarette_i_stick", "Left") });
+            CaptureItems.Save(file, bytes, false, path, new("", new() { ["Smoke"] = new("Items.cigarette_i_stick", "Left") }));
             using var reader = new CR2WReader(new MemoryStream(bytes));
             reader.ReadFile(out var red, false);
             var set = Assert.IsType<animAnimSet>(red!.RootChunk);
@@ -87,11 +120,11 @@ public class CapturedPoseTests
             CaptureItems.Apply(path, file, source);
             var yaml = new PosePack("author", "test", "Smoking", [source]).PhotoMode();
             Assert.Contains("AddItemId=Items.cigarette_i_stick,AttachmentSlots.WeaponLeft", yaml);
-            Assert.Throws<IOException>(() => CaptureItems.Save(file, bytes, false, path, new()));
-            Assert.Equal("Left", CaptureItems.Read(path, bytes)["Smoke"].Hand);
-            Assert.Empty(CaptureItems.Read(path, [1, 2]));
-            CaptureItems.Save(file, bytes, true, path, new());
-            Assert.Empty(CaptureItems.Read(path, bytes));
+            Assert.Throws<IOException>(() => CaptureItems.Save(file, bytes, false, path, new("", new())));
+            Assert.Equal("Left", CaptureItems.Read(path, bytes).Bindings["Smoke"].Hand);
+            Assert.Empty(CaptureItems.Read(path, [1, 2]).Bindings);
+            CaptureItems.Save(file, bytes, true, path, new("", new()));
+            Assert.Empty(CaptureItems.Read(path, bytes).Bindings);
         }
         finally
         {
@@ -122,8 +155,13 @@ public class CapturedPoseTests
         CapturedPose[] poses = [new("A", [M.Identity], right), new("B", [M.Identity])];
         var incoming = CapturedPose.Encode(new("man_base.rig"), poses);
         var bindings = new System.Collections.Generic.Dictionary<string, CaptureItem> { ["A"] = left, ["B"] = left };
-        CaptureItems.Merge(original, incoming, poses, bindings, (name, _) =>
+        var metadata = new CaptureItems("", bindings);
+        metadata.CdprClips["B"] = "previous";
+        poses[0] = poses[0] with { CdprClip = "original" };
+        CaptureItems.Merge(original, incoming, poses, metadata, (name, _) =>
             name == "A" ? CapturedPose.Conflict.Rename : CapturedPose.Conflict.Replace);
+        Assert.Equal("original", Assert.Single(metadata.CdprClips).Value);
+        Assert.Equal("original", metadata.CdprClips["A_2"]);
         Assert.Equal(left, bindings["A"]);
         Assert.Equal(right, bindings["A_2"]);
         Assert.False(bindings.ContainsKey("B"));
