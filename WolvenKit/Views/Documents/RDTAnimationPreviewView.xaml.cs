@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using Splat;
 using WolvenKit.App.ViewModels.Shell;
+using CaptureItems = WolvenKit.App.Helpers.CaptureItems;
 using CapturedPose = WolvenKit.App.Helpers.CapturedPose;
 using Conflict = WolvenKit.App.Helpers.CapturedPose.Conflict;
 using WolvenKit.App.Services;
@@ -123,7 +124,9 @@ namespace WolvenKit.Views.Documents
                     throw new IOException("Save and close the target animation set before adding poses.");
 
                 var original = File.ReadAllBytes(dialog.FileName);
-                var merged = CapturedPose.Merge(original, captures, ResolveCapture);
+                var metadata = CaptureItems.MetadataPath(project.RawDirectory, path);
+                var bindings = CaptureItems.Read(metadata, original);
+                var merged = CaptureItems.Merge(original, captures, vm.CapturedPoses, bindings, ResolveCapture);
                 if (merged == null)
                 {
                     vm.CaptureStatus = "All poses skipped. File unchanged.";
@@ -131,7 +134,7 @@ namespace WolvenKit.Views.Documents
                 }
                 if (!original.AsSpan().SequenceEqual(File.ReadAllBytes(dialog.FileName)))
                     throw new IOException("The target file changed. Please try again.");
-                CapturedPose.Save(dialog.FileName, merged, true);
+                CaptureItems.Save(dialog.FileName, merged, true, metadata, bindings);
                 vm.CaptureStatus = $"Updated {path}.";
             }
             catch (OperationCanceledException)
@@ -170,7 +173,9 @@ namespace WolvenKit.Views.Documents
                     MessageBoxResult.No) != MessageBoxResult.Yes)
                     return;
 
-                CapturedPose.Save(dialog.FileName, bytes, replace);
+                var bindings = vm.CapturedPoses.Where(p => p.HeldItem != null).ToDictionary(p => p.Name, p => p.HeldItem!);
+                CaptureItems.Save(dialog.FileName, bytes, replace,
+                    CaptureItems.MetadataPath(project.RawDirectory, path), bindings);
                 vm.CaptureStatus = $"Saved {path}. Select it in Pose Pack Generator.";
             }
             catch (Exception ex)

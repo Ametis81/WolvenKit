@@ -10,6 +10,75 @@ namespace WolvenKit.UnitTests.App.Helpers;
 
 public class CapturedPoseTests
 {
+    [Fact]
+    public void OnlyCompatibleWeaponSlotsMatch()
+    {
+        TweakDBID[] slots = ["AttachmentSlots.WeaponLeft"];
+        Assert.Null(CaptureItem.Match("Items.test", "WeaponRight", slots));
+        Assert.Null(CaptureItem.Match("Props.test", "WeaponLeft", slots));
+        Assert.Null(CaptureItem.Match("Items.test", "WeaponLeft", []));
+        Assert.Equal("Left", CaptureItem.Match("Items.test", "WeaponLeft", slots)!.Hand);
+    }
+
+    [Fact]
+    public void SavedBindingReachesPhotoModeAndStaleBindingsAreIgnored()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "poses.anims");
+            var path = CaptureItems.MetadataPath(directory.FullName, "poses.anims");
+            var bytes = CapturedPose.Encode(new("base\\man_base.rig"), [new("Smoke", [M.Identity])]);
+            CaptureItems.Save(file, bytes, false, path, new() { ["Smoke"] = new("Items.cigarette_i_stick", "Left") });
+            using var reader = new CR2WReader(new MemoryStream(bytes));
+            reader.ReadFile(out var red, false);
+            var set = Assert.IsType<animAnimSet>(red!.RootChunk);
+            var source = PoseSource.FromSet(file, set);
+            CaptureItems.Apply(path, file, source);
+            var yaml = new PosePack("author", "test", "Smoking", [source]).PhotoMode();
+            Assert.Contains("AddItemId=Items.cigarette_i_stick,AttachmentSlots.WeaponLeft", yaml);
+            Assert.Throws<IOException>(() => CaptureItems.Save(file, bytes, false, path, new()));
+            Assert.Equal("Left", CaptureItems.Read(path, bytes)["Smoke"].Hand);
+            Assert.Empty(CaptureItems.Read(path, [1, 2]));
+            CaptureItems.Save(file, bytes, true, path, new());
+            Assert.Empty(CaptureItems.Read(path, bytes));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void FactoryIndexResolvesSameEntityAcrossRecordsAndFiltersUnsupportedSlots()
+    {
+        const string entity = @"base\items\interactive\recreation\int_recreation_001__cigarette_i_stick.ent";
+        var factories = new System.Collections.Generic.Dictionary<string, string> { ["cigarette_i_stick"] = entity };
+        var index = CaptureItem.Index(["Items.cigarette_i_stick", "Items.misc"], factories, key => key switch
+        {
+            "Items.cigarette_i_stick.placementSlots" => new CArray<TweakDBID> { "AttachmentSlots.WeaponRight" },
+            "Items.misc.placementSlots" => new CArray<TweakDBID> { "AttachmentSlots.Head" },
+            _ => (CName)"cigarette_i_stick"
+        });
+        Assert.Equal("Items.cigarette_i_stick", Assert.Single(index[entity]));
+    }
+
+    [Fact]
+    public void MergeMovesRenamedBindingAndClearsReplacedBinding()
+    {
+        var original = CapturedPose.Encode(new("man_base.rig"), [new("A", [M.Identity]), new("B", [M.Identity])]);
+        var left = new CaptureItem("Items.one", "Left");
+        var right = new CaptureItem("Items.two", "Right");
+        CapturedPose[] poses = [new("A", [M.Identity], right), new("B", [M.Identity])];
+        var incoming = CapturedPose.Encode(new("man_base.rig"), poses);
+        var bindings = new System.Collections.Generic.Dictionary<string, CaptureItem> { ["A"] = left, ["B"] = left };
+        CaptureItems.Merge(original, incoming, poses, bindings, (name, _) =>
+            name == "A" ? CapturedPose.Conflict.Rename : CapturedPose.Conflict.Replace);
+        Assert.Equal(left, bindings["A"]);
+        Assert.Equal(right, bindings["A_2"]);
+        Assert.False(bindings.ContainsKey("B"));
+    }
+
     [Theory]
     [InlineData(CapturedPose.Conflict.Skip, 3, 0)]
     [InlineData(CapturedPose.Conflict.Replace, 3, 2)]

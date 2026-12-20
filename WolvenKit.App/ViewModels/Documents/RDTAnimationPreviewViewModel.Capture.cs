@@ -1,6 +1,8 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WolvenKit.App.Helpers;
@@ -13,6 +15,85 @@ public partial class RDTAnimationPreviewViewModel
     public ObservableCollection<CapturedPose> CapturedPoses { get; } = [];
     [ObservableProperty] private string _captureName = "";
     [ObservableProperty] private string _captureStatus = "Save before closing this tab.";
+
+    [ObservableProperty] private CaptureItem[] _captureOptions = [];
+    [ObservableProperty] private CaptureItem? _captureSelection;
+    private (string Path, string Bone)[] _detectedAt = [];
+    private ILookup<string, string>? _captureIndex;
+
+    private (string Path, string Bone)[] HeldEntities()
+    {
+        if (SelectedClip is not { } clip) return [];
+        var equip = AnimationPropTimeline.At(EquipWindows(), Time, FramesPerSecond, false, false);
+        var slots = PropSlotsOf(clip);
+        var entries = FoundPropsFor(clip).Concat(PropMeshes
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .SelectMany(e => FoundPropsReplacedBy(e, clip).Select(p => p with { Entry = e })
+                .DefaultIfEmpty(new FoundProp(e, null, ""))));
+        var result = new List<(string Path, string Bone)>();
+        foreach (var prop in entries)
+        {
+            if (prop.Motion is { Attached: false }) continue;
+            if (!TryParseProp(prop.Entry, null, out var path, out var bone, out _)) continue;
+            if (prop.Windows != null && prop.Windows.TryGetValue(clip.Name, out var windows))
+            {
+                if (AnimationPropTimeline.At(windows.Select(w => (w.From, w.To, 0)),
+                        Time, FramesPerSecond, false, false) == null) continue;
+            }
+            else if (!UsePhotoMode && equip == null) continue;
+
+            bone ??= !UsePhotoMode && equip is { } sample && sample.Slot < slots.Count
+                ? slots[sample.Slot].Bone : "WeaponRight";
+            if (bone is "WeaponRight" or "WeaponLeft")
+                result.Add((SplitLook(path).File, bone));
+        }
+        return result.Distinct().ToArray();
+    }
+
+    [RelayCommand]
+    private async Task DetectHeldItemsAsync()
+    {
+        IsPlaying = false;
+        CaptureOptions = [];
+        CaptureSelection = null;
+        var held = HeldEntities();
+        if (held.Length == 0)
+        {
+            CaptureStatus = "No held hand props at this frame.";
+            return;
+        }
+        CaptureStatus = "Checking item records and hand slots…";
+        try
+        {
+            var index = _captureIndex ?? await Task.Run(() => CaptureItem.Index(Records("Items."), FactoryEntities(), Flat));
+            if (_disposed) return;
+            if (index.Count > 0 && s_factoryEntities != null) _captureIndex = index;
+            if (!held.SequenceEqual(HeldEntities()))
+            {
+                CaptureStatus = "Props changed. Detect again.";
+                return;
+            }
+            _detectedAt = held;
+            CaptureOptions = held.SelectMany(p => index[p.Path].Select(id =>
+                    Flat(id + ".placementSlots") is IEnumerable<TweakDBID> slots
+                        ? CaptureItem.Match(id, p.Bone, slots) : null))
+                .OfType<CaptureItem>().Distinct().OrderBy(i => i.Item.Length).ThenBy(i => i.Item).ToArray();
+            CaptureSelection = CaptureOptions.Length == 1 ? CaptureOptions[0] : null;
+            CaptureStatus = CaptureOptions.Length switch
+            {
+                0 => "No compatible Items.* record. Check TweakDB and the hand slot.",
+                1 => "Item selected. Only the item ID and hand are saved with the pose.",
+                _ => "Choose one compatible item or leave blank for pose only."
+            };
+        }
+        catch (Exception ex)
+        {
+            CaptureStatus = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearCaptureItem() => CaptureSelection = null;
 
     [RelayCommand]
     private void CapturePose()
@@ -50,7 +131,12 @@ public partial class RDTAnimationPreviewViewModel
             locals[i] = _roots[j] || IsTrajectory(bone) ? _joints[j].LocalMatrix : SampleLocal(j, (float)Time);
         }
 
-        CapturedPoses.Add(new(name, locals));
+        if (CaptureSelection != null && !_detectedAt.SequenceEqual(HeldEntities()))
+        {
+            CaptureStatus = "Held props changed. Detect again or clear the item.";
+            return;
+        }
+        CapturedPoses.Add(new(name, locals, CaptureSelection));
         CaptureName = "";
         CaptureStatus = $"Captured {name}. Save before closing this tab.";
     }

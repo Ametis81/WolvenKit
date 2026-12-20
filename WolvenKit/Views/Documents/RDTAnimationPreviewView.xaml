@@ -156,11 +156,21 @@
                                 <StackPanel Margin="4">
                                     <TextBlock Text="Pose name (optional)" />
                                     <TextBox Text="{Binding CaptureName, UpdateSourceTrigger=PropertyChanged}" />
+                                    <WrapPanel Margin="0,4,0,0">
+                                        <Button Content="Detect held items" Command="{Binding DetectHeldItemsCommand}"
+                                                Padding="8,4" Margin="0,2,6,2"
+                                                ToolTip="Pause and find Photo Mode items compatible with the current hand slots." />
+                                        <Button Content="Clear item" Padding="8,4" Margin="0,2,0,2"
+                                                Command="{Binding ClearCaptureItemCommand}" />
+                                    </WrapPanel>
+                                    <ComboBox ItemsSource="{Binding CaptureOptions}" DisplayMemberPath="Label"
+                                              SelectedItem="{Binding CaptureSelection, Mode=TwoWay}"
+                                              ToolTip="Optional Photo Mode item for the next pose" />
                                     <ListBox x:Name="CapturedList" ItemsSource="{Binding CapturedPoses}"
-                                             DisplayMemberPath="Name" MaxHeight="130" Margin="0,4,0,0" />
+                                             DisplayMemberPath="Label" MaxHeight="130" Margin="0,4,0,0" />
                                     <WrapPanel Margin="0,5,0,0">
                                         <Button Content="Capture Pose" Margin="0,2,6,2" Padding="8,4" Command="{Binding CapturePoseCommand}"
-                                                ToolTip="Pause and capture the current body pose without root motion, props or events." />
+                                                ToolTip="Capture the body pose and optional item binding for Pose Pack Generator." />
                                         <Button Content="Remove" Margin="0,2,6,2" Padding="8,4" Command="{Binding RemoveCaptureCommand}"
                                                 CommandParameter="{Binding SelectedItem, ElementName=CapturedList}" />
                                         <Button Content="Save .anims…" Click="SaveCaptures" Margin="0,2,6,2" Padding="8,4" />
