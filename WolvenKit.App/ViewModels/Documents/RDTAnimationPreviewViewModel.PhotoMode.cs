@@ -447,6 +447,8 @@ public partial class RDTAnimationPreviewViewModel
                 return;
             }
             prop = options[0];
+            // A fixed AddItemId supplies the preview model. Keep the named pose config for export.
+            _automaticConfig = prop.Config;
         }
 
         var resolvedPath = _typeFilter != null ? ItemLooks(prop.Item) ?? ItemEntity(prop.Item) : ItemEntity(prop.Item);
