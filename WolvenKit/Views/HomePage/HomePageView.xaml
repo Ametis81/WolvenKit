@@ -323,7 +323,9 @@
                 </TabItem.Header>
 
                 <TabItem.Content>
-                    <pages:WelcomePageView x:Name="WlcmPage" />
+                    <Border x:Name="WelcomeHost">
+                        <pages:WelcomePageView />
+                    </Border>
                 </TabItem.Content>
             </TabItem>
 
@@ -346,7 +348,9 @@
                 </TabItem.Header>
 
                 <TabItem.Content>
-                    <pages:PluginsToolView />
+                    <Border x:Name="PluginsHost">
+                        <pages:PluginsToolView />
+                    </Border>
                 </TabItem.Content>
             </TabItem>
 
