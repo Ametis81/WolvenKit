@@ -298,6 +298,12 @@ public partial class RedDocumentViewModel : DocumentViewModel, IDisposable
         if (cls is CBitmapTexture xbm)
         {
             TabItemViewModels.Add(_documentTabViewmodelFactory.RDTTextureViewModel(xbm, this));
+            if (xbm.Setup.Group == Enums.GpuWrapApieTextureGroup.TEXG_Generic_LUT &&
+                xbm.RenderTextureResource?.RenderResourceBlobPC?.Chunk is rendRenderTextureBlobPC blob &&
+                blob.Header.TextureInfo.Type == Enums.GpuWrapApieTextureType.TEXTYPE_3D)
+            {
+                TabItemViewModels.Add(new RDTLutPreviewViewModel(this, xbm));
+            }
         }
         if (cls is CCubeTexture cube)
         {
