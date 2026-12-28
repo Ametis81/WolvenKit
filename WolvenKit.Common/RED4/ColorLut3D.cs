@@ -11,6 +11,7 @@ public sealed class ColorLut3D
 {
     private readonly Vector3[] _values;
     public int Size { get; }
+    public ReadOnlySpan<Vector3> Samples => _values;
 
     private ColorLut3D(int size, Vector3[] values) => (Size, _values) = (size, values);
 

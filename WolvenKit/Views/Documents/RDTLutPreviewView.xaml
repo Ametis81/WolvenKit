@@ -32,20 +32,30 @@
                 <Button Content="Reset adjustments" Margin="0,18,0,12" Click="Reset"/>
                 <TextBlock TextWrapping="Wrap" Opacity=".75"
                     Text="SDR preview. Exposure affects both sides. Log input is experimental. Output is treated as linear RGB and clipped for sRGB display."/>
+                <CheckBox x:Name="Acceleration" IsChecked="True" Content="Use GPU" Margin="0,12,0,0"/>
+                <TextBlock x:Name="Backend" Opacity=".75" TextWrapping="Wrap"/>
                 <TextBlock x:Name="Status" Margin="0,12,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </ScrollViewer>
         <DockPanel Grid.Column="1" Margin="10,0,0,0">
-            <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-                <TextBlock Text="Before"/>
-                <TextBlock Text="After" HorizontalAlignment="Right"/>
-            </Grid>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" VerticalAlignment="Center">
+                <Button Content="Before" Click="ShowBefore"/>
+                <Button Content="Split" Click="ShowSplit" Margin="4,0"/>
+                <Button Content="After" Click="ShowAfter"/>
+                <TextBlock Margin="10,0" VerticalAlignment="Center" Text="{Binding Value, ElementName=Split, StringFormat='Before {0:P0}'}"/>
+                <Button Content="Fit" Click="FitClick"/>
+                <TextBlock x:Name="ZoomLabel" VerticalAlignment="Center" Margin="8,0"/>
+                <TextBlock Text="Wheel to zoom · Middle drag to pan · Double-click to fit" Opacity=".75" VerticalAlignment="Center"/>
+            </WrapPanel>
             <TextBlock DockPanel.Dock="Bottom" x:Name="Readout" FontFamily="Consolas" TextWrapping="Wrap" MinHeight="24"/>
             <Slider DockPanel.Dock="Bottom" x:Name="Split" Maximum="1" Value=".5" SmallChange=".01"
                 Margin="0,10" ToolTip="Move the divider or drag directly on the image" AutomationProperties.Name="Before and after split"/>
-            <Viewbox Stretch="Uniform">
+            <Canvas x:Name="Viewport" ClipToBounds="True" Background="Transparent" SizeChanged="Resize"
+                    MouseWheel="Zoom" MouseDown="BeginPan" MouseUp="FinishPan" MouseMove="Pan"
+                    LostMouseCapture="StopPan">
                 <Grid x:Name="Surface" Cursor="SizeWE" MouseMove="Inspect" MouseLeftButtonDown="StartDrag"
                       MouseLeftButtonUp="EndDrag" ClipToBounds="True">
+                    <Grid.RenderTransform><MatrixTransform x:Name="TransformImage"/></Grid.RenderTransform>
                     <Image x:Name="Original" Stretch="Fill"/>
                     <Image x:Name="Graded" Stretch="Fill">
                         <Image.Clip><RectangleGeometry x:Name="Crop"/></Image.Clip>
@@ -53,7 +63,7 @@
                     <Border x:Name="Divider" HorizontalAlignment="Left" Background="White" BorderBrush="Black"
                             BorderThickness="1,0" Width="4" IsHitTestVisible="False"/>
                 </Grid>
-            </Viewbox>
+            </Canvas>
         </DockPanel>
     </Grid>
 </UserControl>

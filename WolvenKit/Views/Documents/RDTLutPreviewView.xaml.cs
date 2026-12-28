@@ -18,7 +18,20 @@ public partial class RDTLutPreviewView : UserControl
 {
     private sealed record Reference(int Width, int Height, int[] Pixels);
     private Reference _reference;
-    private Reference _custom;
+    // Keep only the last reference for this process. No source path is saved.
+    private static Reference s_custom;
+    private static string s_label;
+    private static int s_choice;
+    private LutPreviewGpu _gpu;
+    private bool _rendering;
+    private bool _dirty;
+    private bool _failed;
+    private double _zoom = 1;
+    private Vector _offset;
+    private Point? _pan;
+    private double _scale = 1;
+    private double _left;
+    private double _lastSplit = .5;
     private ColorLut3D _lut;
     private CancellationTokenSource _pending;
     private int[] _before;
@@ -30,7 +43,23 @@ public partial class RDTLutPreviewView : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => InitializePreview();
-        Unloaded += (_, _) => _pending?.Cancel();
+        Unloaded += (_, _) => ReleasePreview();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible)
+            {
+                ReleasePreview();
+            }
+            else if (IsLoaded)
+            {
+                InitializePreview();
+            }
+        };
+        Acceleration.Click += (_, _) =>
+        {
+            _failed = false;
+            Refresh();
+        };
         DataContextChanged += (_, _) => InitializePreview();
         SourceChoice.SelectionChanged += (_, _) => SelectReference();
         EncodingChoice.SelectionChanged += (_, _) => Refresh();
@@ -39,9 +68,26 @@ public partial class RDTLutPreviewView : UserControl
         Split.ValueChanged += (_, _) => UpdateSplit();
     }
 
+    private void ReleasePreview()
+    {
+        _pending?.Cancel();
+        _dirty = false;
+        if (!_rendering)
+        {
+            _gpu?.Dispose();
+            _gpu = null;
+        }
+        _reference = null;
+        _lut = null;
+        _before = _after = null;
+        _width = _height = 0;
+        Original.SetCurrentValue(Image.SourceProperty, null);
+        Graded.SetCurrentValue(Image.SourceProperty, null);
+    }
+
     private void InitializePreview()
     {
-        if (!IsLoaded)
+        if (!IsLoaded || !IsVisible)
         {
             return;
         }
@@ -63,6 +109,8 @@ public partial class RDTLutPreviewView : UserControl
         SetText(Info, $"{texture.Width}³  ·  {texture.Setup.RawFormat}");
         try
         {
+            Custom.SetCurrentValue(IsEnabledProperty, s_custom != null);
+            SourceChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, s_choice);
             _lut = ColorLut3D.FromTexture(texture);
             SelectReference();
         }
@@ -80,8 +128,11 @@ public partial class RDTLutPreviewView : UserControl
         {
             return;
         }
-        _reference = SourceChoice.SelectedIndex == 2 ? _custom :
+        s_choice = SourceChoice.SelectedIndex;
+        SetText(FileLabel, s_choice == 2 ? s_label : "");
+        _reference = s_choice == 2 ? s_custom :
             new Reference(960, 544, LutPreviewRenderer.Chart(960, 544, SourceChoice.SelectedIndex == 1));
+        Fit();
         Refresh();
     }
 
@@ -116,8 +167,8 @@ public partial class RDTLutPreviewView : UserControl
             var source = new FormatConvertedBitmap(image, PixelFormats.Bgr32, null, 0);
             var pixels = new int[checked(source.PixelWidth * source.PixelHeight)];
             source.CopyPixels(pixels, source.PixelWidth * 4, 0);
-            _custom = new Reference(source.PixelWidth, source.PixelHeight, pixels);
-            SetText(FileLabel, $"{Path.GetFileName(dialog.FileName)} · {_custom.Width} × {_custom.Height}");
+            s_custom = new Reference(source.PixelWidth, source.PixelHeight, pixels);
+            s_label = $"{Path.GetFileName(dialog.FileName)} · {s_custom.Width} × {s_custom.Height}";
             Custom.SetCurrentValue(IsEnabledProperty, true);
             SourceChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, 2);
             SelectReference();
@@ -130,24 +181,73 @@ public partial class RDTLutPreviewView : UserControl
 
     private async void Refresh()
     {
-        if (!IsLoaded || _lut is not { } lut || _reference is not { } source)
+        if (!IsVisible || _lut == null || _reference == null)
         {
             return;
         }
 
-        _pending?.Cancel();
+        // Coalesce slider events. Never starve the preview by cancelling every frame.
+        _dirty = true;
+        if (_rendering)
+        {
+            return;
+        }
+        _rendering = true;
+        try
+        {
+            while (_dirty && IsVisible && _lut != null && _reference != null)
+            {
+                _dirty = false;
+                await RenderFrame(_lut, _reference);
+            }
+        }
+        finally
+        {
+            _rendering = false;
+            if (!IsVisible || _lut == null)
+            {
+                _gpu?.Dispose();
+                _gpu = null;
+            }
+        }
+    }
+
+    private async Task RenderFrame(ColorLut3D lut, Reference source)
+    {
         using var request = new CancellationTokenSource();
         _pending = request;
         var token = request.Token;
+        var useGpu = Acceleration.IsChecked == true && !_failed;
         var ev = (float)Exposure.Value;
         var strength = (float)Intensity.Value / 100;
         var log = EncodingChoice.SelectedIndex == 1;
         try
         {
-            SetText(Status, "Rendering…");
-            await Task.Delay(75, token);
-            var result = await Task.Run(() => LutPreviewRenderer.Render(source.Pixels, lut, ev, strength, log, token), token);
+            var result = await Task.Run(() =>
+            {
+                if (useGpu)
+                {
+                    try
+                    {
+                        _gpu ??= new LutPreviewGpu();
+                        return _gpu.Render(source.Pixels, lut, ev, strength, log);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning($"LUT preview GPU fallback: {ex.Message}");
+                        _failed = true;
+                        _gpu?.Dispose();
+                        _gpu = null;
+                    }
+                }
+                return LutPreviewRenderer.Render(source.Pixels, lut, ev, strength, log, token);
+            }, token);
             token.ThrowIfCancellationRequested();
+            if (source != _reference || _lut != lut)
+            {
+                return;
+            }
+            SetText(Backend, _failed ? "CPU · GPU unavailable" : useGpu ? "GPU · Direct3D 11" : "CPU");
             _width = source.Width;
             _height = source.Height;
             _before = result.Before;
@@ -156,7 +256,7 @@ public partial class RDTLutPreviewView : UserControl
             Surface.SetCurrentValue(HeightProperty, (double)_height);
             Original.SetCurrentValue(Image.SourceProperty, Bitmap(_before));
             Graded.SetCurrentValue(Image.SourceProperty, Bitmap(_after));
-            UpdateSplit();
+            LayoutImage();
             SetText(Readout, "Move over the image to inspect RGB and HEX.");
             SetText(Status, "");
         }
@@ -185,14 +285,28 @@ public partial class RDTLutPreviewView : UserControl
 
     private void UpdateSplit()
     {
-        var x = Split.Value * _width;
+        if (Split.Value is > 0 and < 1)
+        {
+            _lastSplit = Split.Value;
+        }
+        var start = Math.Max(0, -_left / _scale);
+        var end = Math.Min(_width, (Viewport.ActualWidth - _left) / _scale);
+        var x = Math.Clamp(start + Split.Value * (end - start), 0, _width);
+        Divider.SetCurrentValue(WidthProperty, Math.Max(2, 4 / _scale));
         Crop.SetCurrentValue(RectangleGeometry.RectProperty, new Rect(x, 0, _width - x, _height));
-        Divider.SetCurrentValue(MarginProperty, new Thickness(x - 2, 0, 0, 0));
-        Divider.SetCurrentValue(OpacityProperty, x > 0 && x < _width ? 1d : 0d);
+        Divider.SetCurrentValue(MarginProperty, new Thickness(x - Divider.Width / 2, 0, 0, 0));
+        Divider.SetCurrentValue(OpacityProperty, Split.Value is > 0 and < 1 ? 1d : 0d);
     }
 
     private void StartDrag(object sender, MouseButtonEventArgs e)
     {
+        if (e.ClickCount == 2)
+        {
+            Fit();
+            Split.SetCurrentValue(Slider.ValueProperty, _dragStart);
+            return;
+        }
+        _dragStart = Split.Value;
         Surface.CaptureMouse();
         Inspect(sender, e);
     }
@@ -207,9 +321,9 @@ public partial class RDTLutPreviewView : UserControl
         }
 
         var p = e.GetPosition(Surface);
-        if (Surface.IsMouseCaptured)
+        if (Surface.IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed)
         {
-            Split.SetCurrentValue(Slider.ValueProperty, Math.Clamp(p.X / _width, 0, 1));
+            Split.SetCurrentValue(Slider.ValueProperty, Math.Clamp((e.GetPosition(Viewport).X - Math.Max(0, _left)) / Math.Max(1, Math.Min(Viewport.ActualWidth, _width * _scale)), 0, 1));
         }
         var i = Math.Clamp((int)p.Y, 0, _height - 1) * _width + Math.Clamp((int)p.X, 0, _width - 1);
         static string ColorText(int rgb) => $"#{rgb:X6}  RGB({rgb >> 16}, {(rgb >> 8) & 255}, {rgb & 255})";
@@ -223,4 +337,79 @@ public partial class RDTLutPreviewView : UserControl
         Split.SetCurrentValue(Slider.ValueProperty, .5d);
         EncodingChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, 0);
     }
+
+    private double _dragStart;
+    private void ShowBefore(object sender, RoutedEventArgs e) => Split.SetCurrentValue(Slider.ValueProperty, 1d);
+    private void ShowAfter(object sender, RoutedEventArgs e) => Split.SetCurrentValue(Slider.ValueProperty, 0d);
+    private void ShowSplit(object sender, RoutedEventArgs e) => Split.SetCurrentValue(Slider.ValueProperty, _lastSplit);
+    private void FitClick(object sender, RoutedEventArgs e) => Fit();
+    private void Resize(object sender, SizeChangedEventArgs e) => LayoutImage();
+
+    private void Fit()
+    {
+        _zoom = 1;
+        _offset = default;
+        LayoutImage();
+    }
+
+    private void LayoutImage()
+    {
+        var w = Viewport.ActualWidth;
+        var h = Viewport.ActualHeight;
+        if (w <= 0 || h <= 0 || _width == 0)
+        {
+            return;
+        }
+
+        _scale = _zoom * Math.Min(w / _width, h / _height);
+        var dx = (w - _width * _scale) / 2;
+        var dy = (h - _height * _scale) / 2;
+        _offset.X = Math.Clamp(_offset.X, Math.Min(0, dx), Math.Max(0, -dx));
+        _offset.Y = Math.Clamp(_offset.Y, Math.Min(0, dy), Math.Max(0, -dy));
+        _left = dx + _offset.X;
+        TransformImage.SetCurrentValue(MatrixTransform.MatrixProperty,
+            new Matrix(_scale, 0, 0, _scale, _left, dy + _offset.Y));
+        SetText(ZoomLabel, $"{_zoom:0.##}×");
+        UpdateSplit();
+    }
+
+    private void Zoom(object sender, MouseWheelEventArgs e)
+    {
+        var next = Math.Clamp(_zoom * Math.Pow(1.2, e.Delta / 120d), 1, 16);
+        var cursor = e.GetPosition(Viewport) - new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
+        _offset = cursor + (_offset - cursor) * (next / _zoom);
+        _zoom = next;
+        LayoutImage();
+        e.Handled = true;
+    }
+
+    private void BeginPan(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle && Viewport.CaptureMouse())
+        {
+            _pan = e.GetPosition(Viewport);
+            e.Handled = true;
+        }
+    }
+
+    private void Pan(object sender, MouseEventArgs e)
+    {
+        if (_pan is { } previous)
+        {
+            var next = e.GetPosition(Viewport);
+            _offset += next - previous;
+            _pan = next;
+            LayoutImage();
+        }
+    }
+
+    private void FinishPan(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            Viewport.ReleaseMouseCapture();
+        }
+    }
+
+    private void StopPan(object sender, MouseEventArgs e) => _pan = null;
 }
