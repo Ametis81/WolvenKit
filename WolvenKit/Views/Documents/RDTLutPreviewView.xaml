@@ -12,6 +12,13 @@
             <StackPanel Margin="0,0,12,0">
                 <TextBlock Text="3D LUT" FontWeight="Bold"/>
                 <TextBlock x:Name="Info" TextWrapping="Wrap" Margin="0,5,0,18"/>
+                <Border x:Name="RangeWarning" Visibility="Collapsed" Margin="0,0,0,12" Padding="8,6"
+                        BorderThickness="3,0,0,0" BorderBrush="{DynamicResource WolvenKitYellow}" Background="#18FFB300">
+                    <StackPanel>
+                        <TextBlock Text="LUT outside 0–1" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="RangeDetails" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Border>
                 <ComboBox x:Name="Mode" SelectedIndex="0" Margin="0,0,0,16">
                     <ComboBoxItem Content="Image"/>
                     <ComboBoxItem Content="3D Cube"/>

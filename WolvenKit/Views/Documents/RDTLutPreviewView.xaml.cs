@@ -33,6 +33,7 @@ public partial class RDTLutPreviewView : UserControl
     private double _left;
     private double _lastSplit = .5;
     private ColorLut3D _lut;
+    private CubeBounds _bounds;
     private CancellationTokenSource _pending;
     private int[] _before;
     private int[] _after;
@@ -104,6 +105,7 @@ public partial class RDTLutPreviewView : UserControl
         }
         _reference = null;
         _lut = null;
+        RangeWarning.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
         ClearCube();
         _before = _after = null;
         _width = _height = 0;
@@ -119,6 +121,7 @@ public partial class RDTLutPreviewView : UserControl
         }
         _pending?.Cancel();
         _lut = null;
+        RangeWarning.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
         ClearCube();
         _width = _height = 0;
         _before = _after = null;
@@ -139,6 +142,17 @@ public partial class RDTLutPreviewView : UserControl
             Custom.SetCurrentValue(IsEnabledProperty, s_custom != null);
             SourceChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, s_choice);
             _lut = ColorLut3D.FromTexture(texture);
+            _bounds = CubeBounds.Measure(_lut);
+            if (_bounds.Outside > 0)
+            {
+                var total = _lut.Samples.Length;
+                var range = _bounds.Low < 0
+                    ? (_bounds.High > 1 ? "below 0 or above 1" : "below 0")
+                    : "above 1";
+                SetText(RangeDetails, $"{_bounds.Outside:N0} of {total:N0} entries ({(double)_bounds.Outside / total:P1}) " +
+                    $"have RGB values {range}. These can be valid in HDR but may clip in SDR.");
+                RangeWarning.SetCurrentValue(VisibilityProperty, Visibility.Visible);
+            }
             Density.SetCurrentValue(Slider.MaximumProperty, (double)Math.Min(48, _lut.Size));
             RebuildCube();
             SelectReference();

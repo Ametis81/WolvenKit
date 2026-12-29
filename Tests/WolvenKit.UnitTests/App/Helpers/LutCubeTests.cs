@@ -120,4 +120,21 @@ public class LutCubeTests
             Assert.InRange(p.Y, 0, 899);
         }
     }
+
+    [Fact]
+    public void RangeWarningCountsEntriesOnceAndIgnoresAlpha()
+    {
+        var data = new float[32];
+        data[0] = 1;
+        data[3] = 2;
+        CubeBounds Measure() => CubeBounds.Measure(ColorLut3D.FromPixels(2,
+            ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan())));
+        Assert.Equal(0, Measure().Outside);
+        data[1] = -.001f;
+        Assert.Equal(1, Measure().Outside);
+        data[2] = 1.01f;
+        Assert.Equal(1, Measure().Outside);
+        data[4] = 1.001f;
+        Assert.Equal(2, Measure().Outside);
+    }
 }

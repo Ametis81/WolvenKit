@@ -18,7 +18,6 @@ public partial class RDTLutPreviewView
     private Point _previous;
     private Vector2 _shift;
     private bool _moving;
-    private CubeBounds? _bounds;
     private float _yaw = -.55f;
     private float _pitch = .35f;
     private float _magnification = 1;
@@ -37,7 +36,6 @@ public partial class RDTLutPreviewView
 
     private void ClearCube()
     {
-        if (_lut == null) _bounds = null;
         _cube = null;
         _bitmap = null;
         Dots.SetCurrentValue(Image.SourceProperty, null);
@@ -54,7 +52,6 @@ public partial class RDTLutPreviewView
             return;
         }
 
-        _bounds ??= CubeBounds.Measure(_lut);
         _cube = new LutCubeRenderer(_lut, (int)Density.Value, Side);
         _bitmap ??= new WriteableBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32, null);
         Dots.SetCurrentValue(Image.SourceProperty, _bitmap);
@@ -78,7 +75,7 @@ public partial class RDTLutPreviewView
         var output = Plot.SelectedIndex == 1;
         RangeChoice.SetCurrentValue(IsEnabledProperty, output);
         var range = (CubeRange)RangeChoice.SelectedIndex;
-        var bounds = _bounds.Value;
+        var bounds = _bounds;
         var raw = output && range == CubeRange.Raw;
         var low = raw ? Vector3.Min(bounds.Min, Vector3.Zero) : Vector3.Zero;
         var high = raw ? Vector3.Max(bounds.Max, Vector3.One) : Vector3.One;
@@ -86,11 +83,9 @@ public partial class RDTLutPreviewView
         var projection = LutCubeRenderer.Camera(low, high, _yaw, _pitch, fov, _magnification, _shift, Side);
         _cube.Draw(projection, output, (int)Radius.Value, range, bounds);
         _bitmap.WritePixels(new Int32Rect(0, 0, Side, Side), _cube.Pixels, Side * 4, 0);
-        var total = _lut.Samples.Length;
         static string Triplet(Vector3 c) => $"{c.X:0.###}  {c.Y:0.###}  {c.Z:0.###}";
         SetText(CubeStats, $"{_cube.Plotted:N0} points  ·  {_magnification:P0}\n\nLUT output · RGB\n" +
-            $"Min  {Triplet(bounds.Min)}\nMax  {Triplet(bounds.Max)}\n" +
-            $"Outside 0–1  {bounds.Outside:N0} / {total:N0} ({(double)bounds.Outside / total:P1})");
+            $"Min  {Triplet(bounds.Min)}\nMax  {Triplet(bounds.Max)}");
         SetText(CubeReadout, "");
 
         Vector3 Corner(int i) => LutCubeRenderer.Project(new Vector3(i & 1, (i >> 1) & 1, i >> 2), projection, out _);
