@@ -22,6 +22,15 @@
                         <ComboBoxItem Content="Input · Identity"/>
                         <ComboBoxItem Content="Output · LUT"/>
                     </ComboBox>
+                    <TextBlock Text="Output range" Margin="0,12,0,5"/>
+                    <ComboBox x:Name="RangeChoice" SelectedIndex="0">
+                        <ComboBoxItem Content="Normalized"/>
+                        <ComboBoxItem Content="Raw"/>
+                        <ComboBoxItem Content="Clamp"/>
+                        <ComboBoxItem Content="Reinhard"/>
+                        <ComboBoxItem Content="Hide out-of-range"/>
+                    </ComboBox>
+                    <CheckBox x:Name="ShowFrame" IsChecked="True" Content="RGB frame and axes" Margin="0,10,0,0"/>
                     <TextBlock Margin="0,18,0,4" Text="{Binding Value, ElementName=Density, StringFormat='Grid   {0:0}³'}"/>
                     <Slider x:Name="Density" Minimum="2" Maximum="48" Value="32" IsSnapToTickEnabled="True"/>
                     <TextBlock Margin="0,16,0,4" Text="{Binding Value, ElementName=Radius, StringFormat='Point radius   {0:0}'}"/>
@@ -29,7 +38,7 @@
                     <Button Margin="0,18,0,12" Content="Reset camera" Click="ResetCamera"/>
                     <TextBlock x:Name="CubeStats" TextWrapping="Wrap"/>
                     <TextBlock Margin="0,10,0,0" Opacity=".75" TextWrapping="Wrap"
-                        Text="Raw RGB coordinates. The frame spans 0–1. Values outside it can be viewed by zooming out. Image adjustments do not affect this plot."/>
+                        Text="The frame spans 0–1. Normalized scales all channels together. Statistics and hover values always use raw data."/>
                 </StackPanel>
                 <StackPanel x:Name="ImageTools">
                     <TextBlock Text="Reference" Margin="0,0,0,5"/>
@@ -44,6 +53,30 @@
                     </ComboBox>
                     <Button Content="Load image…" Click="OpenImage" Margin="0,6,0,4"/>
                     <TextBlock x:Name="FileLabel" TextWrapping="Wrap" Opacity=".8"/>
+                    <TextBlock Text="Cyberpunk ungraded presets" Margin="0,14,0,4"/>
+                    <UniformGrid Columns="2">
+                        <Button Content="SDR" Click="UseSdr" ToolTip="Direct input, no extra curve, sRGB display"/>
+                        <Button Content="HDR sim" Click="UseHdr" ToolTip="Direct input, ACES approximation after LUT, SDR display"/>
+                    </UniformGrid>
+                    <TextBlock Text="Tone mapping" Margin="0,12,0,4"/>
+                    <ComboBox x:Name="ToneChoice" SelectedIndex="0">
+                        <ComboBoxItem Content="None"/>
+                        <ComboBoxItem Content="ACES · Approximation"/>
+                        <ComboBoxItem Content="Lottes · Approximation"/>
+                        <ComboBoxItem Content="Reinhard"/>
+                    </ComboBox>
+                    <CheckBox x:Name="PreLut" Content="Apply before LUT" Margin="0,8,0,0" Visibility="Collapsed"
+                        ToolTip="Before input encoding. Direct mode applies the curve to the input codes."/>
+                    <StackPanel x:Name="LottesTools" Visibility="Collapsed">
+                        <TextBlock Margin="0,6,0,0" Text="{Binding Value, ElementName=CurveContrast, StringFormat='Contrast   {0:0.00}'}"/>
+                        <Slider x:Name="CurveContrast" Minimum="0.5" Maximum="3" Value="1.25" TickFrequency="0.01" IsSnapToTickEnabled="True"/>
+                        <TextBlock Margin="0,6,0,0" Text="{Binding Value, ElementName=CurveMidIn, StringFormat='Mid in   {0:0.00}'}"/>
+                        <Slider x:Name="CurveMidIn" Minimum="0.01" Maximum="1" Value="0.5" TickFrequency="0.01" IsSnapToTickEnabled="True"/>
+                        <TextBlock Margin="0,6,0,0" Text="{Binding Value, ElementName=CurveMidOut, StringFormat='Mid out   {0:0.00}'}"/>
+                        <Slider x:Name="CurveMidOut" Minimum="0.01" Maximum="0.99" Value="0.5" TickFrequency="0.01" IsSnapToTickEnabled="True"/>
+                        <TextBlock Margin="0,6,0,0" Text="{Binding Value, ElementName=CurvePeak, StringFormat='Max input   {0:0.00}'}"/>
+                        <Slider x:Name="CurvePeak" Minimum="2" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                    </StackPanel>
                     <Expander Header="Advanced" Margin="0,12,0,0">
                         <StackPanel>
                             <TextBlock Text="LUT input" Margin="0,16,0,5"/>
@@ -68,7 +101,7 @@
                     <Slider x:Name="Exposure" Minimum="-5" Maximum="5" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
                     <Button Content="Reset adjustments" Margin="0,18,0,12" Click="Reset"/>
                     <TextBlock TextWrapping="Wrap" Opacity=".75"
-                        Text="SDR preview without tone mapping. LogC3 EI 800 is experimental. For ungraded captures try Direct at 0 EV. Embedded ICC profiles are ignored."/>
+                        Text="SDR display. HDR simulation and LogC3 EI 800 are experimental. Use ungraded captures to avoid double grading. Embedded ICC profiles are ignored."/>
                     <CheckBox x:Name="Acceleration" IsChecked="True" Content="Use GPU" Margin="0,12,0,0"/>
                     <TextBlock x:Name="Backend" Opacity=".75" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -77,12 +110,12 @@
         </ScrollViewer>
         <DockPanel x:Name="CubePanel" Grid.Column="1" Margin="10,0,0,0" Visibility="Collapsed">
             <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"
-                Text="Drag to rotate · Wheel to zoom · Double-click to reset · Hover a point to inspect RGB"/>
+                Text="Drag to rotate · Middle drag to pan · Wheel to zoom · Double-click to reset · Hover a point to inspect RGB"/>
             <TextBlock DockPanel.Dock="Bottom" x:Name="CubeReadout" FontFamily="Consolas" MinHeight="24" TextWrapping="Wrap"/>
             <Viewbox ClipToBounds="True">
                 <Canvas x:Name="CubeSurface" Width="900" Height="900" Background="#17191D" ClipToBounds="True"
-                        MouseWheel="CubeWheel" MouseLeftButtonDown="CubeDown" MouseMove="CubeMove"
-                        MouseLeftButtonUp="CubeUp" Cursor="Hand">
+                        MouseWheel="CubeWheel" MouseDown="CubeDown" MouseMove="CubeMove"
+                        MouseUp="CubeUp" Cursor="Hand">
                     <Canvas x:Name="FrameLines" IsHitTestVisible="False"/>
                     <Image x:Name="Dots" Width="900" Height="900" IsHitTestVisible="False"/>
                 </Canvas>

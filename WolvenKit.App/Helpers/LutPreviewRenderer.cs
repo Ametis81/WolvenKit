@@ -10,6 +10,39 @@ namespace WolvenKit.App.Helpers;
 public enum LutInput { SrgbToLinear, SrgbToLog, Direct, SrgbToLogC3, LinearToLogC3 }
 public enum LutOutput { Srgb, Direct, Gamma22 }
 
+public enum LutTone { None, Aces, Lottes, Reinhard }
+
+// Per-channel SDR approximations. Lottes uses a unit shoulder and two anchor points.
+public readonly record struct LutCurve(LutTone Tone, bool Before, float Contrast, float B, float C)
+{
+    public static LutCurve Create(LutTone tone, bool before, float contrast = 1.25f,
+        float midIn = .5f, float midOut = .5f, float maximum = 100)
+    {
+        var mid = MathF.Pow(midIn, contrast);
+        var peak = MathF.Pow(maximum, contrast);
+        var b = (peak - mid / midOut) / (peak - mid);
+        return new(tone, before, contrast, b, mid * (1 / midOut - b));
+    }
+
+    public float Map(float value)
+    {
+        var x = Math.Max(0, value);
+        switch (Tone)
+        {
+            case LutTone.Aces:
+                // Narkowicz ACES filmic fit
+                return Math.Min(1, x * (2.51f * x + .03f) / (x * (2.43f * x + .59f) + .14f));
+            case LutTone.Lottes:
+                var y = MathF.Pow(x, Contrast);
+                return y / Math.Max(1e-20f, B * y + C);
+            case LutTone.Reinhard:
+                return x / (1 + x);
+            default:
+                return value;
+        }
+    }
+}
+
 public static class LutPreviewRenderer
 {
     private static readonly float[] s_linear = CreateLinearTable();
@@ -56,7 +89,7 @@ public static class LutPreviewRenderer
             log ? LutInput.SrgbToLog : LutInput.SrgbToLinear, LutOutput.Srgb, token);
 
     public static (int[] Before, int[] After) Render(int[] pixels, ColorLut3D lut, float ev, float strength,
-        LutInput mode, LutOutput output, CancellationToken token)
+        LutInput mode, LutOutput output, CancellationToken token, LutCurve curve = default)
     {
         var before = new int[pixels.Length];
         var after = new int[pixels.Length];
@@ -68,9 +101,10 @@ public static class LutPreviewRenderer
             var raw = j / 255f;
             var c = (mode == LutInput.LinearToLogC3 ? raw : s_linear[j]) * gain;
             reference[j] = c;
+            if (curve.Before) c = curve.Map(c);
             coordinates[j] = mode switch
             {
-                LutInput.Direct => raw * gain,
+                LutInput.Direct => curve.Before ? curve.Map(raw * gain) : raw * gain,
                 LutInput.SrgbToLog => Log(c),
                 LutInput.SrgbToLogC3 or LutInput.LinearToLogC3 => LogC3(c),
                 LutInput.SrgbToLinear => c,
@@ -91,6 +125,10 @@ public static class LutPreviewRenderer
                 var g = (p >> 8) & 255;
                 var b = p & 255;
                 var mapped = lut.Sample(new Vector3(coordinates[r], coordinates[g], coordinates[b]));
+                if (!curve.Before && curve.Tone != LutTone.None)
+                {
+                    mapped = new Vector3(curve.Map(mapped.X), curve.Map(mapped.Y), curve.Map(mapped.Z));
+                }
                 before[i] = Pack(new Vector3(Srgb(reference[r]), Srgb(reference[g]), Srgb(reference[b])));
                 after[i] = Pack(new Vector3(Blend(reference[r], mapped.X, strength, output),
                     Blend(reference[g], mapped.Y, strength, output), Blend(reference[b], mapped.Z, strength, output)));

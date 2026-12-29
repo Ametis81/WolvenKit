@@ -43,7 +43,20 @@ public partial class RDTLutPreviewView : UserControl
     {
         InitializeComponent();
         Mode.SelectionChanged += (_, _) => ChangeMode();
-        Plot.SelectionChanged += (_, _) => DrawCube();
+        Plot.SelectionChanged += (_, _) => FitCube();
+        RangeChoice.SelectionChanged += (_, _) => FitCube();
+        ShowFrame.Click += (_, _) => DrawCube();
+        ToneChoice.SelectionChanged += (_, _) =>
+        {
+            PreLut.SetCurrentValue(VisibilityProperty, ToneChoice.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed);
+            LottesTools.SetCurrentValue(VisibilityProperty, ToneChoice.SelectedIndex == (int)LutTone.Lottes ? Visibility.Visible : Visibility.Collapsed);
+            Refresh();
+        };
+        PreLut.Click += (_, _) => Refresh();
+        foreach (var slider in new[] { CurveContrast, CurveMidIn, CurveMidOut, CurvePeak })
+        {
+            slider.ValueChanged += (_, _) => Refresh();
+        }
         Density.ValueChanged += (_, _) => RebuildCube();
         Radius.ValueChanged += (_, _) => DrawCube();
         Loaded += (_, _) => InitializePreview();
@@ -236,6 +249,8 @@ public partial class RDTLutPreviewView : UserControl
         var strength = (float)Intensity.Value / 100;
         var mode = (LutInput)EncodingChoice.SelectedIndex;
         var output = (LutOutput)OutputChoice.SelectedIndex;
+        var curve = LutCurve.Create((LutTone)ToneChoice.SelectedIndex, PreLut.IsChecked == true,
+            (float)CurveContrast.Value, (float)CurveMidIn.Value, (float)CurveMidOut.Value, (float)CurvePeak.Value);
         try
         {
             var result = await Task.Run(() =>
@@ -245,7 +260,7 @@ public partial class RDTLutPreviewView : UserControl
                     try
                     {
                         _gpu ??= new LutPreviewGpu();
-                        return _gpu.Render(source.Pixels, lut, ev, strength, mode, output);
+                        return _gpu.Render(source.Pixels, lut, ev, strength, mode, output, curve);
                     }
                     catch (Exception ex)
                     {
@@ -255,7 +270,7 @@ public partial class RDTLutPreviewView : UserControl
                         _gpu = null;
                     }
                 }
-                return LutPreviewRenderer.Render(source.Pixels, lut, ev, strength, mode, output, token);
+                return LutPreviewRenderer.Render(source.Pixels, lut, ev, strength, mode, output, token, curve);
             }, token);
             token.ThrowIfCancellationRequested();
             if (source != _reference || _lut != lut)
@@ -345,13 +360,28 @@ public partial class RDTLutPreviewView : UserControl
         SetText(Readout, $"Before  {ColorText(_before[i])}     After  {ColorText(_after[i])}");
     }
 
+    private void UseSdr(object sender, RoutedEventArgs e) => ApplyPreset(LutInput.Direct, LutTone.None);
+    private void UseHdr(object sender, RoutedEventArgs e) => ApplyPreset(LutInput.Direct, LutTone.Aces);
     private void Reset(object sender, RoutedEventArgs e)
     {
+        ApplyPreset(LutInput.SrgbToLinear, LutTone.None);
+        Split.SetCurrentValue(Slider.ValueProperty, .5d);
+    }
+
+    private void ApplyPreset(LutInput input, LutTone tone)
+    {
+        PreLut.SetCurrentValue(CheckBox.IsCheckedProperty, false);
+        ToneChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, (int)tone);
+        CurveContrast.SetCurrentValue(Slider.ValueProperty, 1.25d);
+        CurveMidIn.SetCurrentValue(Slider.ValueProperty, 0.5d);
+        CurveMidOut.SetCurrentValue(Slider.ValueProperty, 0.5d);
+        CurvePeak.SetCurrentValue(Slider.ValueProperty, 100d);
+
         Exposure.SetCurrentValue(Slider.ValueProperty, 0d);
         Intensity.SetCurrentValue(Slider.ValueProperty, 100d);
-        Split.SetCurrentValue(Slider.ValueProperty, .5d);
         OutputChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, 0);
-        EncodingChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, 0);
+        EncodingChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, (int)input);
+        Refresh();
     }
 
     private double _dragStart;

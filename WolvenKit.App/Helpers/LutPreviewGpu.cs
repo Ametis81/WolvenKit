@@ -27,7 +27,18 @@ public sealed class LutPreviewGpu : IDisposable
         StructuredBuffer<uint> imageData : register(t0);
         StructuredBuffer<float3> colors : register(t1);
         RWStructuredBuffer<uint> outputData : register(u0);
-        cbuffer Settings : register(b0) { float gain; float strength; uint side; uint count; uint mode; uint encoding; };
+        cbuffer Settings : register(b0) { float gain; float strength; uint side; uint count; uint mode; uint encoding;
+            uint tone; uint pre; float contrast; float coeffB; float coeffC; };
+        float3 mapTone(float3 v) {
+            float3 x = max(v, 0);
+            if (tone == 1) return saturate(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14));
+            if (tone == 2) {
+                float3 y = pow(x, contrast);
+                return y / max(1e-20, coeffB*y + coeffC);
+            }
+            if (tone == 3) return x/(1+x);
+            return v;
+        }
         float decode(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
         float logC3(float x) {
             return x > 0.010591 ? 0.247190 * log10(5.555556*x + 0.052272) + 0.385537 : 5.367655*x + 0.092809;
@@ -55,28 +66,36 @@ public sealed class LutPreviewGpu : IDisposable
             uint rgb = imageData[k];
             float3 s = float3((rgb>>16)&255, (rgb>>8)&255, rgb&255) / 255.0;
             float3 c = gain * (mode == 4 ? s : float3(decode(s.x),decode(s.y),decode(s.z)));
+            float3 original = c;
+            if (pre) c = mapTone(c);
             float3 coords = c;
             if (mode == 1) coords = (log10(clamp(c,0.001,100.0))+3.0)/5.0;
             if (mode == 2) coords = s * gain;
             if (mode == 3 || mode == 4) coords = float3(logC3(c.x),logC3(c.y),logC3(c.z));
+            if (pre && mode == 2) coords = mapTone(coords);
             float3 p = saturate(coords) * (side-1);
             uint3 q = min((uint3)p, side-2u);
             float3 t = p-q;
             uint i = q.x + side*(q.y + side*q.z);
             float3 mapped = lerp(plane(i,t.xy),plane(i+side*side,t.xy),t.z);
+            if (!pre) mapped = mapTone(mapped);
+            c = original;
             outputData[k] = packRGB(float3(srgb(c.x),srgb(c.y),srgb(c.z)));
             outputData[count+k] = packRGB(float3(blendChannel(c.x,mapped.x),
                 blendChannel(c.y,mapped.y),blendChannel(c.z,mapped.z)));
         }
         """;
 
-    [StructLayout(LayoutKind.Sequential, Size = 32)]
+    [StructLayout(LayoutKind.Sequential, Size = 48)]
     private struct Settings
     {
         public float Gain, Strength;
         public int Side, Count;
         public LutInput Mode;
         public LutOutput Encoding;
+        public LutTone Tone;
+        public int Pre;
+        public float Contrast, B, C;
     }
 
     private ShaderResourceView Upload<T>(T[] data, int stride) where T : struct
@@ -87,7 +106,7 @@ public sealed class LutPreviewGpu : IDisposable
         return new ShaderResourceView(_device, buffer);
     }
 
-    public (int[] Before, int[] After) Render(int[] pixels, ColorLut3D lut, float ev, float strength, LutInput mode, LutOutput output)
+    public (int[] Before, int[] After) Render(int[] pixels, ColorLut3D lut, float ev, float strength, LutInput mode, LutOutput output, LutCurve curve = default)
     {
         if (_device == null)
         {
@@ -95,7 +114,7 @@ public sealed class LutPreviewGpu : IDisposable
             _context = _device.ImmediateContext;
             using var code = ShaderBytecode.Compile(Source, "main", "cs_5_0", ShaderFlags.OptimizationLevel3);
             _shader = new ComputeShader(_device, code);
-            _parameters = new Buffer(_device, 32, ResourceUsage.Default, BindFlags.ConstantBuffer,
+            _parameters = new Buffer(_device, 48, ResourceUsage.Default, BindFlags.ConstantBuffer,
                 CpuAccessFlags.None, ResourceOptionFlags.None, 0);
             _context.ComputeShader.Set(_shader);
             _context.ComputeShader.SetConstantBuffer(0, _parameters);
@@ -129,6 +148,7 @@ public sealed class LutPreviewGpu : IDisposable
         }
 
         var settings = new Settings { Gain = MathF.Pow(2, ev), Mode = mode, Encoding = output,
+            Tone = curve.Tone, Pre = curve.Before ? 1 : 0, Contrast = curve.Contrast, B = curve.B, C = curve.C,
             Strength = strength, Side = lut.Size, Count = pixels.Length };
         context.UpdateSubresource(ref settings, _parameters);
         context.Dispatch((pixels.Length + 255) / 256, 1, 1);

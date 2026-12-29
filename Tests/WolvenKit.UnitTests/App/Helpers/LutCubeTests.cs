@@ -47,4 +47,43 @@ public class LutCubeTests
         Assert.Equal(Vector3.Zero, cube.Pick(22, 0)?.Input);
         Assert.Equal(unchecked((int)0xffff0000), cube.Pixels[22]);
     }
+
+    [Fact]
+    public void NormalizationKeepsRawInspectorAndHideFiltersNodes()
+    {
+        var cube = Cube();
+        var bounds = new CubeBounds(new Vector3(0, 0, -2), new Vector3(2, 2, 0), 7);
+        cube.Draw(Matrix4x4.CreateScale(20), true, 1, CubeRange.Normalized, bounds);
+        Assert.Equal(new Vector3(2, 2, 0), cube.Pick(20, 20)?.Output);
+        cube.Draw(Matrix4x4.Identity, true, 1, CubeRange.Hide, bounds);
+        Assert.Equal(1, cube.Plotted);
+        Assert.Null(cube.Pick(20, 20));
+    }
+
+    [Fact]
+    public void LottesMatchesMidGrayAndPeak()
+    {
+        var curve = LutCurve.Create(LutTone.Lottes, false);
+        Assert.Equal(.5f, curve.Map(.5f), 5);
+        Assert.Equal(1f, curve.Map(100), 5);
+        Assert.Equal(0f, curve.Map(-1));
+    }
+
+    [Fact]
+    public void ToneOrderChangesSamplingWithoutChangingBefore()
+    {
+        var data = new float[32];
+        for (var i = 0; i < 8; i++) data[i * 4] = (i & 1) * 2;
+        var lut = ColorLut3D.FromPixels(2, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan()));
+        var stats = CubeBounds.Measure(lut);
+        Assert.Equal(4, stats.Outside);
+        Assert.Equal(2f, stats.Max.X);
+        var pre = LutPreviewRenderer.Render([0xff0000], lut, 0, 1, LutInput.Direct, LutOutput.Direct,
+            default, LutCurve.Create(LutTone.Reinhard, true));
+        var post = LutPreviewRenderer.Render([0xff0000], lut, 0, 1, LutInput.Direct, LutOutput.Direct,
+            default, LutCurve.Create(LutTone.Reinhard, false));
+        Assert.Equal(pre.Before[0], post.Before[0]);
+        Assert.Equal(0xff0000, pre.After[0]);
+        Assert.Equal(0xaa0000, post.After[0]);
+    }
 }

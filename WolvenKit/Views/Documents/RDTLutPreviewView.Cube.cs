@@ -16,6 +16,9 @@ public partial class RDTLutPreviewView
     private LutCubeRenderer _cube;
     private WriteableBitmap _bitmap;
     private Point _previous;
+    private Vector2 _shift;
+    private bool _moving;
+    private CubeBounds? _bounds;
     private float _yaw = -.55f;
     private float _pitch = .35f;
     private float _magnification = 1;
@@ -34,6 +37,7 @@ public partial class RDTLutPreviewView
 
     private void ClearCube()
     {
+        if (_lut == null) _bounds = null;
         _cube = null;
         _bitmap = null;
         Dots.SetCurrentValue(Image.SourceProperty, null);
@@ -50,9 +54,17 @@ public partial class RDTLutPreviewView
             return;
         }
 
+        _bounds ??= CubeBounds.Measure(_lut);
         _cube = new LutCubeRenderer(_lut, (int)Density.Value, Side);
         _bitmap ??= new WriteableBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32, null);
         Dots.SetCurrentValue(Image.SourceProperty, _bitmap);
+        DrawCube();
+    }
+
+    private void FitCube()
+    {
+        _shift = Vector2.Zero;
+        _magnification = 1;
         DrawCube();
     }
 
@@ -63,17 +75,30 @@ public partial class RDTLutPreviewView
             return;
         }
 
-        var scale = 470 * _magnification;
-        var projection = Matrix4x4.CreateTranslation(-.5f, -.5f, -.5f)
+        var output = Plot.SelectedIndex == 1;
+        RangeChoice.SetCurrentValue(IsEnabledProperty, output);
+        var range = (CubeRange)RangeChoice.SelectedIndex;
+        var bounds = _bounds.Value;
+        var raw = output && range == CubeRange.Raw;
+        var low = raw ? Vector3.Min(bounds.Min, Vector3.Zero) : Vector3.Zero;
+        var high = raw ? Vector3.Max(bounds.Max, Vector3.One) : Vector3.One;
+        // Fit the bounding sphere so rotating the cloud never changes its apparent size.
+        var scale = 816 * _magnification / (high - low).Length();
+        var projection = Matrix4x4.CreateTranslation(-(high + low) / 2)
             * Matrix4x4.CreateRotationY(_yaw) * Matrix4x4.CreateRotationX(_pitch)
-            * Matrix4x4.CreateScale(scale, -scale, 1) * Matrix4x4.CreateTranslation(Side / 2, Side / 2, 0);
-        _cube.Draw(projection, Plot.SelectedIndex == 1, (int)Radius.Value);
+            * Matrix4x4.CreateScale(scale, -scale, 1) * Matrix4x4.CreateTranslation(Side / 2 + _shift.X, Side / 2 + _shift.Y, 0);
+        _cube.Draw(projection, output, (int)Radius.Value, range, bounds);
         _bitmap.WritePixels(new Int32Rect(0, 0, Side, Side), _cube.Pixels, Side * 4, 0);
-        SetText(CubeStats, $"{_cube.Count:N0} points  ·  {_magnification:P0}");
+        var total = _lut.Samples.Length;
+        static string Triplet(Vector3 c) => $"{c.X:0.###}  {c.Y:0.###}  {c.Z:0.###}";
+        SetText(CubeStats, $"{_cube.Plotted:N0} points  ·  {_magnification:P0}\n\nLUT output · RGB\n" +
+            $"Min  {Triplet(bounds.Min)}\nMax  {Triplet(bounds.Max)}\n" +
+            $"Outside 0–1  {bounds.Outside:N0} / {total:N0} ({(double)bounds.Outside / total:P1})");
         SetText(CubeReadout, "");
 
         Vector3 Corner(int i) => Vector3.Transform(new Vector3(i & 1, (i >> 1) & 1, i >> 2), projection);
         FrameLines.Children.Clear();
+        if (ShowFrame.IsChecked != true) return;
         Brush[] brushes = [Brushes.Salmon, Brushes.LightGreen, Brushes.DeepSkyBlue];
         for (var axis = 0; axis < 3; axis++)
         {
@@ -103,7 +128,7 @@ public partial class RDTLutPreviewView
     private void ResetCamera(object sender, RoutedEventArgs e)
     {
         (_yaw, _pitch, _magnification) = (-.55f, .35f, 1);
-        DrawCube();
+        FitCube();
     }
 
     private void CubeWheel(object sender, MouseWheelEventArgs e)
@@ -115,6 +140,9 @@ public partial class RDTLutPreviewView
 
     private void CubeDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton is not (MouseButton.Left or MouseButton.Middle)) return;
+        _moving = e.ChangedButton == MouseButton.Middle;
+        e.Handled = true;
         if (e.ClickCount == 2)
         {
             ResetCamera(sender, e);
@@ -131,6 +159,13 @@ public partial class RDTLutPreviewView
         var p = e.GetPosition(CubeSurface);
         if (CubeSurface.IsMouseCaptured)
         {
+            if (_moving)
+            {
+                _shift += new Vector2((float)(p.X - _previous.X), (float)(p.Y - _previous.Y));
+                _previous = p;
+                DrawCube();
+                return;
+            }
             _yaw += (float)(p.X - _previous.X) * .008f;
             _pitch = Math.Clamp(_pitch + (float)(p.Y - _previous.Y) * .008f, -1.57f, 1.57f);
             _previous = p;

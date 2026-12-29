@@ -4,6 +4,28 @@ using WolvenKit.RED4.CR2W;
 
 namespace WolvenKit.App.Helpers;
 
+public enum CubeRange { Normalized, Raw, Clamp, Reinhard, Hide }
+
+public readonly record struct CubeBounds(Vector3 Min, Vector3 Max, int Outside)
+{
+    public static CubeBounds Measure(ColorLut3D lut)
+    {
+        var min = lut.Samples[0];
+        var max = min;
+        var outside = 0;
+        foreach (var v in lut.Samples)
+        {
+            min = Vector3.Min(min, v);
+            max = Vector3.Max(max, v);
+            if (Vector3.Clamp(v, Vector3.Zero, Vector3.One) != v) outside++;
+        }
+        return new(min, max, outside);
+    }
+
+    public float Low => Math.Min(0, Math.Min(Min.X, Math.Min(Min.Y, Min.Z)));
+    public float High => Math.Max(1, Math.Max(Max.X, Math.Max(Max.Y, Max.Z)));
+}
+
 /// <summary>Orthographic RGB scatter plot. Each dot represents an actual lattice entry.</summary>
 public sealed class LutCubeRenderer
 {
@@ -13,6 +35,7 @@ public sealed class LutCubeRenderer
     private readonly int[] _hits;
     public int[] Pixels { get; }
     public int Side { get; }
+    public int Plotted { get; private set; }
     public int Count => _nodes.Length;
 
     public LutCubeRenderer(ColorLut3D lut, int density, int side)
@@ -42,8 +65,9 @@ public sealed class LutCubeRenderer
         (uint)x < Side && (uint)y < Side && _hits[y * Side + x] > 0
             ? _nodes[_hits[y * Side + x] - 1] : null;
 
-    public void Draw(Matrix4x4 projection, bool output, int radius)
+    public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default)
     {
+        Plotted = 0;
         Array.Clear(Pixels);
         Array.Clear(_hits);
         Array.Fill(_depth, float.NegativeInfinity);
@@ -51,6 +75,26 @@ public sealed class LutCubeRenderer
         for (var i = 0; i < Count; i++)
         {
             var rgb = output ? _nodes[i].Output : _nodes[i].Input;
+            if (output)
+            {
+                switch (range)
+                {
+                    case CubeRange.Normalized:
+                        rgb = (rgb - new Vector3(bounds.Low)) / (bounds.High - bounds.Low);
+                        break;
+                    case CubeRange.Clamp:
+                        rgb = Vector3.Clamp(rgb, Vector3.Zero, Vector3.One);
+                        break;
+                    case CubeRange.Reinhard:
+                        rgb = Vector3.Max(rgb, Vector3.Zero);
+                        rgb /= Vector3.One + rgb;
+                        break;
+                    case CubeRange.Hide:
+                        if (Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) != rgb) continue;
+                        break;
+                }
+            }
+            Plotted++;
             var p = Vector3.Transform(rgb, projection);
             if (!(p.X >= -radius && p.X < Side + radius && p.Y >= -radius && p.Y < Side + radius))
             {
@@ -59,7 +103,7 @@ public sealed class LutCubeRenderer
 
             var cx = (int)MathF.Round(p.X);
             var cy = (int)MathF.Round(p.Y);
-            // Only the display swatch is clipped. Positions and inspector retain out-of-range values.
+            // The inspector always reads the unmodified node.
             var c = Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) * 255 + new Vector3(.5f);
             var color = unchecked((int)0xff000000) | ((int)c.X << 16) | ((int)c.Y << 8) | (int)c.Z;
             for (var y = Math.Max(0, cy - radius); y <= Math.Min(Side - 1, cy + radius); y++)
