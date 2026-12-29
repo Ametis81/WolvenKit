@@ -71,10 +71,62 @@ public partial class RDTLutPreviewView
             $"R {_histogram[0, i]}  G {_histogram[1, i]}  B {_histogram[2, i]}");
     }
 
-    private void DrawNeutral(Matrix4x4 projection, bool output, CubeRange range)
+    private readonly Line _curveCursor = new()
+    {
+        Y1 = 0, Y2 = 112, Stroke = Brushes.White, Opacity = .7, IsHitTestVisible = false
+    };
+
+    private void DrawCurves()
+    {
+        Curves.Children.Clear();
+        var low = _bounds.Low;
+        var high = _bounds.High;
+        double Y(float value) => 108 - 104 * ((double)value - low) / (high - low);
+        SetText(CurveScale, $"Raw output  {low:G4} … {high:G4}");
+        foreach (var level in new[] { 0f, 1f })
+        {
+            Curves.Children.Add(new Line { X2 = 192, Y1 = Y(level), Y2 = Y(level), Stroke = Brushes.Gray });
+        }
+        Curves.Children.Add(new Line { X2 = 192, Y1 = Y(0), Y2 = Y(1), Stroke = Brushes.Gold,
+            StrokeDashArray = new DoubleCollection { 4, 3 } });
+        Brush[] colors = [Brushes.Salmon, Brushes.LightGreen, Brushes.DeepSkyBlue];
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var curve = new Polyline { Stroke = colors[channel], StrokeThickness = 1.6 };
+            for (var i = 0; i <= 192; i++)
+            {
+                curve.Points.Add(new Point(i, Y(LutCubeRenderer.SampleNeutral(_lut, i / 192f)[channel])));
+            }
+            Curves.Children.Add(curve);
+        }
+        Curves.Children.Add(_curveCursor);
+        ShowCurveHint();
+    }
+
+    private void ShowCurveHint()
+    {
+        _curveCursor.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
+        SetText(CurveInfo, "Neutral input 0–1 · Hover for raw RGB");
+    }
+
+    private void LeaveCurve(object sender, MouseEventArgs e) => ShowCurveHint();
+
+    private void InspectCurve(object sender, MouseEventArgs e)
+    {
+        if (_lut == null) return;
+        var x = Math.Clamp(e.GetPosition(Curves).X, 0, 192);
+        _curveCursor.SetCurrentValue(Line.X1Property, x);
+        _curveCursor.SetCurrentValue(Line.X2Property, x);
+        _curveCursor.SetCurrentValue(VisibilityProperty, Visibility.Visible);
+        var input = (float)x / 192;
+        var v = LutCubeRenderer.SampleNeutral(_lut, input);
+        SetText(CurveInfo, $"Input {input:P1}\nR {v.X:G4}  G {v.Y:G4}  B {v.Z:G4}");
+    }
+
+    private StreamGeometry NeutralPath(Matrix4x4 projection, bool output, CubeRange range, bool reference)
     {
         StreamGeometry line = null;
-        if (Neutral.IsChecked == true)
+        if ((reference ? ReferenceAxis : Neutral).IsChecked == true)
         {
             line = new StreamGeometry();
             using (var path = line.Open())
@@ -86,7 +138,7 @@ public partial class RDTLutPreviewView
                     var v = new Vector3((float)i / steps);
                     if (output)
                     {
-                        v = _lut.Sample(v);
+                        if (!reference) v = LutCubeRenderer.SampleNeutral(_lut, v.X);
                         if (range == CubeRange.Hide && LutCubeRenderer.Outside(v))
                         {
                             start = true;
@@ -103,6 +155,13 @@ public partial class RDTLutPreviewView
             }
             line.Freeze();
         }
+        return line;
+    }
+
+    private void DrawNeutral(Matrix4x4 projection, bool output, CubeRange range)
+    {
+        ReferenceLine.SetCurrentValue(Path.DataProperty, NeutralPath(projection, output, range, true));
+        var line = NeutralPath(projection, output, range, false);
         NeutralLine.SetCurrentValue(Path.DataProperty, line);
         NeutralOutline.SetCurrentValue(Path.DataProperty, line);
     }
@@ -112,12 +171,14 @@ public partial class RDTLutPreviewView
         _cube = null;
         _histogram = null;
         HistogramPlot.Children.Clear();
+        Curves.Children.Clear();
+        ReferenceLine.SetCurrentValue(Path.DataProperty, null);
         NeutralLine.SetCurrentValue(Path.DataProperty, null);
         NeutralOutline.SetCurrentValue(Path.DataProperty, null);
         _bitmap = null;
         Dots.SetCurrentValue(Image.SourceProperty, null);
         FrameLines.Children.Clear();
-        SetText(CubeReadout, "");
+        HideInspector();
         SetText(CubeStats, "");
     }
 
@@ -129,7 +190,11 @@ public partial class RDTLutPreviewView
             return;
         }
 
-        if (_histogram == null) DrawHistogram();
+        if (_histogram == null)
+        {
+            DrawHistogram();
+            DrawCurves();
+        }
         _cube = new LutCubeRenderer(_lut, (int)Density.Value, Side);
         _bitmap ??= new WriteableBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32, null);
         Dots.SetCurrentValue(Image.SourceProperty, _bitmap);
@@ -161,13 +226,15 @@ public partial class RDTLutPreviewView
         var projection = LutCubeRenderer.Camera(low, high, _yaw, _pitch, fov, _magnification, _shift, Side);
         var hidden = output && range == CubeRange.Hide;
         Highlight.SetCurrentValue(IsEnabledProperty, !hidden);
-        _cube.Draw(projection, output, (int)Radius.Value, range, bounds, !hidden && Highlight.IsChecked == true);
+        var channels = !hidden && Highlight.SelectedIndex == 2;
+        ChannelKey.SetCurrentValue(VisibilityProperty, channels ? Visibility.Visible : Visibility.Collapsed);
+        _cube.Draw(projection, output, (int)Radius.Value, range, bounds, !hidden && Highlight.SelectedIndex > 0, channels);
         DrawNeutral(projection, output, range);
         _bitmap.WritePixels(new Int32Rect(0, 0, Side, Side), _cube.Pixels, Side * 4, 0);
         static string Triplet(Vector3 c) => $"{c.X:0.###}  {c.Y:0.###}  {c.Z:0.###}";
         SetText(CubeStats, $"{_cube.Plotted:N0} points  ·  {_magnification:P0}\n\nLUT output · RGB\n" +
             $"Min  {Triplet(bounds.Min)}\nMax  {Triplet(bounds.Max)}");
-        SetText(CubeReadout, "");
+        HideInspector();
 
         Vector3 Corner(int i) => LutCubeRenderer.Project(new Vector3(i & 1, (i >> 1) & 1, i >> 2), projection, out _);
         FrameLines.Children.Clear();
@@ -257,7 +324,25 @@ public partial class RDTLutPreviewView
         }
 
         static string Rgb(Vector3 v) => $"({v.X:F4}, {v.Y:F4}, {v.Z:F4})";
-        SetText(CubeReadout, _cube?.Pick((int)p.X, (int)p.Y) is { } node
-            ? $"Input  {Rgb(node.Input)}     Output  {Rgb(node.Output)}" : "");
+        if (_cube?.Pick((int)p.X, (int)p.Y) is not { } node)
+        {
+            HideInspector();
+            return;
+        }
+        SetText(CubeReadout, $"Input  {Rgb(node.Input)}     Output  {Rgb(node.Output)}");
+        SetText(PointInfo, $"In   {Rgb(node.Input)}\nOut  {Rgb(node.Output)}");
+        PointCard.SetCurrentValue(VisibilityProperty, Visibility.Visible);
+        PointCard.Measure(new Size(Side, Side));
+        var size = PointCard.DesiredSize;
+        Canvas.SetLeft(PointCard, p.X + 18 + size.Width < Side ? p.X + 18 : Math.Max(0, p.X - size.Width - 18));
+        Canvas.SetTop(PointCard, Math.Min(p.Y + 12, Side - size.Height));
+    }
+
+    private void LeaveCube(object sender, MouseEventArgs e) => HideInspector();
+
+    private void HideInspector()
+    {
+        PointCard.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
+        SetText(CubeReadout, "");
     }
 }

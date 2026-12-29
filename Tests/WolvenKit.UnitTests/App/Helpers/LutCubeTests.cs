@@ -167,4 +167,27 @@ public class LutCubeTests
         Assert.Equal(unchecked((int)0xffffa52b), cube.Pixels[20]);
         Assert.Equal(new Vector3(4, -1, 0), cube.Pick(20, 0)?.Output);
     }
+
+    [Fact]
+    public void ChannelMaskIncludesNegativeAndHighValuesButAcceptsEndpoints()
+    {
+        Assert.Equal(0xff434952u, unchecked((uint)LutCubeRenderer.ChannelColor(new Vector3(0, 1, .5f))));
+        Assert.Equal(0xffff3030u, unchecked((uint)LutCubeRenderer.ChannelColor(new Vector3(-1, 1, 0))));
+        Assert.Equal(0xff30ffffu, unchecked((uint)LutCubeRenderer.ChannelColor(new Vector3(0, -1, 2))));
+        Assert.Equal(-1, LutCubeRenderer.ChannelColor(new Vector3(2)));
+    }
+
+    [Fact]
+    public void NeutralCurveInterpolatesWithoutClippingHdrOutput()
+    {
+        var data = new float[32];
+        for (var i = 0; i < 8; i++)
+        {
+            data[4 * i] = (i & 1) * 2;
+            data[4 * i + 1] = (i & 2) * 2;
+            data[4 * i + 2] = (i & 4) * 2;
+        }
+        var lut = ColorLut3D.FromPixels(2, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan()));
+        Assert.Equal(new Vector3(1, 2, 4), LutCubeRenderer.SampleNeutral(lut, .5f));
+    }
 }

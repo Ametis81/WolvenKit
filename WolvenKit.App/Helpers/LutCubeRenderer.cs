@@ -131,7 +131,19 @@ public sealed class LutCubeRenderer
         }
     }
 
-    public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default, bool highlight = false)
+    public static int ChannelColor(Vector3 raw)
+    {
+        static bool OutsideUnit(float x) => x < 0 || x > 1;
+        var mask = (OutsideUnit(raw.X) ? 0xff0000 : 0) |
+                   (OutsideUnit(raw.Y) ? 0x00ff00 : 0) |
+                   (OutsideUnit(raw.Z) ? 0x0000ff : 0);
+        return unchecked((int)0xff000000) | (mask == 0 ? 0x434952 : mask | 0x303030);
+    }
+
+    public static Vector3 SampleNeutral(ColorLut3D lut, float input) =>
+        lut.Sample(new Vector3(Math.Clamp(input, 0, 1)));
+
+    public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default, bool highlight = false, bool byChannel = false)
     {
         Plotted = 0;
         Array.Clear(Pixels);
@@ -158,7 +170,7 @@ public sealed class LutCubeRenderer
             var color = unchecked((int)0xff000000) | ((int)c.X << 16) | ((int)c.Y << 8) | (int)c.Z;
             if (highlight)
             {
-                color = unchecked((int)(outside ? 0xffffa52b : 0xff59616e));
+                color = byChannel ? ChannelColor(_nodes[i].Output) : unchecked((int)(outside ? 0xffffa52b : 0xff59616e));
             }
             for (var y = Math.Max(0, cy - radius); y <= Math.Min(Side - 1, cy + radius); y++)
             for (var x = Math.Max(0, cx - radius); x <= Math.Min(Side - 1, cx + radius); x++)
