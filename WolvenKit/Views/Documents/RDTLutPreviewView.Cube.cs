@@ -82,11 +82,8 @@ public partial class RDTLutPreviewView
         var raw = output && range == CubeRange.Raw;
         var low = raw ? Vector3.Min(bounds.Min, Vector3.Zero) : Vector3.Zero;
         var high = raw ? Vector3.Max(bounds.Max, Vector3.One) : Vector3.One;
-        // Fit the bounding sphere so rotating the cloud never changes its apparent size.
-        var scale = 816 * _magnification / (high - low).Length();
-        var projection = Matrix4x4.CreateTranslation(-(high + low) / 2)
-            * Matrix4x4.CreateRotationY(_yaw) * Matrix4x4.CreateRotationX(_pitch)
-            * Matrix4x4.CreateScale(scale, -scale, 1) * Matrix4x4.CreateTranslation(Side / 2 + _shift.X, Side / 2 + _shift.Y, 0);
+        var fov = ProjectionChoice.SelectedIndex == 0 ? (float)FieldOfView.Value : 0;
+        var projection = LutCubeRenderer.Camera(low, high, _yaw, _pitch, fov, _magnification, _shift, Side);
         _cube.Draw(projection, output, (int)Radius.Value, range, bounds);
         _bitmap.WritePixels(new Int32Rect(0, 0, Side, Side), _cube.Pixels, Side * 4, 0);
         var total = _lut.Samples.Length;
@@ -96,7 +93,7 @@ public partial class RDTLutPreviewView
             $"Outside 0–1  {bounds.Outside:N0} / {total:N0} ({(double)bounds.Outside / total:P1})");
         SetText(CubeReadout, "");
 
-        Vector3 Corner(int i) => Vector3.Transform(new Vector3(i & 1, (i >> 1) & 1, i >> 2), projection);
+        Vector3 Corner(int i) => LutCubeRenderer.Project(new Vector3(i & 1, (i >> 1) & 1, i >> 2), projection, out _);
         FrameLines.Children.Clear();
         if (ShowFrame.IsChecked != true) return;
         Brush[] brushes = [Brushes.Salmon, Brushes.LightGreen, Brushes.DeepSkyBlue];
@@ -125,10 +122,20 @@ public partial class RDTLutPreviewView
         }
     }
 
+    private void FrontCamera(object sender, RoutedEventArgs e) => SetCamera(0, 0);
+    private void TopCamera(object sender, RoutedEventArgs e) => SetCamera(0, MathF.PI / 2);
+    private void SideCamera(object sender, RoutedEventArgs e) => SetCamera(-MathF.PI / 2, 0);
+
+    private void SetCamera(float yaw, float pitch)
+    {
+        (_yaw, _pitch) = (yaw, pitch);
+        FitCube();
+    }
+
     private void ResetCamera(object sender, RoutedEventArgs e)
     {
-        (_yaw, _pitch, _magnification) = (-.55f, .35f, 1);
-        FitCube();
+        FieldOfView.SetCurrentValue(Slider.ValueProperty, 40d);
+        SetCamera(-.55f, .35f);
     }
 
     private void CubeWheel(object sender, MouseWheelEventArgs e)

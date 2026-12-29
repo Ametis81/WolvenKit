@@ -86,4 +86,38 @@ public class LutCubeTests
         Assert.Equal(0xff0000, pre.After[0]);
         Assert.Equal(0xaa0000, post.After[0]);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(40)]
+    [InlineData(85)]
+    public void CameraProjectsAndPicksTheSameCorner(float fov)
+    {
+        var cube = Cube();
+        var camera = LutCubeRenderer.Camera(Vector3.Zero, Vector3.One, 0, 0, fov, 1, Vector2.Zero, cube.Side);
+        var far = LutCubeRenderer.Project(new Vector3(1, 1, 0), camera, out var backSize);
+        var near = LutCubeRenderer.Project(Vector3.One, camera, out var frontSize);
+        Assert.Equal(fov > 0, near.X > far.X);
+        Assert.Equal(fov > 0, frontSize > backSize);
+        cube.Draw(camera, false, 1);
+        Assert.Equal(Vector3.One, cube.Pick((int)MathF.Round(near.X), (int)MathF.Round(near.Y))?.Input);
+    }
+
+    [Fact]
+    public void WideAngleFitsRotatedHdrBoundsAndPreservesPan()
+    {
+        var high = new Vector3(3.63f, 3.29f, 3.18f);
+        var camera = LutCubeRenderer.Camera(Vector3.Zero, high, -.55f, .35f, 85, 1, new Vector2(20, -10), 900);
+        var center = LutCubeRenderer.Project(high / 2, camera, out _);
+        Assert.Equal(470, center.X, 3);
+        Assert.Equal(440, center.Y, 3);
+        for (var i = 0; i < 8; i++)
+        {
+            var point = high * new Vector3(i & 1, (i >> 1) & 1, i >> 2);
+            var p = LutCubeRenderer.Project(point, camera, out var size);
+            Assert.True(size > 0);
+            Assert.InRange(p.X, 0, 899);
+            Assert.InRange(p.Y, 0, 899);
+        }
+    }
 }

@@ -17,6 +17,21 @@
                     <ComboBoxItem Content="3D Cube"/>
                 </ComboBox>
                 <StackPanel x:Name="CubeTools" Visibility="Collapsed">
+                    <TextBlock Text="Projection" Margin="0,0,0,5"/>
+                    <ComboBox x:Name="ProjectionChoice" SelectedIndex="0">
+                        <ComboBoxItem Content="Perspective"/>
+                        <ComboBoxItem Content="Orthographic"/>
+                    </ComboBox>
+                    <StackPanel x:Name="LensPanel" Margin="0,10,0,0">
+                        <TextBlock Text="{Binding Value, ElementName=FieldOfView, StringFormat='Field of view   {0:0}°'}"/>
+                        <Slider x:Name="FieldOfView" Minimum="15" Maximum="85" Value="40"
+                                TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Field of view"/>
+                    </StackPanel>
+                    <UniformGrid Columns="3" Margin="0,8,0,14">
+                        <Button Content="Front" Click="FrontCamera"/>
+                        <Button Content="Top" Click="TopCamera" Margin="3,0"/>
+                        <Button Content="Side" Click="SideCamera"/>
+                    </UniformGrid>
                     <TextBlock Text="Plot coordinates" Margin="0,0,0,5"/>
                     <ComboBox x:Name="Plot" SelectedIndex="1">
                         <ComboBoxItem Content="Input · Identity"/>

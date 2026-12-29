@@ -26,7 +26,7 @@ public readonly record struct CubeBounds(Vector3 Min, Vector3 Max, int Outside)
     public float High => Math.Max(1, Math.Max(Max.X, Math.Max(Max.Y, Max.Z)));
 }
 
-/// <summary>Orthographic RGB scatter plot. Each dot represents an actual lattice entry.</summary>
+/// <summary>RGB scatter plot. Each dot represents an actual lattice entry.</summary>
 public sealed class LutCubeRenderer
 {
     public readonly record struct Node(Vector3 Input, Vector3 Output);
@@ -65,13 +65,36 @@ public sealed class LutCubeRenderer
         (uint)x < Side && (uint)y < Side && _hits[y * Side + x] > 0
             ? _nodes[_hits[y * Side + x] - 1] : null;
 
+    // Fit a sphere around the bounds, including the unit frame. Zero FOV selects orthographic.
+    public static Matrix4x4 Camera(Vector3 low, Vector3 high, float yaw, float pitch,
+        float fov, float zoom, Vector2 pan, int side)
+    {
+        var radius = (high - low).Length() * .5f;
+        var halfAngle = Math.Clamp(fov, 0, 90) * MathF.PI / 360;
+        var scale = side * .45f * zoom * MathF.Cos(halfAngle) / radius;
+        var lens = Matrix4x4.CreateScale(scale, -scale, 1);
+        // W = 1 - z / distance. The camera stays outside the sphere at every zoom.
+        lens.M34 = -MathF.Sin(halfAngle) / radius;
+        return Matrix4x4.CreateTranslation(-(high + low) / 2)
+            * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateRotationX(pitch)
+            * lens * Matrix4x4.CreateTranslation(side * .5f + pan.X, side * .5f + pan.Y, 0);
+    }
+
+    public static Vector3 Project(Vector3 position, Matrix4x4 projection, out float sizeFactor)
+    {
+        var p = Vector4.Transform(new Vector4(position, 1), projection);
+        sizeFactor = 1 / p.W;
+        // Keep camera-space Z for the depth test.
+        return new Vector3(p.X * sizeFactor, p.Y * sizeFactor, p.Z);
+    }
+
     public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default)
     {
         Plotted = 0;
         Array.Clear(Pixels);
         Array.Clear(_hits);
         Array.Fill(_depth, float.NegativeInfinity);
-        radius = Math.Clamp(radius, 1, 10);
+        var baseRadius = Math.Clamp(radius, 1, 10);
         for (var i = 0; i < Count; i++)
         {
             var rgb = output ? _nodes[i].Output : _nodes[i].Input;
@@ -95,7 +118,8 @@ public sealed class LutCubeRenderer
                 }
             }
             Plotted++;
-            var p = Vector3.Transform(rgb, projection);
+            var p = Project(rgb, projection, out var sizeFactor);
+            radius = Math.Clamp((int)MathF.Round(baseRadius * sizeFactor), 1, 20);
             if (!(p.X >= -radius && p.X < Side + radius && p.Y >= -radius && p.Y < Side + radius))
             {
                 continue;

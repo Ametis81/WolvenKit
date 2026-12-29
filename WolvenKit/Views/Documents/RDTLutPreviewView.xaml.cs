@@ -43,6 +43,13 @@ public partial class RDTLutPreviewView : UserControl
     {
         InitializeComponent();
         Mode.SelectionChanged += (_, _) => ChangeMode();
+        ProjectionChoice.SelectionChanged += (_, _) =>
+        {
+            LensPanel.SetCurrentValue(VisibilityProperty, ProjectionChoice.SelectedIndex == 0
+                ? Visibility.Visible : Visibility.Collapsed);
+            DrawCube();
+        };
+        FieldOfView.ValueChanged += (_, _) => DrawCube();
         Plot.SelectionChanged += (_, _) => FitCube();
         RangeChoice.SelectionChanged += (_, _) => FitCube();
         ShowFrame.Click += (_, _) => DrawCube();
