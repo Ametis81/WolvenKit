@@ -12,45 +12,83 @@
             <StackPanel Margin="0,0,12,0">
                 <TextBlock Text="3D LUT" FontWeight="Bold"/>
                 <TextBlock x:Name="Info" TextWrapping="Wrap" Margin="0,5,0,18"/>
-                <TextBlock Text="Reference" Margin="0,0,0,5"/>
-                <ComboBox x:Name="SourceChoice" SelectedIndex="0">
-                    <ComboBoxItem Content="Color chart"/>
-                    <ComboBoxItem Content="Gray ramp"/>
-                    <ComboBoxItem x:Name="Custom" Content="Loaded image" IsEnabled="False"/>
+                <ComboBox x:Name="Mode" SelectedIndex="0" Margin="0,0,0,16">
+                    <ComboBoxItem Content="Image"/>
+                    <ComboBoxItem Content="3D Cube"/>
                 </ComboBox>
-                <ComboBox x:Name="LoadSize" SelectedIndex="0" Margin="0,6,0,0" ToolTip="Resolution used on the next image load">
-                    <ComboBoxItem Content="Load up to 4K"/>
-                    <ComboBoxItem Content="Load up to 1600 px"/>
-                </ComboBox>
-                <Button Content="Load image…" Click="OpenImage" Margin="0,6,0,4"/>
-                <TextBlock x:Name="FileLabel" TextWrapping="Wrap" Opacity=".8"/>
-                <TextBlock Text="LUT input" Margin="0,16,0,5"/>
-                <ComboBox x:Name="EncodingChoice" SelectedIndex="0">
-                    <ComboBoxItem Content="sRGB → Linear"/>
-                    <ComboBoxItem Content="sRGB → Log (0.001–100)"/>
-                    <ComboBoxItem Content="Direct (Engine Output)" ToolTip="At 0 EV the LUT receives the original RGB codes. No sRGB decode or log transform."/>
-                    <ComboBoxItem Content="sRGB → LogC3 EI 800"/>
-                    <ComboBoxItem Content="Linear → LogC3 EI 800"/>
-                </ComboBox>
-                <TextBlock Text="Output encoding" Margin="0,12,0,5"/>
-                <ComboBox x:Name="OutputChoice" SelectedIndex="0">
-                    <ComboBoxItem Content="Linear → sRGB"/>
-                    <ComboBoxItem Content="Direct"/>
-                    <ComboBoxItem Content="Gamma 2.2"/>
-                </ComboBox>
-                <TextBlock Margin="0,16,0,4" Text="{Binding Value, ElementName=Intensity, StringFormat='Intensity   {0:0}%'}"/>
-                <Slider x:Name="Intensity" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True"/>
-                <TextBlock Margin="0,16,0,4" Text="{Binding Value, ElementName=Exposure, StringFormat='Exposure   {0:0.0} EV'}"/>
-                <Slider x:Name="Exposure" Minimum="-5" Maximum="5" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
-                <Button Content="Reset adjustments" Margin="0,18,0,12" Click="Reset"/>
-                <TextBlock TextWrapping="Wrap" Opacity=".75"
-                    Text="SDR preview without tone mapping. LogC3 EI 800 is experimental. For ungraded captures try Direct at 0 EV. Embedded ICC profiles are ignored."/>
-                <CheckBox x:Name="Acceleration" IsChecked="True" Content="Use GPU" Margin="0,12,0,0"/>
-                <TextBlock x:Name="Backend" Opacity=".75" TextWrapping="Wrap"/>
+                <StackPanel x:Name="CubeTools" Visibility="Collapsed">
+                    <TextBlock Text="Plot coordinates" Margin="0,0,0,5"/>
+                    <ComboBox x:Name="Plot" SelectedIndex="1">
+                        <ComboBoxItem Content="Input · Identity"/>
+                        <ComboBoxItem Content="Output · LUT"/>
+                    </ComboBox>
+                    <TextBlock Margin="0,18,0,4" Text="{Binding Value, ElementName=Density, StringFormat='Grid   {0:0}³'}"/>
+                    <Slider x:Name="Density" Minimum="2" Maximum="48" Value="32" IsSnapToTickEnabled="True"/>
+                    <TextBlock Margin="0,16,0,4" Text="{Binding Value, ElementName=Radius, StringFormat='Point radius   {0:0}'}"/>
+                    <Slider x:Name="Radius" Minimum="1" Maximum="6" Value="3" IsSnapToTickEnabled="True"/>
+                    <Button Margin="0,18,0,12" Content="Reset camera" Click="ResetCamera"/>
+                    <TextBlock x:Name="CubeStats" TextWrapping="Wrap"/>
+                    <TextBlock Margin="0,10,0,0" Opacity=".75" TextWrapping="Wrap"
+                        Text="Raw RGB coordinates. The frame spans 0–1. Values outside it can be viewed by zooming out. Image adjustments do not affect this plot."/>
+                </StackPanel>
+                <StackPanel x:Name="ImageTools">
+                    <TextBlock Text="Reference" Margin="0,0,0,5"/>
+                    <ComboBox x:Name="SourceChoice" SelectedIndex="0">
+                        <ComboBoxItem Content="Color chart"/>
+                        <ComboBoxItem Content="Gray ramp"/>
+                        <ComboBoxItem x:Name="Custom" Content="Loaded image" IsEnabled="False"/>
+                    </ComboBox>
+                    <ComboBox x:Name="LoadSize" SelectedIndex="0" Margin="0,6,0,0" ToolTip="Resolution used on the next image load">
+                        <ComboBoxItem Content="Load up to 4K"/>
+                        <ComboBoxItem Content="Load up to 1600 px"/>
+                    </ComboBox>
+                    <Button Content="Load image…" Click="OpenImage" Margin="0,6,0,4"/>
+                    <TextBlock x:Name="FileLabel" TextWrapping="Wrap" Opacity=".8"/>
+                    <Expander Header="Advanced" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="LUT input" Margin="0,16,0,5"/>
+                            <ComboBox x:Name="EncodingChoice" SelectedIndex="0">
+                                <ComboBoxItem Content="sRGB → Linear"/>
+                                <ComboBoxItem Content="sRGB → Log (0.001–100)"/>
+                                <ComboBoxItem Content="Direct (Engine Output)" ToolTip="At 0 EV the LUT receives the original RGB codes. No sRGB decode or log transform."/>
+                                <ComboBoxItem Content="sRGB → LogC3 EI 800"/>
+                                <ComboBoxItem Content="Linear → LogC3 EI 800"/>
+                            </ComboBox>
+                            <TextBlock Text="Output encoding" Margin="0,12,0,5"/>
+                            <ComboBox x:Name="OutputChoice" SelectedIndex="0">
+                                <ComboBoxItem Content="Linear → sRGB"/>
+                                <ComboBoxItem Content="Direct"/>
+                                <ComboBoxItem Content="Gamma 2.2"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Expander>
+                    <TextBlock Margin="0,16,0,4" Text="{Binding Value, ElementName=Intensity, StringFormat='Intensity   {0:0}%'}"/>
+                    <Slider x:Name="Intensity" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                    <TextBlock Margin="0,16,0,4" Text="{Binding Value, ElementName=Exposure, StringFormat='Exposure   {0:0.0} EV'}"/>
+                    <Slider x:Name="Exposure" Minimum="-5" Maximum="5" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
+                    <Button Content="Reset adjustments" Margin="0,18,0,12" Click="Reset"/>
+                    <TextBlock TextWrapping="Wrap" Opacity=".75"
+                        Text="SDR preview without tone mapping. LogC3 EI 800 is experimental. For ungraded captures try Direct at 0 EV. Embedded ICC profiles are ignored."/>
+                    <CheckBox x:Name="Acceleration" IsChecked="True" Content="Use GPU" Margin="0,12,0,0"/>
+                    <TextBlock x:Name="Backend" Opacity=".75" TextWrapping="Wrap"/>
+                </StackPanel>
                 <TextBlock x:Name="Status" Margin="0,12,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </ScrollViewer>
-        <DockPanel Grid.Column="1" Margin="10,0,0,0">
+        <DockPanel x:Name="CubePanel" Grid.Column="1" Margin="10,0,0,0" Visibility="Collapsed">
+            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"
+                Text="Drag to rotate · Wheel to zoom · Double-click to reset · Hover a point to inspect RGB"/>
+            <TextBlock DockPanel.Dock="Bottom" x:Name="CubeReadout" FontFamily="Consolas" MinHeight="24" TextWrapping="Wrap"/>
+            <Viewbox ClipToBounds="True">
+                <Canvas x:Name="CubeSurface" Width="900" Height="900" Background="#17191D" ClipToBounds="True"
+                        MouseWheel="CubeWheel" MouseLeftButtonDown="CubeDown" MouseMove="CubeMove"
+                        MouseLeftButtonUp="CubeUp" Cursor="Hand">
+                    <Canvas x:Name="FrameLines" IsHitTestVisible="False"/>
+                    <Image x:Name="Dots" Width="900" Height="900" IsHitTestVisible="False"/>
+                </Canvas>
+            </Viewbox>
+        </DockPanel>
+        <DockPanel x:Name="ImagePanel" Grid.Column="1" Margin="10,0,0,0">
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" VerticalAlignment="Center">
                 <Button Content="Before" Click="ShowBefore"/>
                 <Button Content="Split" Click="ShowSplit" Margin="4,0"/>

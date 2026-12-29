@@ -42,6 +42,10 @@ public partial class RDTLutPreviewView : UserControl
     public RDTLutPreviewView()
     {
         InitializeComponent();
+        Mode.SelectionChanged += (_, _) => ChangeMode();
+        Plot.SelectionChanged += (_, _) => DrawCube();
+        Density.ValueChanged += (_, _) => RebuildCube();
+        Radius.ValueChanged += (_, _) => DrawCube();
         Loaded += (_, _) => InitializePreview();
         Unloaded += (_, _) => ReleasePreview();
         IsVisibleChanged += (_, _) =>
@@ -80,6 +84,7 @@ public partial class RDTLutPreviewView : UserControl
         }
         _reference = null;
         _lut = null;
+        ClearCube();
         _before = _after = null;
         _width = _height = 0;
         Original.SetCurrentValue(Image.SourceProperty, null);
@@ -94,6 +99,7 @@ public partial class RDTLutPreviewView : UserControl
         }
         _pending?.Cancel();
         _lut = null;
+        ClearCube();
         _width = _height = 0;
         _before = _after = null;
         Original.SetCurrentValue(Image.SourceProperty, null);
@@ -113,6 +119,8 @@ public partial class RDTLutPreviewView : UserControl
             Custom.SetCurrentValue(IsEnabledProperty, s_custom != null);
             SourceChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, s_choice);
             _lut = ColorLut3D.FromTexture(texture);
+            Density.SetCurrentValue(Slider.MaximumProperty, (double)Math.Min(48, _lut.Size));
+            RebuildCube();
             SelectReference();
         }
         catch (Exception ex)
