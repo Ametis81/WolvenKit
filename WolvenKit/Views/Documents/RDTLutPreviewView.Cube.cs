@@ -34,9 +34,86 @@ public partial class RDTLutPreviewView
         RebuildCube();
     }
 
+    private const int Bins = 64;
+    private int[,] _histogram;
+
+    private void DrawHistogram()
+    {
+        _histogram = LutCubeRenderer.Histogram(_lut, _bounds, Bins);
+        HistogramPlot.Children.Clear();
+        var peak = 0;
+        foreach (var count in _histogram) peak = Math.Max(peak, count);
+        Brush[] colors = [Brushes.Salmon, Brushes.LightGreen, Brushes.DeepSkyBlue];
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var curve = new Polyline { Stroke = colors[channel], StrokeThickness = 1.5 };
+            for (var i = 0; i < Bins; i++)
+            {
+                var y = 87 - 84 * Math.Log(1 + _histogram[channel, i]) / Math.Log(1 + peak);
+                curve.Points.Add(new Point(i * 3, y));
+                curve.Points.Add(new Point(i * 3 + 3, y));
+            }
+            HistogramPlot.Children.Add(curve);
+        }
+        SetText(HistogramScale, $"Raw RGB  {_bounds.Low:G4} … {_bounds.High:G4}");
+        ShowHistogramHint();
+    }
+
+    private void ShowHistogramHint() => SetText(HistogramInfo, "Log counts · Hover for RGB totals");
+    private void LeaveHistogram(object sender, MouseEventArgs e) => ShowHistogramHint();
+
+    private void InspectHistogram(object sender, MouseEventArgs e)
+    {
+        if (_histogram == null) return;
+        var i = Math.Clamp((int)(e.GetPosition(HistogramPlot).X / 3), 0, Bins - 1);
+        var step = ((double)_bounds.High - _bounds.Low) / Bins;
+        SetText(HistogramInfo, $"{_bounds.Low + i * step:G4} … {_bounds.Low + (i + 1) * step:G4}\n" +
+            $"R {_histogram[0, i]}  G {_histogram[1, i]}  B {_histogram[2, i]}");
+    }
+
+    private void DrawNeutral(Matrix4x4 projection, bool output, CubeRange range)
+    {
+        StreamGeometry line = null;
+        if (Neutral.IsChecked == true)
+        {
+            line = new StreamGeometry();
+            using (var path = line.Open())
+            {
+                var start = true;
+                var steps = (_lut.Size - 1) * 4;
+                for (var i = 0; i <= steps; i++)
+                {
+                    var v = new Vector3((float)i / steps);
+                    if (output)
+                    {
+                        v = _lut.Sample(v);
+                        if (range == CubeRange.Hide && LutCubeRenderer.Outside(v))
+                        {
+                            start = true;
+                            continue;
+                        }
+                        v = LutCubeRenderer.Map(v, range, _bounds);
+                    }
+                    var p = LutCubeRenderer.Project(v, projection, out _);
+                    var point = new Point(p.X, p.Y);
+                    if (start) path.BeginFigure(point, false, false);
+                    else path.LineTo(point, true, false);
+                    start = false;
+                }
+            }
+            line.Freeze();
+        }
+        NeutralLine.SetCurrentValue(Path.DataProperty, line);
+        NeutralOutline.SetCurrentValue(Path.DataProperty, line);
+    }
+
     private void ClearCube()
     {
         _cube = null;
+        _histogram = null;
+        HistogramPlot.Children.Clear();
+        NeutralLine.SetCurrentValue(Path.DataProperty, null);
+        NeutralOutline.SetCurrentValue(Path.DataProperty, null);
         _bitmap = null;
         Dots.SetCurrentValue(Image.SourceProperty, null);
         FrameLines.Children.Clear();
@@ -52,6 +129,7 @@ public partial class RDTLutPreviewView
             return;
         }
 
+        if (_histogram == null) DrawHistogram();
         _cube = new LutCubeRenderer(_lut, (int)Density.Value, Side);
         _bitmap ??= new WriteableBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32, null);
         Dots.SetCurrentValue(Image.SourceProperty, _bitmap);
@@ -81,7 +159,10 @@ public partial class RDTLutPreviewView
         var high = raw ? Vector3.Max(bounds.Max, Vector3.One) : Vector3.One;
         var fov = ProjectionChoice.SelectedIndex == 0 ? (float)FieldOfView.Value : 0;
         var projection = LutCubeRenderer.Camera(low, high, _yaw, _pitch, fov, _magnification, _shift, Side);
-        _cube.Draw(projection, output, (int)Radius.Value, range, bounds);
+        var hidden = output && range == CubeRange.Hide;
+        Highlight.SetCurrentValue(IsEnabledProperty, !hidden);
+        _cube.Draw(projection, output, (int)Radius.Value, range, bounds, !hidden && Highlight.IsChecked == true);
+        DrawNeutral(projection, output, range);
         _bitmap.WritePixels(new Int32Rect(0, 0, Side, Side), _cube.Pixels, Side * 4, 0);
         static string Triplet(Vector3 c) => $"{c.X:0.###}  {c.Y:0.###}  {c.Z:0.###}";
         SetText(CubeStats, $"{_cube.Plotted:N0} points  ·  {_magnification:P0}\n\nLUT output · RGB\n" +

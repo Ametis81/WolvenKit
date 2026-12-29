@@ -137,4 +137,34 @@ public class LutCubeTests
         data[4] = 1.001f;
         Assert.Equal(2, Measure().Outside);
     }
+
+    [Fact]
+    public void SignedLogAndIndependentChannelsPreserveRange()
+    {
+        var bounds = new CubeBounds(new Vector3(-1, 0, .5f), new Vector3(1, 11, .5f), 2);
+        var mid = LutCubeRenderer.Map(new Vector3(0, 5.5f, .5f), CubeRange.PerChannel, bounds);
+        Assert.Equal(new Vector3(.5f), mid);
+        var log = LutCubeRenderer.Map(new Vector3(-1, 1, 11), CubeRange.Logarithmic, bounds);
+        Assert.Equal(0f, log.X);
+        Assert.Equal(1f, log.Z);
+        Assert.InRange(log.Y, .4f, .5f);
+    }
+
+    [Fact]
+    public void HistogramAndHighlightUseUnmodifiedSamples()
+    {
+        var pixels = new float[32];
+        pixels[0] = 4;
+        pixels[1] = -1;
+        var lut = ColorLut3D.FromPixels(2, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(pixels.AsSpan()));
+        var bounds = CubeBounds.Measure(lut);
+        var bins = LutCubeRenderer.Histogram(lut, bounds, 5);
+        Assert.Equal(1, bins[0, 4]);
+        Assert.Equal(1, bins[1, 0]);
+        Assert.Equal(8, bins[2, 1]);
+        var cube = new LutCubeRenderer(lut, 2, 32);
+        cube.Draw(Matrix4x4.CreateScale(20), true, 1, CubeRange.Normalized, bounds, true);
+        Assert.Equal(unchecked((int)0xffffa52b), cube.Pixels[20]);
+        Assert.Equal(new Vector3(4, -1, 0), cube.Pick(20, 0)?.Output);
+    }
 }

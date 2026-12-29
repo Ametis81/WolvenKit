@@ -4,7 +4,7 @@ using WolvenKit.RED4.CR2W;
 
 namespace WolvenKit.App.Helpers;
 
-public enum CubeRange { Normalized, Raw, Clamp, Reinhard, Hide }
+public enum CubeRange { Normalized, Raw, Clamp, Reinhard, Hide, Logarithmic, PerChannel }
 
 public readonly record struct CubeBounds(Vector3 Min, Vector3 Max, int Outside)
 {
@@ -88,7 +88,50 @@ public sealed class LutCubeRenderer
         return new Vector3(p.X * sizeFactor, p.Y * sizeFactor, p.Z);
     }
 
-    public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default)
+    public static int[,] Histogram(ColorLut3D lut, CubeBounds bounds, int bins)
+    {
+        var counts = new int[3, bins];
+        var scale = bins / ((double)bounds.High - bounds.Low);
+        foreach (var rgb in lut.Samples)
+        {
+            for (var channel = 0; channel < 3; channel++)
+            {
+                var bin = (int)(((double)rgb[channel] - bounds.Low) * scale);
+                counts[channel, Math.Clamp(bin, 0, bins - 1)]++;
+            }
+        }
+        return counts;
+    }
+
+    public static bool Outside(Vector3 rgb) => Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) != rgb;
+
+    public static Vector3 Map(Vector3 rgb, CubeRange range, CubeBounds bounds)
+    {
+        static float Log(float x) => MathF.CopySign(MathF.Log(1 + MathF.Abs(x)), x);
+        static float Normalize(float x, float low, float high) =>
+            high > low ? (x - low) / (high - low) : Math.Clamp(x, 0, 1);
+
+        switch (range)
+        {
+            case CubeRange.Normalized:
+                return (rgb - new Vector3(bounds.Low)) / (bounds.High - bounds.Low);
+            case CubeRange.Logarithmic:
+                var low = Log(bounds.Low);
+                return (new Vector3(Log(rgb.X), Log(rgb.Y), Log(rgb.Z)) - new Vector3(low)) / (Log(bounds.High) - low);
+            case CubeRange.PerChannel:
+                return new Vector3(Normalize(rgb.X, bounds.Min.X, bounds.Max.X),
+                    Normalize(rgb.Y, bounds.Min.Y, bounds.Max.Y), Normalize(rgb.Z, bounds.Min.Z, bounds.Max.Z));
+            case CubeRange.Clamp:
+                return Vector3.Clamp(rgb, Vector3.Zero, Vector3.One);
+            case CubeRange.Reinhard:
+                rgb = Vector3.Max(rgb, Vector3.Zero);
+                return rgb / (Vector3.One + rgb);
+            default:
+                return rgb;
+        }
+    }
+
+    public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default, bool highlight = false)
     {
         Plotted = 0;
         Array.Clear(Pixels);
@@ -97,26 +140,9 @@ public sealed class LutCubeRenderer
         var baseRadius = Math.Clamp(radius, 1, 10);
         for (var i = 0; i < Count; i++)
         {
-            var rgb = output ? _nodes[i].Output : _nodes[i].Input;
-            if (output)
-            {
-                switch (range)
-                {
-                    case CubeRange.Normalized:
-                        rgb = (rgb - new Vector3(bounds.Low)) / (bounds.High - bounds.Low);
-                        break;
-                    case CubeRange.Clamp:
-                        rgb = Vector3.Clamp(rgb, Vector3.Zero, Vector3.One);
-                        break;
-                    case CubeRange.Reinhard:
-                        rgb = Vector3.Max(rgb, Vector3.Zero);
-                        rgb /= Vector3.One + rgb;
-                        break;
-                    case CubeRange.Hide:
-                        if (Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) != rgb) continue;
-                        break;
-                }
-            }
+            var outside = Outside(_nodes[i].Output);
+            if (output && range == CubeRange.Hide && outside) continue;
+            var rgb = output ? Map(_nodes[i].Output, range, bounds) : _nodes[i].Input;
             Plotted++;
             var p = Project(rgb, projection, out var sizeFactor);
             radius = Math.Clamp((int)MathF.Round(baseRadius * sizeFactor), 1, 20);
@@ -130,6 +156,10 @@ public sealed class LutCubeRenderer
             // The inspector always reads the unmodified node.
             var c = Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) * 255 + new Vector3(.5f);
             var color = unchecked((int)0xff000000) | ((int)c.X << 16) | ((int)c.Y << 8) | (int)c.Z;
+            if (highlight)
+            {
+                color = unchecked((int)(outside ? 0xffffa52b : 0xff59616e));
+            }
             for (var y = Math.Max(0, cy - radius); y <= Math.Min(Side - 1, cy + radius); y++)
             for (var x = Math.Max(0, cx - radius); x <= Math.Min(Side - 1, cx + radius); x++)
             {

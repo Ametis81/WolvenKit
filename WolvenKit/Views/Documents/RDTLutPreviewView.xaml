@@ -51,13 +51,29 @@
                         <ComboBoxItem Content="Clamp"/>
                         <ComboBoxItem Content="Reinhard"/>
                         <ComboBoxItem Content="Hide out-of-range"/>
+                        <ComboBoxItem Content="Logarithmic" ToolTip="Signed log(1 + |x|) using a common RGB scale"/>
+                        <ComboBoxItem Content="Per-channel" ToolTip="Stretch each channel independently. This changes relative channel balance."/>
                     </ComboBox>
+                    <CheckBox x:Name="Highlight" Content="Highlight outside 0–1" Margin="0,10,0,0"
+                              ToolTip="Orange marks entries with raw LUT outputs below zero or above one. Gray marks the rest."/>
+                    <CheckBox x:Name="Neutral" Content="Neutral axis" Margin="0,6,0,0"
+                              ToolTip="White line traces equal RGB inputs from black to white through the selected plot."/>
                     <CheckBox x:Name="ShowFrame" IsChecked="True" Content="RGB frame and axes" Margin="0,10,0,0"/>
                     <TextBlock Margin="0,18,0,4" Text="{Binding Value, ElementName=Density, StringFormat='Grid   {0:0}³'}"/>
                     <Slider x:Name="Density" Minimum="2" Maximum="48" Value="32" IsSnapToTickEnabled="True"/>
                     <TextBlock Margin="0,16,0,4" Text="{Binding Value, ElementName=Radius, StringFormat='Point radius   {0:0}'}"/>
                     <Slider x:Name="Radius" Minimum="1" Maximum="6" Value="3" IsSnapToTickEnabled="True"/>
                     <Button Margin="0,18,0,12" Content="Reset camera" Click="ResetCamera"/>
+                    <Expander Header="RGB histogram" IsExpanded="True" Margin="0,0,0,10">
+                        <StackPanel>
+                            <Viewbox Margin="0,6,0,0">
+                                <Canvas x:Name="HistogramPlot" Width="192" Height="90" Background="#17191D"
+                                        MouseMove="InspectHistogram" MouseLeave="LeaveHistogram"/>
+                            </Viewbox>
+                            <TextBlock x:Name="HistogramScale" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="HistogramInfo" TextWrapping="Wrap" MinHeight="32"/>
+                        </StackPanel>
+                    </Expander>
                     <TextBlock x:Name="CubeStats" TextWrapping="Wrap"/>
                     <TextBlock Margin="0,10,0,0" Opacity=".75" TextWrapping="Wrap"
                         Text="The frame spans 0–1. Normalized scales all channels together. Statistics and hover values always use raw data."/>
@@ -140,6 +156,8 @@
                         MouseUp="CubeUp" Cursor="Hand">
                     <Canvas x:Name="FrameLines" IsHitTestVisible="False"/>
                     <Image x:Name="Dots" Width="900" Height="900" IsHitTestVisible="False"/>
+                    <Path x:Name="NeutralOutline" Stroke="Black" StrokeThickness="6" IsHitTestVisible="False"/>
+                    <Path x:Name="NeutralLine" Stroke="White" StrokeThickness="3" IsHitTestVisible="False"/>
                 </Canvas>
             </Viewbox>
         </DockPanel>

@@ -53,6 +53,8 @@ public partial class RDTLutPreviewView : UserControl
         FieldOfView.ValueChanged += (_, _) => DrawCube();
         Plot.SelectionChanged += (_, _) => FitCube();
         RangeChoice.SelectionChanged += (_, _) => FitCube();
+        Highlight.Click += (_, _) => DrawCube();
+        Neutral.Click += (_, _) => DrawCube();
         ShowFrame.Click += (_, _) => DrawCube();
         ToneChoice.SelectionChanged += (_, _) =>
         {
