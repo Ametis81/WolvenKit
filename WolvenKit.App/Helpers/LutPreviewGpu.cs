@@ -27,11 +27,21 @@ public sealed class LutPreviewGpu : IDisposable
         StructuredBuffer<uint> imageData : register(t0);
         StructuredBuffer<float3> colors : register(t1);
         RWStructuredBuffer<uint> outputData : register(u0);
-        cbuffer Settings : register(b0) { float gain; float strength; uint side; uint count; };
+        cbuffer Settings : register(b0) { float gain; float strength; uint side; uint count; uint mode; uint encoding; };
         float decode(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+        float logC3(float x) {
+            return x > 0.010591 ? 0.247190 * log10(5.555556*x + 0.052272) + 0.385537 : 5.367655*x + 0.092809;
+        }
+        float srgb(float v) { return v <= 0.0031308 ? 12.92*v : 1.055*pow(v,1.0/2.4)-0.055; }
+        float blendChannel(float v, float m) {
+            if (strength == 0) return srgb(v);
+            if (encoding == 1) return lerp(srgb(v),m,strength);
+            if (encoding == 2) return pow(max(0.0,lerp(pow(srgb(v),2.2),m,strength)),1.0/2.2);
+            return srgb(lerp(v,m,strength));
+        }
         uint encode(float v) {
             v = saturate(v);
-            return (uint)round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1.0/2.4) - 0.055));
+            return (uint)round(255 * v);
         }
         uint packRGB(float3 c) { return (encode(c.x)<<16) | (encode(c.y)<<8) | encode(c.z); }
         float3 plane(uint i, float2 t) {
@@ -44,22 +54,29 @@ public sealed class LutPreviewGpu : IDisposable
             if (k >= count) return;
             uint rgb = imageData[k];
             float3 s = float3((rgb>>16)&255, (rgb>>8)&255, rgb&255) / 255.0;
-            float3 c = abs(gain) * float3(decode(s.x),decode(s.y),decode(s.z));
-            float3 p = saturate(gain < 0 ? (log10(clamp(c,0.001,100.0))+3.0)/5.0 : c) * (side-1);
+            float3 c = gain * (mode == 4 ? s : float3(decode(s.x),decode(s.y),decode(s.z)));
+            float3 coords = c;
+            if (mode == 1) coords = (log10(clamp(c,0.001,100.0))+3.0)/5.0;
+            if (mode == 2) coords = s * gain;
+            if (mode == 3 || mode == 4) coords = float3(logC3(c.x),logC3(c.y),logC3(c.z));
+            float3 p = saturate(coords) * (side-1);
             uint3 q = min((uint3)p, side-2u);
             float3 t = p-q;
             uint i = q.x + side*(q.y + side*q.z);
             float3 mapped = lerp(plane(i,t.xy),plane(i+side*side,t.xy),t.z);
-            outputData[k] = packRGB(c);
-            outputData[count+k] = packRGB(lerp(c,mapped,strength));
+            outputData[k] = packRGB(float3(srgb(c.x),srgb(c.y),srgb(c.z)));
+            outputData[count+k] = packRGB(float3(blendChannel(c.x,mapped.x),
+                blendChannel(c.y,mapped.y),blendChannel(c.z,mapped.z)));
         }
         """;
 
-    [StructLayout(LayoutKind.Sequential)]
+    [StructLayout(LayoutKind.Sequential, Size = 32)]
     private struct Settings
     {
         public float Gain, Strength;
         public int Side, Count;
+        public LutInput Mode;
+        public LutOutput Encoding;
     }
 
     private ShaderResourceView Upload<T>(T[] data, int stride) where T : struct
@@ -70,7 +87,7 @@ public sealed class LutPreviewGpu : IDisposable
         return new ShaderResourceView(_device, buffer);
     }
 
-    public (int[] Before, int[] After) Render(int[] pixels, ColorLut3D lut, float ev, float strength, bool log)
+    public (int[] Before, int[] After) Render(int[] pixels, ColorLut3D lut, float ev, float strength, LutInput mode, LutOutput output)
     {
         if (_device == null)
         {
@@ -78,7 +95,7 @@ public sealed class LutPreviewGpu : IDisposable
             _context = _device.ImmediateContext;
             using var code = ShaderBytecode.Compile(Source, "main", "cs_5_0", ShaderFlags.OptimizationLevel3);
             _shader = new ComputeShader(_device, code);
-            _parameters = new Buffer(_device, 16, ResourceUsage.Default, BindFlags.ConstantBuffer,
+            _parameters = new Buffer(_device, 32, ResourceUsage.Default, BindFlags.ConstantBuffer,
                 CpuAccessFlags.None, ResourceOptionFlags.None, 0);
             _context.ComputeShader.Set(_shader);
             _context.ComputeShader.SetConstantBuffer(0, _parameters);
@@ -111,8 +128,7 @@ public sealed class LutPreviewGpu : IDisposable
             _pixels = pixels;
         }
 
-        // Exposure gain is always positive, so the sign can select the log shaper.
-        var settings = new Settings { Gain = MathF.Pow(2, ev) * (log ? -1 : 1),
+        var settings = new Settings { Gain = MathF.Pow(2, ev), Mode = mode, Encoding = output,
             Strength = strength, Side = lut.Size, Count = pixels.Length };
         context.UpdateSubresource(ref settings, _parameters);
         context.Dispatch((pixels.Length + 255) / 256, 1, 1);

@@ -62,6 +62,7 @@ public partial class RDTLutPreviewView : UserControl
         };
         DataContextChanged += (_, _) => InitializePreview();
         SourceChoice.SelectionChanged += (_, _) => SelectReference();
+        OutputChoice.SelectionChanged += (_, _) => Refresh();
         EncodingChoice.SelectionChanged += (_, _) => Refresh();
         Exposure.ValueChanged += (_, _) => Refresh();
         Intensity.ValueChanged += (_, _) => Refresh();
@@ -155,13 +156,18 @@ public partial class RDTLutPreviewView : UserControl
             image.BeginInit();
             image.StreamSource = stream;
             image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            // Keep UHD and DCI 4K intact. Bound square images and D3D11 dispatch size.
+            var edge = LoadSize.SelectedIndex == 0 ? 4096 : 1600;
+            var scale = Math.Min(1d, Math.Min((double)edge / Math.Max(width, height),
+                Math.Sqrt(4096d * 2304 / ((double)width * height))));
             if (width >= height)
             {
-                image.DecodePixelWidth = Math.Min(width, 1600);
+                image.DecodePixelWidth = Math.Max(1, (int)(width * scale));
             }
             else
             {
-                image.DecodePixelHeight = Math.Min(height, 1600);
+                image.DecodePixelHeight = Math.Max(1, (int)(height * scale));
             }
             image.EndInit();
             var source = new FormatConvertedBitmap(image, PixelFormats.Bgr32, null, 0);
@@ -220,7 +226,8 @@ public partial class RDTLutPreviewView : UserControl
         var useGpu = Acceleration.IsChecked == true && !_failed;
         var ev = (float)Exposure.Value;
         var strength = (float)Intensity.Value / 100;
-        var log = EncodingChoice.SelectedIndex == 1;
+        var mode = (LutInput)EncodingChoice.SelectedIndex;
+        var output = (LutOutput)OutputChoice.SelectedIndex;
         try
         {
             var result = await Task.Run(() =>
@@ -230,7 +237,7 @@ public partial class RDTLutPreviewView : UserControl
                     try
                     {
                         _gpu ??= new LutPreviewGpu();
-                        return _gpu.Render(source.Pixels, lut, ev, strength, log);
+                        return _gpu.Render(source.Pixels, lut, ev, strength, mode, output);
                     }
                     catch (Exception ex)
                     {
@@ -240,7 +247,7 @@ public partial class RDTLutPreviewView : UserControl
                         _gpu = null;
                     }
                 }
-                return LutPreviewRenderer.Render(source.Pixels, lut, ev, strength, log, token);
+                return LutPreviewRenderer.Render(source.Pixels, lut, ev, strength, mode, output, token);
             }, token);
             token.ThrowIfCancellationRequested();
             if (source != _reference || _lut != lut)
@@ -335,6 +342,7 @@ public partial class RDTLutPreviewView : UserControl
         Exposure.SetCurrentValue(Slider.ValueProperty, 0d);
         Intensity.SetCurrentValue(Slider.ValueProperty, 100d);
         Split.SetCurrentValue(Slider.ValueProperty, .5d);
+        OutputChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, 0);
         EncodingChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, 0);
     }
 

@@ -6,6 +6,10 @@ using WolvenKit.RED4.CR2W;
 
 namespace WolvenKit.App.Helpers;
 
+// Numeric values are shared with the compute shader and the preview selectors.
+public enum LutInput { SrgbToLinear, SrgbToLog, Direct, SrgbToLogC3, LinearToLogC3 }
+public enum LutOutput { Srgb, Direct, Gamma22 }
+
 public static class LutPreviewRenderer
 {
     private static readonly float[] s_linear = CreateLinearTable();
@@ -21,22 +25,58 @@ public static class LutPreviewRenderer
         return result;
     }
 
-    private static int Encode(float c)
-    {
-        c = Math.Clamp(c, 0f, 1f);
-        return (int)MathF.Round(255 * (c <= .0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1f / 2.4f) - .055f));
-    }
+    private static float Srgb(float c) =>
+        c <= .0031308f ? 12.92f * c : 1.055f * MathF.Pow(c, 1f / 2.4f) - .055f;
 
     private static float Log(float x) => (MathF.Log10(Math.Clamp(x, .001f, 100f)) + 3) / 5;
-    private static int Pack(Vector3 c) => (Encode(c.X) << 16) | (Encode(c.Y) << 8) | Encode(c.Z);
 
-    // Bgr32 pixels. Exposure is common to both sides. Blend in linear RGB before clipping to SDR.
+    // ARRI LogC3, SUP 3.x, EI 800, linear scene exposure. No gamut conversion.
+    private static float LogC3(float x) => x > .010591f
+        ? .247190f * MathF.Log10(5.555556f * x + .052272f) + .385537f
+        : 5.367655f * x + .092809f;
+
+    private static int Byte(float x) => (int)MathF.Round(Math.Clamp(x, 0f, 1f) * 255);
+    private static int Pack(Vector3 c) => (Byte(c.X) << 16) | (Byte(c.Y) << 8) | Byte(c.Z);
+
+    private static float Blend(float original, float mapped, float strength, LutOutput output)
+    {
+        // Convert the reference to the selected LUT output domain before blending.
+        if (strength == 0) return Srgb(original);
+        if (output == LutOutput.Direct) return float.Lerp(Srgb(original), mapped, strength);
+        if (output == LutOutput.Gamma22)
+        {
+            var mixed = float.Lerp(MathF.Pow(Srgb(original), 2.2f), mapped, strength);
+            return MathF.Pow(Math.Max(0, mixed), 1f / 2.2f);
+        }
+        return Srgb(float.Lerp(original, mapped, strength));
+    }
+
     public static (int[] Before, int[] After) Render(int[] pixels, ColorLut3D lut, float ev, float strength,
-        bool log, CancellationToken token)
+        bool log, CancellationToken token) => Render(pixels, lut, ev, strength,
+            log ? LutInput.SrgbToLog : LutInput.SrgbToLinear, LutOutput.Srgb, token);
+
+    public static (int[] Before, int[] After) Render(int[] pixels, ColorLut3D lut, float ev, float strength,
+        LutInput mode, LutOutput output, CancellationToken token)
     {
         var before = new int[pixels.Length];
         var after = new int[pixels.Length];
         var gain = MathF.Pow(2, ev);
+        var reference = new float[256];
+        var coordinates = new float[256];
+        for (var j = 0; j < 256; j++)
+        {
+            var raw = j / 255f;
+            var c = (mode == LutInput.LinearToLogC3 ? raw : s_linear[j]) * gain;
+            reference[j] = c;
+            coordinates[j] = mode switch
+            {
+                LutInput.Direct => raw * gain,
+                LutInput.SrgbToLog => Log(c),
+                LutInput.SrgbToLogC3 or LutInput.LinearToLogC3 => LogC3(c),
+                LutInput.SrgbToLinear => c,
+                _ => throw new ArgumentOutOfRangeException(nameof(mode))
+            };
+        }
         Parallel.For(0, (pixels.Length + 4095) / 4096, new ParallelOptions
         {
             CancellationToken = token,
@@ -47,10 +87,13 @@ public static class LutPreviewRenderer
             for (var i = block * 4096; i < end; i++)
             {
                 var p = pixels[i];
-                var c = new Vector3(s_linear[(p >> 16) & 255], s_linear[(p >> 8) & 255], s_linear[p & 255]) * gain;
-                before[i] = Pack(c);
-                var input = log ? new Vector3(Log(c.X), Log(c.Y), Log(c.Z)) : c;
-                after[i] = Pack(Vector3.Lerp(c, lut.Sample(input), strength));
+                var r = (p >> 16) & 255;
+                var g = (p >> 8) & 255;
+                var b = p & 255;
+                var mapped = lut.Sample(new Vector3(coordinates[r], coordinates[g], coordinates[b]));
+                before[i] = Pack(new Vector3(Srgb(reference[r]), Srgb(reference[g]), Srgb(reference[b])));
+                after[i] = Pack(new Vector3(Blend(reference[r], mapped.X, strength, output),
+                    Blend(reference[g], mapped.Y, strength, output), Blend(reference[b], mapped.Z, strength, output)));
             }
         });
         return (before, after);
