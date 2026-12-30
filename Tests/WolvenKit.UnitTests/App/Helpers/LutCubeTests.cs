@@ -227,4 +227,31 @@ public class LutCubeTests
         Assert.Equal(6, grouped.Matches(Vector3.Zero));
         Assert.Equal(data[0], lut.Samples[0].X);
     }
+
+    [Fact]
+    public void PaletteSeparatesStepsFromSmoothAndClippedVolumes()
+    {
+        LutCubeRenderer.PaletteReport Analyze(Func<int, float> level)
+        {
+            var data = new float[4 * 64];
+            for (var i = 0; i < 64; i++)
+            for (var channel = 0; channel < 3; channel++)
+                data[4 * i + channel] = level((i >> (channel * 2)) & 3);
+            var lut = ColorLut3D.FromPixels(4, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan()));
+            return new LutCubeRenderer(lut, 2, 16).AnalyzePalette();
+        }
+
+        var smooth = Analyze(i => i / 3f);
+        Assert.Equal(144, smooth.Edges);
+        Assert.False(smooth.Stepped);
+        Assert.False(Analyze(_ => 1f).Stepped);
+        var steps = Analyze(i => i == 3 ? .8f : .2f);
+        Assert.True(steps.Stepped);
+        Assert.True(steps.Limited);
+        Assert.Equal(8, steps.Colors.Length);
+        Assert.Equal(27, steps.Colors[0].Value);
+        Assert.Equal((2, 2, 2), (steps.Red, steps.Green, steps.Blue));
+        Assert.Equal(96, steps.Flat);
+        Assert.Equal(48, steps.Jumps);
+    }
 }

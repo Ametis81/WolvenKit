@@ -90,6 +90,19 @@
                                 ToolTip="Ideal equal RGB values with the same plot scaling"/>
                         </StackPanel>
                     </Expander>
+                    <Expander x:Name="PalettePanel" Header="Output palette" Expanded="OpenPalette" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock x:Name="PaletteStats" TextWrapping="Wrap" Margin="0,5"/>
+                            <TextBlock Text="Most frequent first · RGB clipped to 0–1 for display" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                            <UniformGrid x:Name="Swatches" Columns="10"/>
+                            <DockPanel Margin="0,5">
+                                <Button x:Name="PrevPalette" Content="‹" Width="30" Click="ChangePage" ToolTip="Previous colors"/>
+                                <Button x:Name="NextPalette" DockPanel.Dock="Right" Content="›" Width="30" Click="ChangePage" ToolTip="Next colors"/>
+                                <TextBlock x:Name="PageInfo" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="Hover for grouped RGB and input count." TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Expander>
                     <Expander Header="RGB curves" IsExpanded="True" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock x:Name="CurveScale" TextWrapping="Wrap" Margin="0,5"/>

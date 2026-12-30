@@ -13,6 +13,56 @@ namespace WolvenKit.Views.Documents;
 public partial class RDTLutPreviewView
 {
     private const int Side = 900;
+    private const int PageSize = 150;
+    private LutCubeRenderer.PaletteReport _palette;
+    private int _page;
+
+    private void OpenPalette(object sender, RoutedEventArgs e)
+    {
+        if (_cube == null || _palette != null) return;
+        var report = _palette = _cube.AnalyzePalette();
+        var flat = report.Edges == 0 ? "n/a" : $"{(double)report.Flat / report.Edges:P1}";
+        var limited = report.Limited ? "Limited palette (≤256)" : "More than 256 colors";
+        var quantized = report.Limited && report.Stepped ? "Likely palette quantization" : limited;
+        var stepped = report.Stepped ? "Possible posterization" : "No strong step pattern";
+        SetText(PaletteStats, $"Levels  R {report.Red:N0}  G {report.Green:N0}  B {report.Blue:N0}\n" +
+            $"{quantized}\n{stepped}\nFlat edges  {flat}\nJumps ≥ 0.05  {report.Jumps:N0}");
+        PaletteStats.SetCurrentValue(ToolTipProperty, "Palette uses the selected precision. Raw RGB neighbors along all three axes are compared " +
+            "excluding black and white clipping plateaus. Possible posterization means at least half are flat " +
+            "(within 0.00001) and at least one channel jumps by 0.05 or more. A heuristic, before interpolation.");
+        _page = 0;
+        ShowPalettePage();
+    }
+
+    private void ChangePage(object sender, RoutedEventArgs e)
+    {
+        if (_palette == null) return;
+        _page = Math.Clamp(_page + (sender == NextPalette ? 1 : -1), 0, (_palette.Colors.Length - 1) / PageSize);
+        ShowPalettePage();
+    }
+
+    private void ShowPalettePage()
+    {
+        Swatches.Children.Clear();
+        var colors = _palette.Colors;
+        var end = Math.Min((_page + 1) * PageSize, colors.Length);
+        static byte ByteValue(float x) => (byte)MathF.Round(Math.Clamp(x, 0, 1) * 255);
+        for (var i = _page * PageSize; i < end; i++)
+        {
+            var (rgb, count) = colors[i];
+            var brush = new SolidColorBrush(Color.FromRgb(ByteValue(rgb.X), ByteValue(rgb.Y), ByteValue(rgb.Z)));
+            brush.Freeze();
+            Swatches.Children.Add(new Border
+            {
+                Height = 15, Margin = new Thickness(.5), Background = brush,
+                ToolTip = $"RGB  {rgb.X:G9}  {rgb.Y:G9}  {rgb.Z:G9}\n{count:N0} inputs ({(double)count / _cube.Analyzed:P3})"
+            });
+        }
+        PrevPalette.SetCurrentValue(IsEnabledProperty, _page > 0);
+        NextPalette.SetCurrentValue(IsEnabledProperty, end < colors.Length);
+        SetText(PageInfo, $"{_page + 1} / {(colors.Length + PageSize - 1) / PageSize}");
+    }
+
     private LutCubeRenderer _cube;
     private WriteableBitmap _bitmap;
     private Point _previous;
@@ -169,6 +219,8 @@ public partial class RDTLutPreviewView
     private void ClearCube()
     {
         _cube = null;
+        _palette = null;
+        Swatches.Children.Clear();
         _histogram = null;
         HistogramPlot.Children.Clear();
         Curves.Children.Clear();
@@ -197,6 +249,8 @@ public partial class RDTLutPreviewView
         }
         var digits = PrecisionChoice.SelectedIndex switch { 1 => 6, 2 => 4, 3 => 2, _ => -1 };
         _cube = new LutCubeRenderer(_lut, (int)Density.Value, Side, digits);
+        _palette = null;
+        if (PalettePanel.IsExpanded) OpenPalette(PalettePanel, null);
         var scope = _cube.Analyzed == _lut.Samples.Length ? "total" : "sampled";
         SetText(UniqueInfo, $"{_cube.Unique:N0} unique colors\n{_cube.Analyzed:N0} {scope} entries");
         SetText(HeatKey, $"Blue = 1 input. Yellow = peak ({_cube.Peak:N0}). Log scale.");

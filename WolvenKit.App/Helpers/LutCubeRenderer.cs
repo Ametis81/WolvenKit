@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Numerics;
 using WolvenKit.RED4.CR2W;
@@ -49,6 +50,52 @@ public sealed class LutCubeRenderer
     private readonly int[] _heat;
     private readonly int _digits;
     public int Unique => _counts.Count;
+    public sealed record PaletteReport(KeyValuePair<Vector3, int>[] Colors, int Red, int Green, int Blue,
+        int Edges, int Flat, int Jumps)
+    {
+        public bool Limited => Colors.Length <= 256;
+        public bool Stepped => Edges > 0 && Flat >= Edges * .5 && Jumps > 0;
+    }
+
+    private readonly ColorLut3D _source;
+    private readonly int _grid;
+
+    // Grouping changes the palette, but never the raw edge diagnostics.
+    public PaletteReport AnalyzePalette()
+    {
+        var colors = _counts.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key.X)
+            .ThenBy(pair => pair.Key.Y).ThenBy(pair => pair.Key.Z).ToArray();
+        var full = _source.Size <= MaxGrid;
+        var n = full ? _source.Size : _grid;
+        Vector3 At(int i) => full ? _source.Samples[i] : _nodes[i].Output;
+        var edges = 0;
+        var flat = 0;
+        var jumps = 0;
+
+        static float Max(Vector3 v) => Math.Max(v.X, Math.Max(v.Y, v.Z));
+        void Compare(Vector3 a, Vector3 b)
+        {
+            // Ignore plateaus pinned entirely to the black or white clipping boundary.
+            if ((Max(Vector3.Max(a, b)) <= Tolerance) ||
+                (-Max(-Vector3.Min(a, b)) >= 1 - Tolerance)) return;
+            edges++;
+            var delta = Max(Vector3.Abs(a - b));
+            if (delta <= Tolerance) flat++;
+            if (delta >= .05f) jumps++;
+        }
+
+        for (var i = 0; i < Analyzed; i++)
+        {
+            var v = At(i);
+            if (i % n != 0) Compare(v, At(i - 1));
+            if (i / n % n != 0) Compare(v, At(i - n));
+            if (i >= n * n) Compare(v, At(i - n * n));
+        }
+
+        int Levels(int channel) => colors.Select(pair => pair.Key[channel]).Distinct().Count();
+        return new(colors, Levels(0), Levels(1), Levels(2), edges, flat, jumps);
+    }
+
     public int Analyzed { get; }
     public int Peak { get; }
     public int Matches(Vector3 output) => _counts.GetValueOrDefault(Key(output));
@@ -63,6 +110,8 @@ public sealed class LutCubeRenderer
         _hits = new int[Pixels.Length];
         _depth = new float[Pixels.Length];
         var n = Math.Clamp(density, 2, Math.Min(MaxGrid, lut.Size));
+        _source = lut;
+        _grid = n;
         _nodes = new Node[n * n * n];
         var last = lut.Size - 1;
         int Index(int i) => (int)Math.Round(i * (double)last / (n - 1));
