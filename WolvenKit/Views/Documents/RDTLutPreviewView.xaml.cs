@@ -54,6 +54,7 @@ public partial class RDTLutPreviewView : UserControl
         Plot.SelectionChanged += (_, _) => FitCube();
         RangeChoice.SelectionChanged += (_, _) => FitCube();
         ReferenceAxis.Click += (_, _) => DrawCube();
+        PrecisionChoice.SelectionChanged += (_, _) => RebuildCube();
         Highlight.SelectionChanged += (_, _) => DrawCube();
         Neutral.Click += (_, _) => DrawCube();
         ShowFrame.Click += (_, _) => DrawCube();
@@ -146,17 +147,16 @@ public partial class RDTLutPreviewView : UserControl
             SourceChoice.SetCurrentValue(ComboBox.SelectedIndexProperty, s_choice);
             _lut = ColorLut3D.FromTexture(texture);
             _bounds = CubeBounds.Measure(_lut);
-            if (_bounds.Outside > 0)
+            if (_bounds.Outside > 0 || _bounds.NearBoundary > 0)
             {
                 var total = _lut.Samples.Length;
-                var range = _bounds.Low < 0
-                    ? (_bounds.High > 1 ? "below 0 or above 1" : "below 0")
-                    : "above 1";
+                SetText(RangeTitle, _bounds.Outside > 0 ? "LUT outside 0–1" : "Near range limits");
                 SetText(RangeDetails, $"{_bounds.Outside:N0} of {total:N0} entries ({(double)_bounds.Outside / total:P1}) " +
-                    $"have RGB values {range}. These can be valid in HDR but may clip in SDR.");
+                    $"exceed 0–1 by more than 0.00001. {_bounds.NearBoundary:N0} within tolerance excluded." +
+                    (_bounds.Outside > 0 ? " HDR values may clip in SDR." : ""));
                 RangeWarning.SetCurrentValue(VisibilityProperty, Visibility.Visible);
             }
-            Density.SetCurrentValue(Slider.MaximumProperty, (double)Math.Min(48, _lut.Size));
+            Density.SetCurrentValue(Slider.MaximumProperty, (double)Math.Min(LutCubeRenderer.MaxGrid, _lut.Size));
             RebuildCube();
             SelectReference();
         }

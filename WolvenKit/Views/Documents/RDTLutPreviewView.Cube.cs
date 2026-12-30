@@ -195,7 +195,11 @@ public partial class RDTLutPreviewView
             DrawHistogram();
             DrawCurves();
         }
-        _cube = new LutCubeRenderer(_lut, (int)Density.Value, Side);
+        var digits = PrecisionChoice.SelectedIndex switch { 1 => 6, 2 => 4, 3 => 2, _ => -1 };
+        _cube = new LutCubeRenderer(_lut, (int)Density.Value, Side, digits);
+        var scope = _cube.Analyzed == _lut.Samples.Length ? "total" : "sampled";
+        SetText(UniqueInfo, $"{_cube.Unique:N0} unique colors\n{_cube.Analyzed:N0} {scope} entries");
+        SetText(HeatKey, $"Blue = 1 input. Yellow = peak ({_cube.Peak:N0}). Log scale.");
         _bitmap ??= new WriteableBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32, null);
         Dots.SetCurrentValue(Image.SourceProperty, _bitmap);
         DrawCube();
@@ -228,10 +232,12 @@ public partial class RDTLutPreviewView
         Highlight.SetCurrentValue(IsEnabledProperty, !hidden);
         var channels = !hidden && Highlight.SelectedIndex == 2;
         ChannelKey.SetCurrentValue(VisibilityProperty, channels ? Visibility.Visible : Visibility.Collapsed);
-        _cube.Draw(projection, output, (int)Radius.Value, range, bounds, !hidden && Highlight.SelectedIndex > 0, channels);
+        var heat = !hidden && Highlight.SelectedIndex == 3;
+        HeatKey.SetCurrentValue(VisibilityProperty, heat ? Visibility.Visible : Visibility.Collapsed);
+        _cube.Draw(projection, output, (int)Radius.Value, range, bounds, !hidden && Highlight.SelectedIndex > 0, channels, heat);
         DrawNeutral(projection, output, range);
         _bitmap.WritePixels(new Int32Rect(0, 0, Side, Side), _cube.Pixels, Side * 4, 0);
-        static string Triplet(Vector3 c) => $"{c.X:0.###}  {c.Y:0.###}  {c.Z:0.###}";
+        static string Triplet(Vector3 c) => $"{c.X:G5}  {c.Y:G5}  {c.Z:G5}";
         SetText(CubeStats, $"{_cube.Plotted:N0} points  ·  {_magnification:P0}\n\nLUT output · RGB\n" +
             $"Min  {Triplet(bounds.Min)}\nMax  {Triplet(bounds.Max)}");
         HideInspector();
@@ -330,7 +336,7 @@ public partial class RDTLutPreviewView
             return;
         }
         SetText(CubeReadout, $"Input  {Rgb(node.Input)}     Output  {Rgb(node.Output)}");
-        SetText(PointInfo, $"In   {Rgb(node.Input)}\nOut  {Rgb(node.Output)}");
+        SetText(PointInfo, $"In   {Rgb(node.Input)}\nOut  {Rgb(node.Output)}\nMatching inputs  {_cube.Matches(node.Output):N0} / {_cube.Analyzed:N0}");
         PointCard.SetCurrentValue(VisibilityProperty, Visibility.Visible);
         PointCard.Measure(new Size(Side, Side));
         var size = PointCard.DesiredSize;

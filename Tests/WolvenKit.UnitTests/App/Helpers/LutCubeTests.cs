@@ -190,4 +190,41 @@ public class LutCubeTests
         var lut = ColorLut3D.FromPixels(2, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan()));
         Assert.Equal(new Vector3(1, 2, 4), LutCubeRenderer.SampleNeutral(lut, .5f));
     }
+
+    [Fact]
+    public void FullPaletteCountsAreIndependentOfPlotGrid()
+    {
+        var data = new float[64 * 64 * 64 * 4];
+        for (var i = 0; i < data.Length / 4; i++) data[i * 4] = (i % 212) / 211f;
+        var lut = ColorLut3D.FromPixels(64, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan()));
+        foreach (var n in new[] { 32, 64 })
+        {
+            var cube = new LutCubeRenderer(lut, n, 16);
+            Assert.Equal(n * n * n, cube.Count);
+            Assert.Equal(262144, cube.Analyzed);
+            Assert.Equal(212, cube.Unique);
+            Assert.Equal(1237, cube.Matches(Vector3.Zero));
+            cube.Draw(Matrix4x4.Identity, true, 1, heat: true);
+            Assert.Equal(0xffffdf00u, unchecked((uint)cube.Pixels[0]));
+        }
+    }
+
+    [Fact]
+    public void PrecisionGroupsOutputsWithoutChangingRawRangeChecks()
+    {
+        var data = new float[32];
+        data[0] = -.000002351f;
+        data[4] = 1.000003f;
+        data[8] = 1.001f;
+        var lut = ColorLut3D.FromPixels(2, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan()));
+        var bounds = CubeBounds.Measure(lut);
+        Assert.Equal(2, bounds.NearBoundary);
+        Assert.Equal(1, bounds.Outside);
+        Assert.False(LutCubeRenderer.Outside(lut.Samples[0]));
+        Assert.Equal(4, new LutCubeRenderer(lut, 2, 16).Unique);
+        var grouped = new LutCubeRenderer(lut, 2, 16, 2);
+        Assert.Equal(2, grouped.Unique);
+        Assert.Equal(6, grouped.Matches(Vector3.Zero));
+        Assert.Equal(data[0], lut.Samples[0].X);
+    }
 }

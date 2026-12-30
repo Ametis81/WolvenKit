@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using WolvenKit.RED4.CR2W;
 
@@ -8,18 +9,22 @@ public enum CubeRange { Normalized, Raw, Clamp, Reinhard, Hide, Logarithmic, Per
 
 public readonly record struct CubeBounds(Vector3 Min, Vector3 Max, int Outside)
 {
+    public int NearBoundary { get; init; }
+
     public static CubeBounds Measure(ColorLut3D lut)
     {
         var min = lut.Samples[0];
         var max = min;
         var outside = 0;
+        var near = 0;
         foreach (var v in lut.Samples)
         {
             min = Vector3.Min(min, v);
             max = Vector3.Max(max, v);
-            if (Vector3.Clamp(v, Vector3.Zero, Vector3.One) != v) outside++;
+            if (LutCubeRenderer.Outside(v)) outside++;
+            else if (Vector3.Clamp(v, Vector3.Zero, Vector3.One) != v) near++;
         }
-        return new(min, max, outside);
+        return new(min, max, outside) { NearBoundary = near };
     }
 
     public float Low => Math.Min(0, Math.Min(Min.X, Math.Min(Min.Y, Min.Z)));
@@ -38,13 +43,26 @@ public sealed class LutCubeRenderer
     public int Plotted { get; private set; }
     public int Count => _nodes.Length;
 
-    public LutCubeRenderer(ColorLut3D lut, int density, int side)
+    public const float Tolerance = 1e-5f;
+    public const int MaxGrid = 64;
+    private readonly Dictionary<Vector3, int> _counts = new();
+    private readonly int[] _heat;
+    private readonly int _digits;
+    public int Unique => _counts.Count;
+    public int Analyzed { get; }
+    public int Peak { get; }
+    public int Matches(Vector3 output) => _counts.GetValueOrDefault(Key(output));
+
+    private Vector3 Key(Vector3 v) => _digits < 0 ? v :
+        new(MathF.Round(v.X, _digits), MathF.Round(v.Y, _digits), MathF.Round(v.Z, _digits));
+
+    public LutCubeRenderer(ColorLut3D lut, int density, int side, int digits = -1)
     {
         Side = Math.Clamp(side, 1, 1200);
         Pixels = new int[Side * Side];
         _hits = new int[Pixels.Length];
         _depth = new float[Pixels.Length];
-        var n = Math.Clamp(density, 2, Math.Min(48, lut.Size));
+        var n = Math.Clamp(density, 2, Math.Min(MaxGrid, lut.Size));
         _nodes = new Node[n * n * n];
         var last = lut.Size - 1;
         int Index(int i) => (int)Math.Round(i * (double)last / (n - 1));
@@ -58,6 +76,24 @@ public sealed class LutCubeRenderer
             var z = Index(b);
             _nodes[k++] = new Node(new Vector3(x, y, z) / last,
                 lut.Samples[x + lut.Size * (y + lut.Size * z)]);
+        }
+
+        // Bound memory for exceptionally large volumes. The UI labels sampled statistics.
+        _digits = Math.Clamp(digits, -1, 6);
+        Analyzed = lut.Size <= MaxGrid ? lut.Samples.Length : Count;
+        for (var i = 0; i < Analyzed; i++)
+        {
+            var key = Key(lut.Size <= MaxGrid ? lut.Samples[i] : _nodes[i].Output);
+            var count = _counts.GetValueOrDefault(key) + 1;
+            _counts[key] = count;
+            Peak = Math.Max(Peak, count);
+        }
+        _heat = new int[Count];
+        var scale = Math.Log(Math.Max(2, Peak));
+        for (var i = 0; i < Count; i++)
+        {
+            var t = (int)(255 * Math.Log(Matches(_nodes[i].Output)) / scale);
+            _heat[i] = unchecked((int)0xff000000) | (t << 16) | ((96 + t / 2) << 8) | (255 - t);
         }
     }
 
@@ -103,7 +139,8 @@ public sealed class LutCubeRenderer
         return counts;
     }
 
-    public static bool Outside(Vector3 rgb) => Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) != rgb;
+    public static bool Outside(Vector3 rgb) => OutsideUnit(rgb.X) || OutsideUnit(rgb.Y) || OutsideUnit(rgb.Z);
+    private static bool OutsideUnit(float x) => x < -Tolerance || x > 1 + Tolerance;
 
     public static Vector3 Map(Vector3 rgb, CubeRange range, CubeBounds bounds)
     {
@@ -133,7 +170,6 @@ public sealed class LutCubeRenderer
 
     public static int ChannelColor(Vector3 raw)
     {
-        static bool OutsideUnit(float x) => x < 0 || x > 1;
         var mask = (OutsideUnit(raw.X) ? 0xff0000 : 0) |
                    (OutsideUnit(raw.Y) ? 0x00ff00 : 0) |
                    (OutsideUnit(raw.Z) ? 0x0000ff : 0);
@@ -143,7 +179,7 @@ public sealed class LutCubeRenderer
     public static Vector3 SampleNeutral(ColorLut3D lut, float input) =>
         lut.Sample(new Vector3(Math.Clamp(input, 0, 1)));
 
-    public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default, bool highlight = false, bool byChannel = false)
+    public void Draw(Matrix4x4 projection, bool output, int radius, CubeRange range = CubeRange.Raw, CubeBounds bounds = default, bool highlight = false, bool byChannel = false, bool heat = false)
     {
         Plotted = 0;
         Array.Clear(Pixels);
@@ -168,7 +204,8 @@ public sealed class LutCubeRenderer
             // The inspector always reads the unmodified node.
             var c = Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) * 255 + new Vector3(.5f);
             var color = unchecked((int)0xff000000) | ((int)c.X << 16) | ((int)c.Y << 8) | (int)c.Z;
-            if (highlight)
+            if (heat) color = _heat[i];
+            else if (highlight)
             {
                 color = byChannel ? ChannelColor(_nodes[i].Output) : unchecked((int)(outside ? 0xffffa52b : 0xff59616e));
             }
