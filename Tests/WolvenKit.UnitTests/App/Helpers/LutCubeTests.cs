@@ -254,4 +254,18 @@ public class LutCubeTests
         Assert.Equal(96, steps.Flat);
         Assert.Equal(48, steps.Jumps);
     }
+
+    [Fact]
+    public void GroupingUpdatesChannelLevelsBeforeOpeningPaletteEvenWhenColorCountIsStable()
+    {
+        var data = new float[32];
+        data[4] = .00002f;
+        data[5] = 1;
+        var lut = ColorLut3D.FromPixels(2, ETextureRawFormat.TRF_HDRFloat, MemoryMarshal.AsBytes(data.AsSpan()));
+        var exact = new LutCubeRenderer(lut, 2, 16);
+        var rounded = new LutCubeRenderer(lut, 2, 16, 4);
+        Assert.Equal(exact.Unique, rounded.Unique);
+        Assert.Equal((2, 2, 1), exact.ChannelLevels);
+        Assert.Equal((1, 2, 1), rounded.ChannelLevels);
+    }
 }

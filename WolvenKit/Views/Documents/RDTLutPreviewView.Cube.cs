@@ -25,8 +25,7 @@ public partial class RDTLutPreviewView
         var limited = report.Limited ? "Limited palette (≤256)" : "More than 256 colors";
         var quantized = report.Limited && report.Stepped ? "Likely palette quantization" : limited;
         var stepped = report.Stepped ? "Possible posterization" : "No strong step pattern";
-        SetText(PaletteStats, $"Levels  R {report.Red:N0}  G {report.Green:N0}  B {report.Blue:N0}\n" +
-            $"{quantized}\n{stepped}\nFlat edges  {flat}\nJumps ≥ 0.05  {report.Jumps:N0}");
+        SetText(PaletteStats, $"{quantized}\n{stepped}\nFlat edges  {flat}\nJumps ≥ 0.05  {report.Jumps:N0}");
         PaletteStats.SetCurrentValue(ToolTipProperty, "Palette uses the selected precision. Raw RGB neighbors along all three axes are compared " +
             "excluding black and white clipping plateaus. Possible posterization means at least half are flat " +
             "(within 0.00001) and at least one channel jumps by 0.05 or more. A heuristic, before interpolation.");
@@ -252,7 +251,9 @@ public partial class RDTLutPreviewView
         _palette = null;
         if (PalettePanel.IsExpanded) OpenPalette(PalettePanel, null);
         var scope = _cube.Analyzed == _lut.Samples.Length ? "total" : "sampled";
-        SetText(UniqueInfo, $"{_cube.Unique:N0} unique colors\n{_cube.Analyzed:N0} {scope} entries");
+        var (red, green, blue) = _cube.ChannelLevels;
+        SetText(UniqueInfo, $"Levels  R {red:N0}  G {green:N0}  B {blue:N0}\n" +
+            $"{_cube.Unique:N0} unique colors\n{_cube.Analyzed:N0} {scope} entries");
         SetText(HeatKey, $"Blue = 1 input. Yellow = peak ({_cube.Peak:N0}). Log scale.");
         _bitmap ??= new WriteableBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32, null);
         Dots.SetCurrentValue(Image.SourceProperty, _bitmap);

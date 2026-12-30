@@ -50,6 +50,8 @@ public sealed class LutCubeRenderer
     private readonly int[] _heat;
     private readonly int _digits;
     public int Unique => _counts.Count;
+    public (int Red, int Green, int Blue) ChannelLevels { get; }
+
     public sealed record PaletteReport(KeyValuePair<Vector3, int>[] Colors, int Red, int Green, int Blue,
         int Edges, int Flat, int Jumps)
     {
@@ -92,8 +94,7 @@ public sealed class LutCubeRenderer
             if (i >= n * n) Compare(v, At(i - n * n));
         }
 
-        int Levels(int channel) => colors.Select(pair => pair.Key[channel]).Distinct().Count();
-        return new(colors, Levels(0), Levels(1), Levels(2), edges, flat, jumps);
+        return new(colors, ChannelLevels.Red, ChannelLevels.Green, ChannelLevels.Blue, edges, flat, jumps);
     }
 
     public int Analyzed { get; }
@@ -137,6 +138,14 @@ public sealed class LutCubeRenderer
             _counts[key] = count;
             Peak = Math.Max(Peak, count);
         }
+        var levels = new HashSet<float>();
+        int CountLevels(int channel)
+        {
+            levels.Clear();
+            foreach (var rgb in _counts.Keys) levels.Add(rgb[channel]);
+            return levels.Count;
+        }
+        ChannelLevels = (CountLevels(0), CountLevels(1), CountLevels(2));
         _heat = new int[Count];
         var scale = Math.Log(Math.Max(2, Peak));
         for (var i = 0; i < Count; i++)
