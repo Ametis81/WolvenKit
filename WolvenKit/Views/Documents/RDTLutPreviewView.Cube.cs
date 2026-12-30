@@ -292,7 +292,13 @@ public partial class RDTLutPreviewView
         DrawNeutral(projection, output, range);
         _bitmap.WritePixels(new Int32Rect(0, 0, Side, Side), _cube.Pixels, Side * 4, 0);
         static string Triplet(Vector3 c) => $"{c.X:G5}  {c.Y:G5}  {c.Z:G5}";
-        SetText(CubeStats, $"{_cube.Plotted:N0} points  ·  {_magnification:P0}\n\nLUT output · RGB\n" +
+        var total = _lut.Samples.Length;
+        var sampled = _cube.Count;
+        var coverage = sampled == total ? "100%" : $"{100d * sampled / total:0.###}%";
+        var resolution = sampled == total ? "Full resolution" : "Sampled grid";
+        var filter = hidden ? $"\n{sampled - _cube.Plotted:N0} hidden · {_cube.Plotted:N0} plotted" : "";
+        SetText(CubeStats, $"{resolution} · {Density.Value:0}³\n{sampled:N0} / {total:N0} ({coverage}){filter}\n" +
+            $"Zoom {_magnification:P0}\n\nLUT output · RGB\n" +
             $"Min  {Triplet(bounds.Min)}\nMax  {Triplet(bounds.Max)}");
         HideInspector();
 
