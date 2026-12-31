@@ -1,69 +1,30 @@
 name: create-artifacts
-on:
-  workflow_dispatch:
-
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  desktop-win:
+  journal-live:
     runs-on: windows-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup .NET Core
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.x
-
-      - name: Publish with Dotnet
-        run: dotnet publish .\WolvenKit\WolvenKit.csproj -o .\publish -c Release  -p:DebugType=None -p:DebugSymbols=false
-
-      - name: create installer
-        run: ISCC /O".\outinstaller" .\Installers\installer.iss
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wolvenkit-installer
-          path: .\outinstaller
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wolvenkit-desktop
-          path: .\publish
-
-  console-win:
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup .NET Core
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.x
-
-      - name: Publish with Dotnet
-        run: dotnet publish ./WolvenKit.CLI/WolvenKit.CLI.csproj -o ./publish_cli -r win-x64 -c Release --no-self-contained -p:DebugType=None -p:DebugSymbols=false
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wolvenkit-cli
-          path: ./publish_cli
-
-  console-linux:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup .NET Core
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.x
-
-      - name: Publish with Dotnet
-        run: dotnet publish ./WolvenKit.CLI/WolvenKit.CLI.csproj -o ./publish_cli_linux -r linux-x64 -c Release --no-self-contained -p:DebugType=None -p:DebugSymbols=false
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wolvenkit-cli-linux
-          path: ./publish_cli_linux
+      - name: Download, verify, install and reopen the published journal
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:RUNNER_TEMP journalcheck
+          dotnet new console -o $project --framework net10.0
+          Copy-Item WolvenKit.App/Helpers/JournalCatalog.cs,WolvenKit.App/Helpers/SystemResourceUpdater.cs $project
+          @'
+          using WolvenKit.App.Helpers;
+          var cache = Directory.CreateTempSubdirectory();
+          var updater = SystemResourceUpdater.ForJournal(cache.FullName);
+          void Warn(int code, string text) => throw new Exception(text);
+          if (await updater.UpdateJournalAsync(Warn) != ResourceUpdateResult.Updated) throw new Exception("Installation failed");
+          if (await updater.UpdateJournalAsync(Warn) != ResourceUpdateResult.Current) throw new Exception("Cache miss");
+          var catalog = JournalCatalog.Load(Path.Combine(cache.FullName, "Journal"), true);
+          if (catalog.Records.Count != 37087 || catalog.Roots.Count != 6) throw new Exception("Unexpected journal size");
+          Console.WriteLine("Verified 37,087 journal records across 6 roots");
+          '@ | Set-Content "$project/Program.cs"
+          dotnet run --project $project
