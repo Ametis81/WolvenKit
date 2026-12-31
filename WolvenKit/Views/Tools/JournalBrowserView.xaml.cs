@@ -42,21 +42,62 @@ public partial class JournalBrowserView : ReactiveUserControl<JournalBrowserView
 
     private async void StartBrowser(object sender, RoutedEventArgs e)
     {
-        if (_catalog != null || !Browse.IsEnabled) return;
+        if (_catalog != null || !Browse.IsEnabled || !Download.IsEnabled) return;
         if (DataContext is JournalBrowserViewModel { Catalog: { } cached })
         {
             Display(cached);
             return;
         }
-        var directory = Path.Combine(AppContext.BaseDirectory, "Resources", "Journal");
-        if (Directory.Exists(directory)) await LoadFolder(directory);
-        else Text(Hint, "Open a folder containing quests.json, contacts.json or onscreens.json.");
+        await LoadOfficial(false);
+    }
+
+    private async void DownloadJournal(object sender, RoutedEventArgs e) => await LoadOfficial(true);
+
+    private async Task LoadOfficial(bool force)
+    {
+        Download.SetCurrentValue(IsEnabledProperty, false);
+        try
+        {
+            var directory = JournalBrowserViewModel.JournalPath;
+            if (!force)
+            {
+                var local = Path.Combine(AppContext.BaseDirectory, "Resources", "Journal");
+                if (Directory.Exists(directory))
+                {
+                    await LoadFolder(directory);
+                    force = _catalog == null;
+                }
+                if (_catalog == null && Directory.Exists(local)) await LoadFolder(local);
+            }
+            // A manual selection while the download is in flight takes precedence.
+            var previous = _catalog;
+            Text(UpdateLine, "Checking official journal data…");
+            var (updated, message) = await JournalBrowserViewModel.UpdateJournalAsync(force);
+            Text(UpdateLine, message);
+            if (previous == _catalog && Browse.IsEnabled && Directory.Exists(directory) &&
+                (updated || _catalog == null))
+            {
+                await LoadFolder(directory);
+            }
+            if (_catalog == null) Text(Hint, "Open a folder containing quests.json, contacts.json or onscreens.json.");
+        }
+        catch (Exception ex)
+        {
+            Text(UpdateLine, $"Could not update the journal. {ex.Message}");
+        }
+        finally
+        {
+            Download.SetCurrentValue(IsEnabledProperty, true);
+        }
     }
 
     private async void PickFolder(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Select journal dump folder" };
-        if (dialog.ShowDialog() == true) await LoadFolder(dialog.FolderName);
+        if (dialog.ShowDialog() == true)
+        {
+            await LoadFolder(dialog.FolderName);
+        }
     }
 
     private async Task LoadFolder(string directory)
@@ -75,6 +116,7 @@ public partial class JournalBrowserView : ReactiveUserControl<JournalBrowserView
         }
         catch (Exception ex)
         {
+            if (_catalog != null) Refresh();
             Text(StatusLine, $"Could not open journal. {ex.Message}");
         }
         finally
@@ -93,7 +135,9 @@ public partial class JournalBrowserView : ReactiveUserControl<JournalBrowserView
         Category.SetCurrentValue(ItemsControl.ItemsSourceProperty, catalog.Roots.Select(r => r.Category).Distinct().Prepend("All categories").ToArray());
         Edition.SetCurrentValue(ItemsControl.ItemsSourceProperty, new[] { "All editions", "Base game", "Phantom Liberty" });
         Kind.SetCurrentValue(ItemsControl.ItemsSourceProperty, catalog.Records.Select(r => r.ClassName).Distinct().Order().Prepend("All classes").ToArray());
-        StatusLine.SetCurrentValue(ToolTipProperty, (DataContext as JournalBrowserViewModel)?.DirectoryPath);
+        var source = (DataContext as JournalBrowserViewModel)?.DirectoryPath ?? "";
+        Text(SourceLine, $"Source: {source}");
+        SourceLine.SetCurrentValue(ToolTipProperty, source);
         ResetFilters(this, new RoutedEventArgs());
     }
 

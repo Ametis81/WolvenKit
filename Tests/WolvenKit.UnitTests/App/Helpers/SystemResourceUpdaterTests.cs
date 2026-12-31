@@ -100,5 +100,62 @@ public sealed class SystemResourceUpdaterTests : IDisposable
         Assert.Equal(hash, File.ReadAllText(Path.Combine(_root.FullName, templates ? "templatehash.txt" : "scripthash.txt")));
     }
 
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("missing")]
+    [InlineData("invalid")]
+    [InlineData("empty")]
+    [InlineData("offline")]
+    public async Task JournalUsesValidatedCache(string scenario)
+    {
+        var target = Directory.CreateDirectory(Path.Combine(_root.FullName, "Journal"));
+        var previous = Path.Combine(target.FullName, "quests.json");
+        File.WriteAllText(previous, "original");
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+        {
+            foreach (var name in new[] { "quests", "contacts", "onscreens" })
+            {
+                if (name == "contacts" && scenario == "missing") continue;
+                using var writer = new StreamWriter(archive.CreateEntry(name + ".json").Open());
+                writer.Write(scenario switch
+                {
+                    "invalid" => "{",
+                    "empty" => "[]",
+                    _ => $$"""[{"id":"{{name}}","path":"{{name}}","className":"folder","hash":1}]"""
+                });
+            }
+        }
+        var bytes = buffer.ToArray();
+        var downloads = 0;
+        using var client = new HttpClient(new Handler(file =>
+        {
+            if (scenario == "offline") throw new HttpRequestException();
+            if (file == "journalhash.txt") return new() { Content = new StringContent(Convert.ToHexString(SHA256.HashData(bytes))) };
+            Assert.Equal("journal.zip", file);
+            downloads++;
+            return new() { Content = new ByteArrayContent(bytes) };
+        }));
+        var updater = new SystemResourceUpdater(client, _root.FullName);
+        var result = await updater.UpdateJournalAsync(Warn);
+        if (scenario != "valid")
+        {
+            Assert.Equal(ResourceUpdateResult.Failed, result);
+            Assert.Equal("original", File.ReadAllText(previous));
+            Assert.False(File.Exists(Path.Combine(_root.FullName, "journalhash.txt")));
+            Assert.Equal(0x5003, Assert.Single(_warnings));
+            return;
+        }
+        Assert.Equal(ResourceUpdateResult.Updated, result);
+        Assert.Equal(3, JournalCatalog.Load(target.FullName).Roots.Count);
+        Assert.Equal(ResourceUpdateResult.Current, await updater.UpdateJournalAsync(Warn));
+        Assert.Equal(1, downloads);
+        File.Delete(previous);
+        Assert.Equal(ResourceUpdateResult.Updated, await updater.UpdateJournalAsync(Warn));
+        Assert.Equal(ResourceUpdateResult.Updated, await updater.UpdateJournalAsync(Warn, force: true));
+        Assert.Equal(3, downloads);
+        Assert.Empty(_warnings);
+    }
+
     public void Dispose() => _root.Delete(true);
 }

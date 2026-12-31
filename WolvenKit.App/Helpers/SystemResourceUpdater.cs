@@ -17,11 +17,32 @@ internal sealed class SystemResourceUpdater(HttpClient client, string root)
     internal static SystemResourceUpdater Scripts { get; } = new(s_client, Path.GetFullPath("Resources"));
     internal static SystemResourceUpdater Templates { get; } = new(s_client, Path.Combine(AppContext.BaseDirectory, "Resources"));
 
-    internal async Task<ResourceUpdateResult> UpdateAsync(bool templates, Action<int, string> warn)
+    internal static SystemResourceUpdater ForJournal(string directory) => new(s_client, directory);
+
+    internal Task<ResourceUpdateResult> UpdateAsync(bool templates, Action<int, string> warn) =>
+        templates ? UpdateAsync("Templates", "templatehash.txt", "templatehash.txt", warn)
+                  : UpdateAsync("Scripts", "hash.txt", "scripthash.txt", warn);
+
+    internal Task<ResourceUpdateResult> UpdateJournalAsync(Action<int, string> warn, bool force = false) =>
+        UpdateAsync("Journal", "journalhash.txt", "journalhash.txt", warn, force, ValidateJournal);
+
+    private static void ValidateJournal(string directory)
     {
-        var name = templates ? "Templates" : "Scripts";
-        var manifest = templates ? "templatehash.txt" : "hash.txt";
-        var marker = Path.Combine(root, templates ? "templatehash.txt" : "scripthash.txt");
+        try
+        {
+            JournalCatalog.Load(directory, requireAll: true);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException
+            or System.Collections.Generic.KeyNotFoundException or ArgumentException)
+        {
+            throw new InvalidDataException("Invalid journal data.", ex);
+        }
+    }
+
+    private async Task<ResourceUpdateResult> UpdateAsync(string name, string manifest, string markerName,
+        Action<int, string> warn, bool force = false, Action<string>? validate = null)
+    {
+        var marker = Path.Combine(root, markerName);
         var target = Path.Combine(root, name);
         try
         {
@@ -31,11 +52,14 @@ internal sealed class SystemResourceUpdater(HttpClient client, string root)
                 throw new InvalidDataException("Invalid SHA-256 manifest.");
             }
 
-            if (File.Exists(marker) && Directory.Exists(target) &&
+            if (!force && File.Exists(marker) && Directory.Exists(target) &&
                 Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories).Any() &&
                 string.Equals((await File.ReadAllTextAsync(marker).ConfigureAwait(false)).Trim(), hash, StringComparison.OrdinalIgnoreCase))
             {
-                return ResourceUpdateResult.Current;
+                if (validate == null || JournalCatalog.Categories.All(category => File.Exists(Path.Combine(target, category + ".json"))))
+                {
+                    return ResourceUpdateResult.Current;
+                }
             }
 
             var bytes = await client.GetByteArrayAsync(BaseUrl + name.ToLowerInvariant() + ".zip").ConfigureAwait(false);
@@ -44,7 +68,7 @@ internal sealed class SystemResourceUpdater(HttpClient client, string root)
                 throw new InvalidDataException("Archive does not match its SHA-256 manifest.");
             }
 
-            Install(bytes, target, marker, hash, warn);
+            Install(bytes, target, marker, hash, warn, validate);
             return ResourceUpdateResult.Updated;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
@@ -64,7 +88,7 @@ internal sealed class SystemResourceUpdater(HttpClient client, string root)
         return ResourceUpdateResult.Failed;
     }
 
-    private static void Install(byte[] bytes, string target, string marker, string hash, Action<int, string> warn)
+    private static void Install(byte[] bytes, string target, string marker, string hash, Action<int, string> warn, Action<string>? validate)
     {
         var work = target + ".update-" + Guid.NewGuid().ToString("N");
         var staged = Path.Combine(work, "new");
@@ -80,6 +104,7 @@ internal sealed class SystemResourceUpdater(HttpClient client, string root)
             {
                 throw new InvalidDataException("Empty resource archive.");
             }
+            validate?.Invoke(staged);
             File.WriteAllText(nextMarker, hash);
 
             // Keep the previous directory on the same volume until the marker is committed.

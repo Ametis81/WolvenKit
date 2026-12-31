@@ -60,18 +60,30 @@ public sealed class JournalCatalog
     public List<JournalRecord> Roots { get; } = new();
     public List<JournalRecord> Records { get; } = new();
 
-    public static JournalCatalog Load(string directory)
+    internal static readonly string[] Categories = ["quests", "contacts", "onscreens"];
+
+    public static JournalCatalog Load(string directory, bool requireAll = false)
     {
         var catalog = new JournalCatalog();
-        foreach (var name in new[] { "quests", "contacts", "onscreens" })
+        foreach (var name in Categories)
         {
             var file = Path.Combine(directory, name + ".json");
-            if (!File.Exists(file)) continue;
+            if (!File.Exists(file))
+            {
+                if (requireAll) throw new InvalidDataException($"Missing {name}.json.");
+                continue;
+            }
             using var stream = File.OpenRead(file);
             var roots = JsonSerializer.Deserialize<JsonElement>(stream);
+            if (requireAll && roots.GetArrayLength() == 0) throw new InvalidDataException($"Empty {name}.json.");
             foreach (var root in roots.EnumerateArray())
             {
-                catalog.Roots.Add(new JournalRecord(root, null, catalog.Records));
+                var record = new JournalRecord(root, null, catalog.Records);
+                if (requireAll && record.Path != name && record.Path != "ep1/" + name)
+                {
+                    throw new InvalidDataException($"Unexpected root in {name}.json.");
+                }
+                catalog.Roots.Add(record);
             }
         }
         if (catalog.Roots.Count == 0)
