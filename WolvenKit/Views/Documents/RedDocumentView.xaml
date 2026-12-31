@@ -29,6 +29,10 @@
                 <docV:RDTLayeredTextureView DataContext="{Binding}" />
             </DataTemplate>
 
+            <DataTemplate DataType="{x:Type docVM:RDTLutPreviewViewModel}">
+                <docV:RDTLutPreviewView />
+            </DataTemplate>
+
             <DataTemplate DataType="{x:Type docVM:RDTTextureViewModel}">
                 <docV:RDTTextureView DataContext="{Binding}" />
             </DataTemplate>
