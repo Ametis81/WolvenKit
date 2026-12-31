@@ -61,6 +61,11 @@
                             <tools:LocKeyBrowserView />
                         </Grid>
                     </DataTemplate>
+                    <DataTemplate DataType="{x:Type toolvm:JournalBrowserViewModel}">
+                        <Grid>
+                            <tools:JournalBrowserView />
+                        </Grid>
+                    </DataTemplate>
 
 
                     <DataTemplate DataType="{x:Type docvm:RedDocumentViewModel}">

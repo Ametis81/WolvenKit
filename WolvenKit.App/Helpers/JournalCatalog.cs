@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace WolvenKit.App.Helpers;
+
+public sealed class JournalRecord
+{
+    public string Id { get; }
+    public string Path { get; }
+    public uint Hash { get; }
+    public string ClassName { get; }
+    public string Label { get; }
+    public bool Expansion { get; }
+    public string Category { get; }
+    public JournalRecord? Parent { get; }
+    public JournalRecord[] Children { get; }
+    public IReadOnlyDictionary<string, JsonElement> Fields { get; }
+    private readonly string _search;
+
+    internal JournalRecord(JsonElement item, JournalRecord? parent, List<JournalRecord> index)
+    {
+        Parent = parent;
+        var fields = item.EnumerateObject().Where(p => p.Name != "entries")
+            .ToDictionary(p => p.Name, p => p.Value);
+        Fields = fields;
+        string Required(string key) => fields.TryGetValue(key, out var value) && value.GetString() is string text
+            ? text : throw new InvalidDataException($"Missing journal field '{key}'.");
+        Id = Required("id");
+        Path = Required("path");
+        ClassName = Required("className");
+        if (!fields.TryGetValue("hash", out var hash) || !hash.TryGetUInt32(out var number))
+        {
+            throw new InvalidDataException($"Invalid hash in {Path}.");
+        }
+        Hash = number;
+        Expansion = parent?.Expansion ?? Path.StartsWith("ep1/", StringComparison.OrdinalIgnoreCase);
+        Category = parent?.Category ?? Id;
+        var title = new[] { "title", "name", "text", "description", "editorName" }
+            .Select(key => fields.TryGetValue(key, out var v) ? v.ToString() : null)
+            .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s) && s != "[No String]") ?? Id;
+        Label = parent == null ? $"{Id} · {(Expansion ? "Phantom Liberty" : "Base game")}" :
+            title.Length > 100 ? title[..100] + "…" : title;
+        _search = string.Join("\n", fields.Values.Select(v => v.ToString()));
+        index.Add(this);
+        Children = item.TryGetProperty("entries", out var children)
+            ? children.EnumerateArray().Select(child => new JournalRecord(child, this, index)).ToArray()
+            : Array.Empty<JournalRecord>();
+    }
+
+    public bool Matches(string query, string? category, string? type, bool? expansion) =>
+        (category == null || category == Category) && (expansion == null || expansion == Expansion)
+        && (type == null || type == ClassName) && _search.Contains(query, StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class JournalCatalog
+{
+    public List<JournalRecord> Roots { get; } = new();
+    public List<JournalRecord> Records { get; } = new();
+
+    public static JournalCatalog Load(string directory)
+    {
+        var catalog = new JournalCatalog();
+        foreach (var name in new[] { "quests", "contacts", "onscreens" })
+        {
+            var file = Path.Combine(directory, name + ".json");
+            if (!File.Exists(file)) continue;
+            using var stream = File.OpenRead(file);
+            var roots = JsonSerializer.Deserialize<JsonElement>(stream);
+            foreach (var root in roots.EnumerateArray())
+            {
+                catalog.Roots.Add(new JournalRecord(root, null, catalog.Records));
+            }
+        }
+        if (catalog.Roots.Count == 0)
+        {
+            throw new InvalidDataException("Select a folder containing quests.json, contacts.json or onscreens.json.");
+        }
+        return catalog;
+    }
+}

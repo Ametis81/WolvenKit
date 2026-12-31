@@ -61,6 +61,9 @@ public partial class MenuBarViewModel : ObservableObject
             case LocKeyBrowserViewModel:
                 LocKeyBrowserCheckbox = e.Element.IsVisible;
                 break;
+            case JournalBrowserViewModel:
+                JournalBrowserCheckbox = e.Element.IsVisible;
+                break;
             default:
                 break;
         }
@@ -167,6 +170,17 @@ public partial class MenuBarViewModel : ObservableObject
         }
 
         MainViewModel.GetToolViewModel<LocKeyBrowserViewModel>().IsVisible = value;
+    }
+    [ObservableProperty]
+    private bool _journalBrowserCheckbox;
+    partial void OnJournalBrowserCheckboxChanged(bool value)
+    {
+        if (_automaticUpdate)
+        {
+            return;
+        }
+
+        MainViewModel.GetToolViewModel<JournalBrowserViewModel>().IsVisible = value;
     }
 
     [ObservableProperty] private bool? _hasOpenProject;

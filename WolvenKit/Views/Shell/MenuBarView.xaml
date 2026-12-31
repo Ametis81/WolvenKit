@@ -699,6 +699,12 @@
                     Padding="{DynamicResource WolvenKitMarginSmallVertical}"
                     Header="LocKey Browser"
                     IsCheckable="True" />
+                <MenuItem
+                    x:Name="JournalBrowserCheckbox"
+                    Margin="{DynamicResource WolvenKitMenuBarItemMarginHorizontal}"
+                    Padding="{DynamicResource WolvenKitMarginSmallVertical}"
+                    Header="Journal Browser"
+                    IsCheckable="True" />
 
                 <MenuItem
                     x:Name="PropertiesCheckbox"

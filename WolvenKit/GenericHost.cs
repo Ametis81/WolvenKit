@@ -201,6 +201,8 @@ namespace WolvenKit
 
                     services.AddTransient<LocKeyBrowserViewModel>();
                     services.AddTransient<IViewFor<LocKeyBrowserViewModel>, LocKeyBrowserView>();
+                    services.AddTransient<JournalBrowserViewModel>();
+                    services.AddTransient<IViewFor<JournalBrowserViewModel>, JournalBrowserView>();
 
                     #endregion
 

@@ -290,6 +290,10 @@ public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
                     viewModel => viewModel.LocKeyBrowserCheckbox,
                     view => view.LocKeyBrowserCheckbox.IsChecked)
                 .DisposeWith(disposables);
+            this.Bind(ViewModel,
+                    viewModel => viewModel.JournalBrowserCheckbox,
+                    view => view.JournalBrowserCheckbox.IsChecked)
+                .DisposeWith(disposables);
         });
     }
 

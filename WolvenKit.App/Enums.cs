@@ -41,7 +41,8 @@ public enum EDockedViews
     LocKeyBrowserViewModel,
     ImportViewModel,
     ExportViewModel,
-    HashToolViewModel
+    HashToolViewModel,
+    JournalBrowserViewModel
 }
 
 public enum ScriptSource
