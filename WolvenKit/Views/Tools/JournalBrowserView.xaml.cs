@@ -198,7 +198,7 @@ public partial class JournalBrowserView : ReactiveUserControl<JournalBrowserView
     {
         Reveal.SetCurrentValue(IsEnabledProperty, record != null);
         Fields.SetCurrentValue(ItemsControl.ItemsSourceProperty, record?.Fields.Select(p =>
-            new KeyValuePair<string, string>(p.Key, p.Value.ToString())).ToArray());
+            new JournalField(p.Key, p.Value.ToString())).ToArray());
         Raw.SetCurrentValue(TextBox.TextProperty, record == null ? "" : JsonSerializer.Serialize(record.Fields, s_json));
         Raw.ScrollToHome();
         DetailsScroll.ScrollToTop();
@@ -220,6 +220,17 @@ public partial class JournalBrowserView : ReactiveUserControl<JournalBrowserView
             }
             else item.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
             container = item;
+        }
+    }
+
+    private void SearchTweaks(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: JournalField { CanSearchTweaks: true } field }
+            && DataContext is JournalBrowserViewModel vm)
+        {
+            var browser = vm.SearchTweaks(field.Value);
+            Dispatcher.InvokeAsync(() => WolvenKit.Views.Shell.DockingAdapter.G_Dock?.ActivatePane(browser),
+                DispatcherPriority.Loaded);
         }
     }
 

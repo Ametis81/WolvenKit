@@ -1236,19 +1236,23 @@ namespace WolvenKit.Views.Shell
                 return;
             }
 
-            foreach (FrameworkElement element in adapter.PART_DockingManager.Children)
+            if (adapter.ActivatePane(args.NewValue))
             {
-                if (element is not ContentControl control || control.Content != args.NewValue)
-                {
-                    continue;
-                }
-
-                adapter.PART_DockingManager.SetCurrentValue(DockingManager.ActiveWindowProperty, control);
-
                 adapter._viewModel?.UpdateTitle();
-
-                break;
             }
+        }
+
+        internal bool ActivatePane(object pane)
+        {
+            foreach (FrameworkElement element in PART_DockingManager.Children)
+            {
+                if (element is ContentControl control && control.Content == pane)
+                {
+                    PART_DockingManager.SetCurrentValue(DockingManager.ActiveWindowProperty, control);
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void OnActiveProjectChanged() => LoadLayoutFromProject();

@@ -54,6 +54,7 @@ public partial class TweakBrowserViewModel : ToolViewModel
 
     [ObservableProperty] private bool _isLoading = true;
 
+    [ObservableProperty] private int _selectedTabIndex;
     [ObservableProperty] private string _searchText = string.Empty;
     [ObservableProperty] private bool _showNonResolvableEntries;
     [ObservableProperty] private bool _showInlineEntries;

@@ -8,6 +8,26 @@ namespace WolvenKit.UnitTests.App.Helpers;
 
 public class JournalCatalogTests : IDisposable
 {
+    [Fact]
+    public void DisplayLineBreaksWithoutChangingRawValuesOrPaths()
+    {
+        const string raw = @"Roast\n\nIngredients\r\nSalt";
+        var field = new JournalField("description", raw);
+        Assert.Equal("Roast\n\nIngredients\nSalt", field.DisplayValue);
+        Assert.Equal(raw, field.Value);
+        Assert.Equal(@"base\new", new JournalField("path", @"base\new").DisplayValue);
+    }
+
+    [Theory]
+    [InlineData("avatarID", "PhoneAvatars.Avatar_Yorinobu", true)]
+    [InlineData("recommendedLevelID", "DeviceContentAssignment.q108", true)]
+    [InlineData("districtID", "Districts.Pacifica", true)]
+    [InlineData("districtID", "[No String]", false)]
+    [InlineData("avatarID", "[No ID]", false)]
+    [InlineData("description", "Districts.Pacifica", false)]
+    public void OnlyOfferTweakSearchForUsableIds(string key, string value, bool expected) =>
+        Assert.Equal(expected, new JournalField(key, value).CanSearchTweaks);
+
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
 
     [Fact]

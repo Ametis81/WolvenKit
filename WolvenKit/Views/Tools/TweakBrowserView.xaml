@@ -140,6 +140,7 @@
         </Border>
 
         <TabControl
+            SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
             Grid.Row="1"
             Margin="-2"
             Visibility="{Binding Path=IsLoading,

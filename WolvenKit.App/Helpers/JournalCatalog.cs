@@ -6,6 +6,16 @@ using System.Text.Json;
 
 namespace WolvenKit.App.Helpers;
 
+public sealed record JournalField(string Key, string Value)
+{
+    public string DisplayValue => Key is "description" or "text" or "title" or "name"
+        ? Value.Replace(@"\r\n", "\n").Replace(@"\n", "\n").Replace(@"\r", "\n")
+        : Value;
+
+    public bool CanSearchTweaks => Key is "avatarID" or "recommendedLevelID" or "districtID"
+        && !string.IsNullOrWhiteSpace(Value) && Value is not ("[No String]" or "[No ID]" or "None" or "0");
+}
+
 public sealed class JournalRecord
 {
     public string Id { get; }

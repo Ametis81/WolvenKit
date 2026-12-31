@@ -14,7 +14,7 @@ public interface IPaneViewModelFactory
     public AssetBrowserViewModel AssetBrowserViewModel(AppViewModel appViewModel);
     public TweakBrowserViewModel TweakBrowserViewModel(AppViewModel appViewModel);
     public LocKeyBrowserViewModel LocKeyBrowserViewModel();
-    public JournalBrowserViewModel JournalBrowserViewModel();
+    public JournalBrowserViewModel JournalBrowserViewModel(AppViewModel appViewModel);
     public ImportViewModel ImportViewModel(AppViewModel appViewModel);
     public ExportViewModel ExportViewModel(AppViewModel appViewModel);
     public HashToolViewModel HashToolViewModel();

@@ -66,9 +66,12 @@
                                         <StackPanel Margin="0,0,0,8">
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Content="Copy" Click="CopyField" Tag="{Binding Value}"/>
+                                                <Button DockPanel.Dock="Right" Margin="0,0,6,0" Content="Find in Tweak Browser"
+                                                        Click="SearchTweaks" ToolTip="Search records by ID and clear the record type filter"
+                                                        Visibility="{Binding CanSearchTweaks, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                                 <TextBlock Text="{Binding Key}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                             </DockPanel>
-                                            <TextBox IsReadOnly="True" TextWrapping="Wrap" Text="{Binding Value, Mode=OneWay}" Margin="0,3,0,0"/>
+                                            <TextBox IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" Text="{Binding DisplayValue, Mode=OneWay}" Margin="0,3,0,0"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

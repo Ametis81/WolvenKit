@@ -2,12 +2,25 @@ using System.IO;
 using System.Threading.Tasks;
 using WolvenKit.App.Helpers;
 using WolvenKit.App.Services;
+using WolvenKit.App.ViewModels.Shell;
 
 namespace WolvenKit.App.ViewModels.Tools;
 
 public class JournalBrowserViewModel : ToolViewModel
 {
-    public JournalBrowserViewModel() : base("Journal Browser") { }
+    private readonly AppViewModel _app;
+
+    public JournalBrowserViewModel(AppViewModel app) : base("Journal Browser") => _app = app;
+
+    public TweakBrowserViewModel SearchTweaks(string id)
+    {
+        var browser = _app.GetToolViewModel<TweakBrowserViewModel>();
+        browser.SelectedTabIndex = 0;
+        browser.RecordFilter = string.Empty;
+        browser.SearchText = id;
+        if (!browser.IsVisible) browser.IsVisible = true;
+        return browser;
+    }
 
     private static string CacheRoot => Path.Combine(ISettingsManager.GetAppData(), "Resources");
     public static string JournalPath => Path.Combine(CacheRoot, "Journal");
