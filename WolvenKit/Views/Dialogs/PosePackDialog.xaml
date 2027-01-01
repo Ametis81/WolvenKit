@@ -6,9 +6,29 @@
         Width="1280" Height="790" MinWidth="800" MinHeight="600">
     <Window.Resources>
         <local:PoseIdConverter x:Key="PoseId" />
-        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Style TargetType="Button" BasedOn="{StaticResource WKButtonStyle}">
             <Setter Property="Margin" Value="4,0" />
             <Setter Property="Padding" Value="12,5" />
+        </Style>
+        <Style TargetType="TextBox" BasedOn="{StaticResource WolvenkitTextBoxStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+        </Style>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+            <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+        </Style>
+        <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
         </Style>
     </Window.Resources>
     <DockPanel Margin="18">
