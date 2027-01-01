@@ -1214,7 +1214,7 @@
 
     <!-- ScrollBars -->
     <Style
-        x:Key="{x:Type ScrollBar}"
+        x:Key="WolvenKitScrollBar"
         TargetType="{x:Type ScrollBar}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="#8c8c8c" />
@@ -1300,6 +1300,8 @@
         </Setter>
         <Setter Property="Width" Value="8" />
     </Style>
+
+    <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource WolvenKitScrollBar}" />
 
     <Style
         x:Key="FileIconImageStyle"

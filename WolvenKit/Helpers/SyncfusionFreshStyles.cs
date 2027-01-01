@@ -100,6 +100,13 @@ namespace WolvenKit.Helpers
                     if (fresh[typeof(PropertyGrid)] is Style style)
                     {
                         grid.Style = style;
+                        // The description separator belongs to the inner template and
+                        // does not inherit the PropertyGrid's outer BorderBrush.
+                        grid.ApplyTemplate();
+                        if (grid.Template?.FindName("GridSplitter", grid) is System.Windows.Controls.Control splitter)
+                            splitter.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "BorderAlt");
+                        if (grid.Template?.FindName("DescriptionPanelBorder", grid) is System.Windows.Controls.Border border)
+                            border.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "BorderAlt");
                     }
                 }
                 catch (Exception e)

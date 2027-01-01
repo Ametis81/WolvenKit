@@ -7,6 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:hc="https://handyorg.github.io/handycontrol"
     xmlns:reactiveUi="http://reactiveui.net"
+    xmlns:filter="clr-namespace:Syncfusion.UI.Xaml.Grid.RowFilter;assembly=Syncfusion.SfGrid.WPF"
     xmlns:syncfusion="http://schemas.syncfusion.com/wpf"
     xmlns:vm="clr-namespace:WolvenKit.App.ViewModels.Importers;assembly=WolvenKit.App"
     xmlns:templates="clr-namespace:WolvenKit.Views.Templates"
@@ -183,6 +184,13 @@
                 SelectionChanged="ImportGrid_SelectionChanged"
                 SelectionMode="Extended">
                 <syncfusion:SfDataGrid.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+                        <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                        <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
+                    </Style>
+                    <Style TargetType="filter:GridFilterRowCell">
+                        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                    </Style>
                     <!--  grid lines: faint text color of the theme, as in the LocKey Browser  -->
                     <Style TargetType="syncfusion:GridCell">
                         <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
