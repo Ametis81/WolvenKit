@@ -118,7 +118,10 @@
                 <hc:SearchBar
                     Grid.Row="0"
                     Margin="{DynamicResource WolvenKitMarginTinyHeader}"
-                    Style="{StaticResource SearchBarStyle}"
+                    Background="Transparent"
+                    BorderBrush="{DynamicResource WolvenKitSearchBorder}"
+                    BorderThickness="1"
+                    Style="{StaticResource SearchBarExtendBaseStyle}"
                     IsEnabled="{Binding Path=IsLoading,
                                         Converter={StaticResource InvertBooleanConverter}}"
                     hc:InfoElement.Placeholder="Search all TweakDB Records"

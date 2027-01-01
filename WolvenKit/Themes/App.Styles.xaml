@@ -1221,6 +1221,13 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
+    <ControlTemplate x:Key="BrowserSearchTipTemplate" TargetType="ToolTip">
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="1" Padding="8,5" CornerRadius="2">
+            <ContentPresenter />
+        </Border>
+    </ControlTemplate>
+
     <DataTemplate x:Key="BrowserSearchHint">
         <TextBlock Text="{Binding}" Foreground="{DynamicResource ContentForeground}" TextWrapping="Wrap" />
     </DataTemplate>

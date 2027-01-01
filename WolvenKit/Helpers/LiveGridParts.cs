@@ -17,7 +17,7 @@ internal static class LiveGridParts
     public static void Register()
     {
         // Template parts can be realized after a palette switch or recycled while scrolling.
-        foreach (var type in new[] { typeof(TreeGridRowControl), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem) })
+        foreach (var type in new[] { typeof(TreeGridRowControl), typeof(TreeGridExpander), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
 
         // Filter popups have their own visual tree, outside the browser.
@@ -73,7 +73,8 @@ internal static class LiveGridParts
         if (sender is ToolTip { Content: string } searchTip &&
             searchTip.PlacementTarget is HandyControl.Controls.SearchBar)
         {
-            searchTip.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
+            searchTip.SetResourceReference(Control.TemplateProperty, "BrowserSearchTipTemplate");
+            searchTip.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
             searchTip.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
             searchTip.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
             searchTip.SetResourceReference(ContentControl.ContentTemplateProperty, "BrowserSearchHint");
@@ -120,6 +121,8 @@ internal static class LiveGridParts
             ApplyPart((Control)node, filter);
             return;
         }
+        if (node is TreeGridExpander expander)
+            expander.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
         else if (node is Control { Name: "PART_FilterToggleButton" } button)
             button.SetResourceReference(Control.TemplateProperty, "BrowserFilterButtonTemplate");
 
@@ -176,6 +179,10 @@ internal static class LiveGridParts
                 break;
             case GridSplitter splitter when splitter.TemplatedParent is Syncfusion.Windows.PropertyGrid.PropertyViewItem:
                 splitter.SetResourceReference(Control.TemplateProperty, "WolvenKitPropertyDivider");
+                break;
+            case TreeGridExpander expander when HasParent<AssetBrowserView>(expander):
+                // Both collapsed and expanded paths use the expander's Foreground.
+                expander.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
                 break;
             case TreeGridRowControl row:
                 row.MouseEnter -= UpdateRow;
