@@ -45,6 +45,32 @@ namespace WolvenKit.Views.Tools
         private readonly RedTypeTemplateService _redTypeTemplateService;
 
 
+        // Only follow the tree template to its viewport. Leave rows, editors
+        // and their selection backgrounds under the control of the tree.
+        private void BindTreeSurface(DependencyObject parent)
+        {
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                if (System.Windows.Media.VisualTreeHelper.GetChild(parent, i) is not FrameworkElement part ||
+                    part.TemplatedParent != TreeView)
+                    continue;
+
+                if (part is ScrollViewer viewer)
+                {
+                    viewer.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
+                    viewer.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+                    continue;
+                }
+
+                if (part is Border border && border.Background != null)
+                    border.SetResourceReference(Border.BackgroundProperty, "ContentBackground");
+                if (part is Panel panel && panel.Background != null)
+                    panel.SetResourceReference(Panel.BackgroundProperty, "ContentBackground");
+
+                BindTreeSurface(part);
+            }
+        }
+
         public RedTreeView()
         {
             _modifierViewStateSvc = Locator.Current.GetService<IModifierViewStateService>();
@@ -59,6 +85,7 @@ namespace WolvenKit.Views.Tools
             InitializeComponent();
 
             TreeView.ApplyTemplate();
+            TreeView.Loaded += (_, _) => BindTreeSurface(TreeView);
 
             Loaded += RedTreeView_Loaded;
             Unloaded += RedTreeView_Unloaded;

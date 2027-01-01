@@ -2019,6 +2019,9 @@
     <syncfusion:SfTreeView
         x:Name="TreeView"
         Margin="-1"
+        Foreground="{DynamicResource ContentForeground}"
+        BorderBrush="{DynamicResource BorderAlt}"
+        LineStroke="{DynamicResource BorderAlt}"
         Background="{DynamicResource ContentBackground}"
         BorderThickness="0"
         Visibility="Visible"

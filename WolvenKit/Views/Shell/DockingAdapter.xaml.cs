@@ -68,6 +68,14 @@ namespace WolvenKit.Views.Shell
             if (!s_headerHandlerRegistered)
             {
                 s_headerHandlerRegistered = true;
+                // DockingManager also creates splitters with an explicit skin style.
+                EventManager.RegisterClassHandler(typeof(Syncfusion.Windows.Tools.Controls.Splitter), LoadedEvent,
+                    new RoutedEventHandler((sender, _) =>
+                    {
+                        if (sender is Syncfusion.Windows.Tools.Controls.Splitter splitter &&
+                            splitter.TryFindResource("WolvenKitDockResizePreview") is ControlTemplate preview)
+                            splitter.AdornerTemplate = preview;
+                    }));
                 EventManager.RegisterClassHandler(typeof(DockHeaderPresenter), LoadedEvent,
                     new RoutedEventHandler((sender, _) => G_Dock?.UseOwnCloseButtonTemplate(sender as DependencyObject)));
                 // a panel that is closed and opened again keeps its header, but its close button is loaded again
