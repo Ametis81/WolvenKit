@@ -17,11 +17,11 @@ internal static class LiveGridParts
     public static void Register()
     {
         // Template parts can be realized after a palette switch or recycled while scrolling.
-        foreach (var type in new[] { typeof(TreeGridRowControl), typeof(TreeGridExpander), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem) })
+        foreach (var type in new[] { typeof(GridHeaderCellControl), typeof(TreeGridHeaderCell), typeof(TreeGridRowControl), typeof(TreeGridExpander), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
 
         // Filter popups have their own visual tree, outside the browser.
-        foreach (var type in new[] { typeof(AssetBrowserView), typeof(CheckboxFilterControl) })
+        foreach (var type in new[] { typeof(AssetBrowserView), typeof(ProjectExplorerView), typeof(CheckboxFilterControl) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) => QueueRefresh((FrameworkElement)sender)), true);
 
@@ -121,7 +121,15 @@ internal static class LiveGridParts
             ApplyPart((Control)node, filter);
             return;
         }
-        if (node is TreeGridExpander expander)
+        if (node is GridHeaderCellControl or TreeGridHeaderCell)
+            ApplyHeader((Control)node);
+        else if (filter && node is TextBox { Name: "PART_SearchTextBox" } search)
+        {
+            search.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+            search.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+            search.SetResourceReference(TextBox.CaretBrushProperty, "ContentForeground");
+        }
+        else if (node is TreeGridExpander expander)
             expander.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
         else if (node is Control { Name: "PART_FilterToggleButton" } button)
             button.SetResourceReference(Control.TemplateProperty, "BrowserFilterButtonTemplate");
@@ -135,7 +143,8 @@ internal static class LiveGridParts
         for (DependencyObject node = target; node != null; node = VisualTreeHelper.GetParent(node))
         {
             if (node is PropertiesView)
-                return target is ScrollBar or GridSplitter;
+                return target is ScrollBar or GridSplitter ||
+                    target is CheckBox box && HasParent<Syncfusion.Windows.PropertyGrid.PropertyGrid>(box);
             if (node is AssetBrowserView or ProjectExplorerView or RedTreeView or TweakBrowserView)
                 return true;
         }
@@ -163,7 +172,7 @@ internal static class LiveGridParts
 
         if (control is ScrollBar or CheckBox)
         {
-            if (control is ScrollBar || filter || HasParent<SfDataGrid>(control))
+            if (control is ScrollBar || filter || HasParent<SfDataGrid>(control) || HasParent<PropertiesView>(control))
                 control.Dispatcher.InvokeAsync(() =>
                 {
                     if (control.IsLoaded)
@@ -174,6 +183,9 @@ internal static class LiveGridParts
 
         switch (control)
         {
+            case GridHeaderCellControl or TreeGridHeaderCell:
+                ApplyHeader(control);
+                break;
             case TreeItem item:
                 RedTreeView.LiveTreeItem(item);
                 break;
@@ -212,7 +224,7 @@ internal static class LiveGridParts
                 bar.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
                 bar.SetResourceReference(Control.ForegroundProperty, "ContentBackgroundAlt5");
                 break;
-            case CheckBox box when filter || HasParent<SfDataGrid>(box):
+            case CheckBox box when filter || HasParent<SfDataGrid>(box) || HasParent<PropertiesView>(box):
                 box.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
                 if (filter)
                 {
@@ -223,6 +235,44 @@ internal static class LiveGridParts
                 // The selector header can receive a new skin style after loading.
                 box.SetResourceReference(Control.TemplateProperty, "WolvenKitLiveCheckBoxTemplate");
                 break;
+        }
+    }
+
+    private static void ApplyHeader(Control cell)
+    {
+        UpdateSortArrows(cell);
+        cell.MouseEnter -= OnSortStateChanged;
+        cell.MouseEnter += OnSortStateChanged;
+        cell.PreviewMouseLeftButtonDown -= OnSortStateChanged;
+        cell.PreviewMouseLeftButtonDown += OnSortStateChanged;
+        cell.PreviewMouseLeftButtonUp -= OnSortStateChanged;
+        cell.PreviewMouseLeftButtonUp += OnSortStateChanged;
+
+        if (cell.Template?.FindName("PART_FilterToggleButton", cell) is Control filter)
+        {
+            filter.SetResourceReference(Control.TemplateProperty, "BrowserFilterButtonTemplate");
+            filter.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+            filter.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
+            filter.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+        }
+    }
+
+    private static void OnSortStateChanged(object sender, System.Windows.Input.MouseEventArgs args)
+    {
+        // MaterialDark animates Fill to a static IconColor on hover and press.
+        if (sender is Control cell)
+            cell.Dispatcher.InvokeAsync(() => UpdateSortArrows(cell), System.Windows.Threading.DispatcherPriority.Render);
+    }
+
+    private static void UpdateSortArrows(Control cell)
+    {
+        foreach (var name in new[] { "AscendingSortDirection", "DescendingSortDirection" })
+        {
+            if (cell.Template?.FindName(name, cell) is not System.Windows.Shapes.Path arrow)
+                continue;
+
+            arrow.BeginAnimation(System.Windows.Shapes.Shape.FillProperty, null);
+            arrow.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "WolvenKitAccent");
         }
     }
 

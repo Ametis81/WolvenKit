@@ -143,6 +143,7 @@
 
             <ContextMenu
                 x:Key="TreeGridContextMenu"
+                Template="{DynamicResource BrowserContextMenuTemplate}"
                 FontSize="{DynamicResource WolvenKitFontSubTitle}"
                 Style="{DynamicResource WPFContextMenuStyle}"
                 ContextMenuOpening="OnContextMenuOpen"

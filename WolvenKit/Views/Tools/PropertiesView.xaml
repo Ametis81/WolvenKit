@@ -289,7 +289,7 @@
                 <Grid ScrollViewer.HorizontalScrollBarVisibility="Auto">
                     <Grid.Resources>
                         <Style
-                            BasedOn="{StaticResource MahApps.Styles.CheckBox.DataGrid.Win10}"
+                            BasedOn="{StaticResource WolvenKitLiveCheckBox}"
                             TargetType="CheckBox">
                             <Setter Property="HorizontalAlignment" Value="Left" />
                         </Style>

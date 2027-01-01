@@ -194,7 +194,7 @@
 
                 <syncfusion:Splitter
                     Grid.Row="1"
-                    Background="{DynamicResource MahApps.Brushes.Gray.SemiTransparent}" />
+                    Background="{DynamicResource BorderAlt}" />
 
                 <!-- Asset Browser -->
                 <Grid Grid.Row="2">
@@ -253,7 +253,6 @@
 
                             <syncfusion:SfTreeGrid.Resources>
                                 <Style TargetType="syncfusion:TreeGridHeaderCell">
-                                    <EventSetter Event="Loaded" Handler="OnArchiveHeaderLoaded" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
                                     <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
                                     <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
@@ -321,7 +320,7 @@
                             </syncfusion:SfTreeGrid.Columns>
 
                             <syncfusion:SfTreeGrid.ExpanderContextMenu>
-                                <ContextMenu>
+                                <ContextMenu Template="{DynamicResource BrowserContextMenuTemplate}">
                                     <MenuItem
                                         Click="Expand_OnClick"
                                         Header="Expand">
@@ -407,6 +406,7 @@
 
                             <syncfusion:SfDataGrid.RecordContextMenu>
                                 <ContextMenu
+                                    Template="{DynamicResource BrowserContextMenuTemplate}"
                                     Opened="ContextMenu_OnOpened"
                                     Closed="ContextMenu_OnClosed"
                                     KeyDown="ContextMenu_OnKeyChange"
@@ -574,7 +574,6 @@
 
                             <syncfusion:SfDataGrid.Resources>
                                 <Style TargetType="syncfusion:GridHeaderCellControl">
-                                    <EventSetter Event="Loaded" Handler="OnArchiveHeaderLoaded" />
                                     <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource SecondaryRegionBrush}" />
                                     <Setter Property="BorderThickness" Value="0,0,0,1" />

@@ -31,47 +31,6 @@ namespace WolvenKit.Views.Tools
         // ReSharper disable once MemberCanBePrivate.Global - used in view model
         public bool IsModBrowserEnabled { get; set; } = false;
 
-        private void OnArchiveHeaderLoaded(object sender, RoutedEventArgs e)
-        {
-            if (sender is not Control cell)
-                return;
-
-            UpdateSortArrows(cell);
-            cell.MouseEnter -= OnSortStateChanged;
-            cell.MouseEnter += OnSortStateChanged;
-            cell.PreviewMouseLeftButtonDown -= OnSortStateChanged;
-            cell.PreviewMouseLeftButtonDown += OnSortStateChanged;
-            cell.PreviewMouseLeftButtonUp -= OnSortStateChanged;
-            cell.PreviewMouseLeftButtonUp += OnSortStateChanged;
-
-            if (cell.Template?.FindName("PART_FilterToggleButton", cell) is Control filter)
-            {
-                filter.SetResourceReference(Control.TemplateProperty, "BrowserFilterButtonTemplate");
-                filter.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
-                filter.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
-                filter.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
-            }
-        }
-
-        private static void OnSortStateChanged(object sender, MouseEventArgs args)
-        {
-            // MaterialDark animates Fill to a static IconColor on hover and press.
-            if (sender is Control cell)
-                cell.Dispatcher.InvokeAsync(() => UpdateSortArrows(cell), System.Windows.Threading.DispatcherPriority.Render);
-        }
-
-        private static void UpdateSortArrows(Control cell)
-        {
-            foreach (var name in new[] { "AscendingSortDirection", "DescendingSortDirection" })
-            {
-                if (cell.Template?.FindName(name, cell) is not System.Windows.Shapes.Path arrow)
-                    continue;
-
-                arrow.BeginAnimation(System.Windows.Shapes.Shape.FillProperty, null);
-                arrow.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "WolvenKitAccent");
-            }
-        }
-
         public AssetBrowserView()
         {
             InitializeComponent();

@@ -258,7 +258,7 @@
                         SelectedItem="{Binding SelectedRecordEntry,
                                                Mode=TwoWay}">
                         <ListBox.ContextMenu>
-                            <ContextMenu>
+                            <ContextMenu Template="{DynamicResource BrowserContextMenuTemplate}">
                                 <MenuItem
                                     Command="{Binding CopyName}"
                                     Header="Copy Tweak Name">
