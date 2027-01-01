@@ -1177,44 +1177,26 @@
                     </Setter>
                 </Style>
             </TreeView.ItemContainerStyle>
-            <!--TreeView.Template>
-                <ControlTemplate>
+            <!-- Keep the items host attached while Syncfusion replaces implicit styles.
+                 Rebuilding it can re-enter TreeViewItem cleanup during recycling. -->
+            <TreeView.Template>
+                <ControlTemplate TargetType="{x:Type TreeView}">
                     <Border
-                        Height="Auto"
-                        VerticalAlignment="Top"
-                        BorderBrush="{DynamicResource BorderAlt}"
-                        BorderThickness="0,0,0,1">
-                        <ItemsPresenter />
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        Padding="{TemplateBinding Padding}">
+                        <ScrollViewer
+                            x:Name="PART_ScrollViewer"
+                            CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
+                            Focusable="False"
+                            HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                            VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter />
+                        </ScrollViewer>
                     </Border>
                 </ControlTemplate>
-            </TreeView.Template-->
-            <!--ItemsControl.Template>
-                <ControlTemplate TargetType="ItemsControl">
-                    <ScrollViewer
-                        CanContentScroll="True"
-                        Focusable="False"
-                        Tag="{Binding Level}">
-                        <Border
-                            Height="Auto"
-                            VerticalAlignment="Top"
-                            BorderBrush="{DynamicResource BorderAlt}"
-                            BorderThickness="0,0,0,1">
-                            <ItemsPresenter />
-                        </Border>
-                    </ScrollViewer>
-                </ControlTemplate>
-            </ItemsControl.Template-->
-            <!--ItemsControl.Template>
-                    <ControlTemplate>
-                        <Border
-                            Height="Auto"
-                            VerticalAlignment="Top"
-                            BorderBrush="{DynamicResource BorderAlt}"
-                            BorderThickness="0,0,0,1">
-                            <ItemsPresenter />
-                        </Border>
-                    </ControlTemplate>
-                </ItemsControl.Template-->
+            </TreeView.Template>
             <!--ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border x:Name="TopLine" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderAlt}" MinHeight="{DynamicResource RowHeight}">

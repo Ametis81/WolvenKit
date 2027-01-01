@@ -553,28 +553,23 @@ namespace WolvenKit
                 SfSkinManager.RegisterThemeSettings("MaterialDark", BuildTheme());
                 SfSkinManager.ApplyStylesOnApplication = true;
 #if DEBUG
-                // Syncfusion may catch WPF exceptions before they reach OnThemeChanged.
-                Exception firstFailure = null;
-                void CaptureFailure(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
-                {
-                    if (args.Exception is NullReferenceException && window.Dispatcher.CheckAccess())
-                        firstFailure ??= args.Exception;
-                }
+                foreach (var host in others.Prepend(window))
+                    TraceTrees(host, host.GetType().Name);
 
-                AppDomain.CurrentDomain.FirstChanceException += CaptureFailure;
-                try
+                void TraceTrees(DependencyObject node, string owner)
                 {
-                    SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
+                    if (node is System.Windows.Controls.UserControl view)
+                        owner = view.GetType().Name;
+                    if (node is System.Windows.Controls.TreeView tree)
+                    {
+                        var source = DependencyPropertyHelper.GetValueSource(tree, System.Windows.Controls.Control.TemplateProperty);
+                        _loggerService.Debug($"Themes: TreeView owner={owner}, name={tree.Name}, items={tree.Items.Count}, virtualized={System.Windows.Controls.VirtualizingPanel.GetIsVirtualizing(tree)}, template={source.BaseValueSource}");
+                    }
+                    for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                        TraceTrees(VisualTreeHelper.GetChild(node, i), owner);
                 }
-                finally
-                {
-                    AppDomain.CurrentDomain.FirstChanceException -= CaptureFailure;
-                    if (firstFailure != null)
-                        _loggerService?.Debug($"Themes: exception observed during SetTheme: {firstFailure}");
-                }
-#else
-                SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
 #endif
+                SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
                 foreach (var other in others)
                 {
                     SfSkinManager.SetTheme(other, new Theme("MaterialDark"));
