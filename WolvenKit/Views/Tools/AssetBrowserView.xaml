@@ -227,6 +227,8 @@
                         <!-- Folder Tree -->
                         <syncfusion:SfTreeGrid
                             x:Name="LeftNavigation"
+                            Background="{DynamicResource ContentBackground}"
+                            Foreground="{DynamicResource ContentForeground}"
                             AutomationProperties.AutomationId="LeftNavigation"
                             Margin="0"
                             BorderThickness="0"
@@ -246,6 +248,10 @@
                             SelectionChanged="LeftNavigation_OnSelectionChanged">
 
                             <syncfusion:SfTreeGrid.Resources>
+                                <Style TargetType="syncfusion:TreeGridHeaderCell">
+                                    <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                                </Style>
                                 <Style TargetType="syncfusion:TreeGridCell">
                                     <Setter Property="BorderBrush" Value="Transparent" />
                                     <Setter Property="BorderThickness" Value="0" />
@@ -350,7 +356,7 @@
                         </syncfusion:SfTreeGrid>
                     </Grid>
 
-                    <syncfusion:SfGridSplitter
+                    <syncfusion:SfGridSplitter Background="{DynamicResource BorderAlt}"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch" />
 

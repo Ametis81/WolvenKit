@@ -123,11 +123,37 @@
             </Grid>
         </Border>
 
-        <TabControl
+        <TabControl ItemContainerStyle="{DynamicResource WolvenKitBrowserTab}" Background="{DynamicResource ContentBackground}" BorderBrush="{DynamicResource BorderAlt}"
             Grid.Row="1"
             Margin="-2"
             Visibility="{Binding Path=IsLoading,
                                  Converter={StaticResource InvertBooleanVisibilityConverter}}">
+            <TabControl.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+                    <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                    <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
+                </Style>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Row" Background="Transparent" Padding="4,3">
+                                    <ContentPresenter />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource ContentBackgroundAlt5}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TabControl.Resources>
             <TabItem
                 d:Header="Records (12345)"
                 Header="{Binding RecordsHeader}">
@@ -196,7 +222,7 @@
                         </ListBox.ItemContainerStyle>-->
                     </ListBox>
 
-                    <syncfusion:SfGridSplitter
+                    <syncfusion:SfGridSplitter Background="{DynamicResource BorderAlt}"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch" />
 
@@ -233,7 +259,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <syncfusion:SfGridSplitter
+                    <syncfusion:SfGridSplitter Background="{DynamicResource BorderAlt}"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch" />
 
@@ -270,7 +296,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <syncfusion:SfGridSplitter
+                    <syncfusion:SfGridSplitter Background="{DynamicResource BorderAlt}"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch" />
 
@@ -307,7 +333,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <syncfusion:SfGridSplitter
+                    <syncfusion:SfGridSplitter Background="{DynamicResource BorderAlt}"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch" />
 
