@@ -27,6 +27,8 @@
     RightHeaderItemsSource="{DynamicResource rightHeaderItems}"
     ShowIcon="True"
     SizeToContent="Manual"
+    TitleBarBackground="{DynamicResource ContentBackgroundAlt2}"
+    TitleBarForeground="{DynamicResource ContentForeground}"
     TitleTextAlignment="Right"
     UseLayoutRounding="True"
     UseNativeChrome="True">
