@@ -257,6 +257,8 @@
             </syncfusion:SfDataGrid>
 
             <GridSplitter
+                Background="{DynamicResource BorderAlt}"
+                BorderBrush="{DynamicResource BorderAlt}"
                 Grid.Column="1"
                 HorizontalAlignment="Stretch" />
 
@@ -264,6 +266,8 @@
             <!-- CollectionEditorOpening="PropertyGrid_CollectionEditorOpening" -->
             <syncfusion:PropertyGrid
                 x:Name="OverlayPropertyGrid"
+                BorderBrush="{DynamicResource BorderAlt}"
+                Background="{DynamicResource ContentBackground}"
                 Grid.Column="2"
                 BorderThickness="0,1,0,0"
                 AutoGeneratingPropertyGridItem="OverlayPropertyGrid_AutoGeneratingPropertyGridItem"

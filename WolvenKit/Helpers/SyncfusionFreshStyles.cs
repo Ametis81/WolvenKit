@@ -22,6 +22,24 @@ namespace WolvenKit.Helpers
         public const string DockingManagerStyles = ThemeAssembly + "DockingManager/DockingManager.xaml";
         public const string PropertyGridStyles = ThemeAssembly + "PropertyGrid/PropertyGrid.xaml";
 
+        // Refresh only the implicit styles used by this view. Merging the whole
+        // dictionary would also shadow the application's live brush resources.
+        public static void RefreshControlStyles(FrameworkElement scope, string control, params Type[] types)
+        {
+            var logger = Locator.Current.GetService<ILoggerService>();
+            if (Load(ThemeAssembly + $"MSControl/{control}.xaml", logger) is not { } fresh)
+                return;
+
+            Locator.Current.GetService<IThemeService>()?.Patch(fresh);
+            foreach (var type in types)
+            {
+                if (fresh[type] is Style style)
+                    scope.Resources[type] = style;
+                else
+                    logger?.Debug($"Themes: no implicit {type.Name} style in {control}.xaml.");
+            }
+        }
+
         /// <summary>A new instance of the Syncfusion style dictionary at <paramref name="uri"/>, or null.</summary>
         public static ResourceDictionary Load(string uri, ILoggerService logger)
         {

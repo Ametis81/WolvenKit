@@ -27,7 +27,7 @@
                         Binding="{Binding Path=IsEnabled,
                                           RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}"
                         Value="False">
-                        <Setter Property="Foreground" Value="{StaticResource Border}" />
+                        <Setter Property="Foreground" Value="{DynamicResource Border}" />
                         <Setter Property="Opacity" Value="0.5" />
                     </DataTrigger>
                     <MultiDataTrigger>
@@ -49,7 +49,7 @@
                                           RelativeSource={RelativeSource AncestorType={x:Type UIElement},
                                                                          AncestorLevel=4}}"
                         Value="False">
-                        <Setter Property="Foreground" Value="{StaticResource Border}" />
+                        <Setter Property="Foreground" Value="{DynamicResource Border}" />
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -217,10 +217,10 @@
             </Style>
         </Grid.Resources>
 
-        <ToolBarTray IsLocked="True">
+        <ToolBarTray IsLocked="True" Background="{DynamicResource ContentBackgroundAlt2}">
             <ToolBar
                 Margin="0"
-                Background="Transparent">
+                Background="{DynamicResource ContentBackgroundAlt2}">
                 <Button
                     x:Name="ToolbarNewButton"
                     ToolTip="New File">
