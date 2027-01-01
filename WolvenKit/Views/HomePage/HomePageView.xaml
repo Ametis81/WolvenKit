@@ -373,7 +373,9 @@
                 </TabItem.Header>
 
                 <TabItem.Content>
-                    <pages:SettingsPageView />
+                    <Border x:Name="SettingsHost">
+                        <pages:SettingsPageView />
+                    </Border>
                 </TabItem.Content>
             </TabItem>
         </TabControl>

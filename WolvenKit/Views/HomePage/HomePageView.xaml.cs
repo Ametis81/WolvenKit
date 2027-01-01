@@ -1,5 +1,4 @@
 using System.Windows.Threading;
-using System.Windows.Media;
 using WolvenKit.App.Services.Themes;
 using System.Reactive.Disposables;
 using System.Windows;
@@ -51,40 +50,27 @@ namespace WolvenKit.Views.HomePage
             QueueThemeRefresh();
         }
 
-        // Inactive tab content is detached from the selected content presenter.
-        // Measure it once it is attached again, including the skinned child controls.
-        private static void RefreshWhenLoaded(FrameworkElement page)
+        // Only the selected tab is attached. Recreate each page in its live host so
+        // its controls inherit the current skin and get a fresh layout on attachment.
+        private static void RefreshPage(Border host)
         {
-            page.Loaded -= OnPageLoaded;
-            if (page.IsLoaded)
+            host.Loaded -= OnPageLoaded;
+            if (!host.IsLoaded)
             {
-                InvalidatePage(page);
+                host.Loaded += OnPageLoaded;
+                return;
             }
-            else
+
+            host.Child = host.Child switch
             {
-                page.Loaded += OnPageLoaded;
-            }
+                Pages.WelcomePageView welcome => new Pages.WelcomePageView(welcome.ViewModel),
+                Pages.PluginsToolView plugins => new Pages.PluginsToolView(plugins.ViewModel),
+                Pages.SettingsPageView settings => new Pages.SettingsPageView(settings.ViewModel),
+                _ => host.Child
+            };
         }
 
-        private static void OnPageLoaded(object sender, RoutedEventArgs e)
-        {
-            var page = (FrameworkElement)sender;
-            page.Loaded -= OnPageLoaded;
-            InvalidatePage(page);
-        }
-
-        private static void InvalidatePage(DependencyObject node)
-        {
-            if (node is UIElement element)
-            {
-                element.InvalidateMeasure();
-                element.InvalidateVisual();
-            }
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-            {
-                InvalidatePage(VisualTreeHelper.GetChild(node, i));
-            }
-        }
+        private static void OnPageLoaded(object sender, RoutedEventArgs e) => RefreshPage((Border)sender);
 
         private void QueueThemeRefresh()
         {
@@ -96,17 +82,9 @@ namespace WolvenKit.Views.HomePage
                 if (!IsVisible) return;
                 _themePending = false;
 
-                // Keep TabControl.SelectedContent stable while rebuilding the skinned controls.
-                // Reuse the transient view models so filters and service subscriptions survive.
-                if (WelcomeHost.Child is Pages.WelcomePageView welcome)
-                    WelcomeHost.Child = new Pages.WelcomePageView(welcome.ViewModel);
-                if (PluginsHost.Child is Pages.PluginsToolView plugins)
-                    PluginsHost.Child = new Pages.PluginsToolView(plugins.ViewModel);
-
-                foreach (TabItem tab in HomeTabs.Items)
-                {
-                    if (tab.Content is FrameworkElement page) RefreshWhenLoaded(page);
-                }
+                RefreshPage(WelcomeHost);
+                RefreshPage(PluginsHost);
+                RefreshPage(SettingsHost);
             }));
         }
 
