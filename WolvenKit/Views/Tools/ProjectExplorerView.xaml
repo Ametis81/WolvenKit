@@ -1181,7 +1181,9 @@
             AutoGenerateColumns="False"
             ChildPropertyName="Children"
             ContextMenu="{StaticResource TreeGridContextMenu}"
-            CurrentCellBorderBrush="White"
+            SelectionBackground="{DynamicResource ContentBackgroundAlt5}"
+            SelectionForeground="{DynamicResource ContentForeground}"
+            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
             CurrentCellBorderThickness="0"
             FilterLevel="Extended"
             NodeExpanded="TreeGrid_OnNodeExpanded"
@@ -1201,6 +1203,13 @@
             VirtualizingPanel.ScrollUnit="Pixel"
             VirtualizingPanel.VirtualizationMode="Recycling">
             <syncfusion:SfTreeGrid.Resources>
+                <Style TargetType="syncfusion:TreeGridRowControl" BasedOn="{StaticResource {x:Type syncfusion:TreeGridRowControl}}">
+                    <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
                 <Style TargetType="syncfusion:TreeGridCell">
                     <Setter Property="BorderBrush" Value="Transparent" />
                     <Setter Property="BorderThickness" Value="0" />
@@ -1252,7 +1261,10 @@
             AutoGenerateColumns="False"
             ContextMenu="{StaticResource TreeGridContextMenu}"
             ContextMenuOpening="OnContextMenuOpen"
-            CurrentCellBorderBrush="White"
+            RowSelectionBrush="{DynamicResource ContentBackgroundAlt5}"
+            RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt3}"
+            SelectionForegroundBrush="{DynamicResource ContentForeground}"
+            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
             CurrentCellBorderThickness="0"
             IsReadOnly="True"
             SelectedItem="{Binding SelectedItem}"
