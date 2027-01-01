@@ -16,6 +16,12 @@
     Loaded="DockingAdapterOnLoaded">
     <Grid>
         <Grid.Resources>
+            <ControlTemplate x:Key="WolvenKitDockResizePreview">
+                <Border Background="{DynamicResource WolvenKitAccent}" MinHeight="4" MinWidth="4" />
+            </ControlTemplate>
+            <Style TargetType="{x:Type tools_controls:Splitter}" BasedOn="{StaticResource SyncfusionSplitterStyle}">
+                <Setter Property="AdornerTemplate" Value="{StaticResource WolvenKitDockResizePreview}" />
+            </Style>
             <ControlTemplate
                 x:Key="WolvenKitButtonsTemplate"
                 TargetType="{x:Type ToggleButton}">
@@ -146,6 +152,14 @@
                     <Setter Property="SideItemsBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
                     <Setter Property="SideItemsBorderBrush" Value="{DynamicResource BorderAlt}" />
                     <Setter Property="CloseButtonTemplate" Value="{StaticResource WolvenKitButtonsTemplate}" />
+                    <Setter Property="FloatWindowBorderBrush" Value="{DynamicResource BorderAlt}" />
+                    <Setter Property="FloatWindowHeaderBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
+                    <Setter Property="FloatWindowHeaderForeground" Value="{DynamicResource ContentForeground}" />
+                    <Setter Property="FloatWindowMouseOverHeaderBackground" Value="{DynamicResource ContentBackgroundAlt3}" />
+                    <Setter Property="FloatWindowMouseOverHeaderForeground" Value="{DynamicResource ContentForeground}" />
+                    <Setter Property="FloatWindowSelectedHeaderBackground" Value="{DynamicResource WolvenKitPanelHeaderSelected}" />
+                    <Setter Property="FloatWindowSelectedHeaderForeground" Value="{DynamicResource WolvenKitPanelHeaderSelectedForeground}" />
+                    <Setter Property="PreviewPanelBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
                     <Setter Property="ElementBorderThickness" Value="1" />
                     <Setter Property="EnableMouseHoverBackground" Value="False" />
                     <Setter Property="HeaderBackground" Value="{DynamicResource ContentBackgroundAlt2}" />

@@ -190,6 +190,10 @@
                 Grid.Column="0"
                 BorderBrush="{DynamicResource WolvenKitGridLine}"
                 RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+                CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
+                GroupRowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+                RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt3}"
+                SelectionForegroundBrush="{DynamicResource ContentForeground}"
                 Height="Auto"
                 BorderThickness="0,1,0,0"
                 Visibility="{Binding Path=HasItems,
