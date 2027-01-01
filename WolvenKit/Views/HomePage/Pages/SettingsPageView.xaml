@@ -114,7 +114,12 @@
             AutoGeneratingPropertyGridItem="SettingsPropertygrid_OnAutoGeneratingPropertyGridItem"
             UpdateSourceMode="ReturnOrLostFocus"
             ButtonPanelVisibility="Collapsed"
-            CategoryForeground="{DynamicResource WolvenKitRed}"
+            Background="{DynamicResource ContentBackground}"
+            ViewBackgroundColor="{DynamicResource ContentBackground}"
+            EditableBackground="{DynamicResource ContentBackgroundAlt2}"
+            ReadOnlyBackground="{DynamicResource ContentBackgroundAlt3}"
+            Foreground="{DynamicResource ContentForeground}"
+            CategoryForeground="{DynamicResource ContentForeground}"
             EnableGrouping="True"
             PropertyNameColumnDefinition="{DynamicResource WolvenKitSettingsGridLabelWidth}"
             SearchBoxVisibility="Collapsed">

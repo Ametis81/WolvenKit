@@ -18,7 +18,18 @@
     d:DesignHeight="450">
     <Grid Background="{DynamicResource ContentBackground}">
         <Grid.Resources>
+            <Style TargetType="CheckBox" BasedOn="{StaticResource WolvenKitLiveCheckBox}" />
+            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                <Style.Triggers>
+                    <Trigger Property="IsHighlighted" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt5}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
             <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <EventSetter Event="Loaded" Handler="OnFilterLoaded" />
                 <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
                 <Setter Property="Background" Value="{DynamicResource ContentBackground}" />

@@ -31,6 +31,17 @@ namespace WolvenKit.Views.Tools
         // ReSharper disable once MemberCanBePrivate.Global - used in view model
         public bool IsModBrowserEnabled { get; set; } = false;
 
+        private void OnArchiveHeaderLoaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is TreeGridHeaderCell cell &&
+                cell.Template?.FindName("PART_FilterToggleButton", cell) is Control filter)
+            {
+                filter.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+                filter.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
+                filter.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+            }
+        }
+
         public AssetBrowserView()
         {
             InitializeComponent();

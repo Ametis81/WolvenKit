@@ -149,6 +149,16 @@ namespace WolvenKit
 
             StartDeferredServiceLoad();
 
+            EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ToolTip),
+                System.Windows.Controls.ToolTip.OpenedEvent, new RoutedEventHandler((sender, _) =>
+                {
+                    if (sender is System.Windows.Controls.ToolTip { PlacementTarget: System.Windows.Controls.MenuItem } tip)
+                    {
+                        tip.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "ContentBackgroundAlt2");
+                        tip.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "ContentForeground");
+                        tip.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "BorderAlt");
+                    }
+                }));
             base.OnStartup(e);
         }
 
