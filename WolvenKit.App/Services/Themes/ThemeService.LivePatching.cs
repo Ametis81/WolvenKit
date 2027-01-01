@@ -384,6 +384,8 @@ public sealed partial class ThemeService
         var map = new Dictionary<string, Color>(overrides, StringComparer.Ordinal);
 
         // variants (dark / translucent / duplicate keys) follow their main color unless the theme sets them
+        var accent = ResolveAccent(theme);
+        AddControlColors(map, accent, GetChain(theme).Any(t => t.IsBuiltIn && t.Name == "High Contrast"));
         AddDerivedColors(map);
 
         foreach (var (key, color) in map.ToList())
@@ -413,7 +415,6 @@ public sealed partial class ThemeService
             }
         }
 
-        var accent = ResolveAccent(theme);
         if (accent != IThemeService.DefaultAccent)
         {
             foreach (var (key, alpha) in s_mahAppsAccentKeys)
@@ -463,6 +464,54 @@ public sealed partial class ThemeService
         return map;
     }
 
+    private void AddControlColors(Dictionary<string, Color> map, Color accent, bool highContrast)
+    {
+        Color Read(string key, Color fallback) =>
+            map.TryGetValue(key, out var value) ? value : GetDefaultColor(key) ?? fallback;
+
+        var surface = Read("ContentBackground", Color.FromRgb(18, 18, 18));
+        var ink = Read("ContentForeground", Colors.White);
+        var edge = ContrastRatio(Colors.White, surface) > ContrastRatio(Colors.Black, surface)
+            ? Colors.White : Colors.Black;
+
+        // Keep the palette tint. If the source is too faint, continue toward the
+        // higher-contrast endpoint. Return the first passing sRGB blend.
+        Color Tone(Color start, Color end, double minimum)
+        {
+            if (ContrastRatio(start, surface) >= minimum)
+                return start;
+            if (ContrastRatio(end, surface) < minimum)
+                end = edge;
+
+            double low = 0, high = 1;
+            var result = end;
+            for (var i = 0; i < 10; i++)
+            {
+                var fraction = (low + high) / 2;
+                byte Mix(byte a, byte b) => (byte)Math.Round(a + (b - a) * fraction);
+                var candidate = Color.FromRgb(Mix(start.R, end.R), Mix(start.G, end.G), Mix(start.B, end.B));
+                if (ContrastRatio(candidate, surface) >= minimum)
+                {
+                    high = fraction;
+                    result = candidate;
+                }
+                else
+                    low = fraction;
+            }
+            return result;
+        }
+
+        var hover = Tone(map.GetValueOrDefault("WolvenKitAccent", accent), edge, 3.5);
+        map.TryAdd("WolvenKitCheckBoxBorder", highContrast ? ink : Tone(surface, ink, 4.2));
+        map.TryAdd("WolvenKitCheckBoxHoverBorder", hover);
+        map.TryAdd("WolvenKitScrollThumb", highContrast ? ink : Tone(surface, ink, 3.2));
+        map.TryAdd("WolvenKitScrollThumbHover", hover);
+        map.TryAdd("WolvenKitPlaceholderForeground", Tone(surface, ink, highContrast ? 7 : 5.5));
+        map.TryAdd("WolvenKitDisabledForeground", Tone(surface, ink, highContrast ? 5 : 3.2));
+        map.TryAdd("WolvenKitControlBorder", highContrast ? Read("BorderAlt", ink) : Tone(surface, ink, 2.2));
+        map.TryAdd("WolvenKitControlHoverBorder", hover);
+    }
+
     /// <summary>Main color key → keys derived from it (dark, translucent and duplicate variants).</summary>
     private static readonly (string Target, string Source, Func<Color, Color> Derive)[] s_derivedColors =
     [
@@ -471,8 +520,8 @@ public sealed partial class ThemeService
         ("BackgroundColor_Frame_Background", "ContentBackgroundAlt", c => c),
         ("BackgroundColor_Frame_Active", "ContentBackgroundAlt2", c => c),
         ("WolvenKitSeparator", "BorderAlt", c => c),
-        ("WolvenKitSearchBorder", "BorderAlt", c => c),
-        ("WolvenKitButtonBorder", "BorderAlt", c => c),
+        ("WolvenKitSearchBorder", "WolvenKitControlBorder", c => c),
+        ("WolvenKitButtonBorder", "WolvenKitControlBorder", c => c),
         ("WolvenKitButtonBackground", "ContentBackgroundAlt3", c => c),
         ("WolvenKitListSelection", "ContentBackgroundAlt5", c => c),
         ("WolvenKitActionText", "WolvenKitYellowColor", c => c),

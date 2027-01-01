@@ -49,7 +49,7 @@ internal static class LiveGridParts
 
     private static void OnSearchLoaded(object sender, RoutedEventArgs args)
     {
-        if (sender is not HandyControl.Controls.SearchBar bar || !HasParent<TweakBrowserView>(bar))
+        if (sender is not HandyControl.Controls.SearchBar bar)
             return;
 
         bar.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
@@ -61,8 +61,8 @@ internal static class LiveGridParts
         {
             if (node is TextBlock label && Equals(label.Text, hint))
             {
-                label.SetResourceReference(TextBlock.ForegroundProperty, "ContentForeground");
-                label.Opacity = 0.72;
+                label.SetResourceReference(TextBlock.ForegroundProperty, "WolvenKitPlaceholderForeground");
+                label.Opacity = 1;
                 return;
             }
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
@@ -284,7 +284,7 @@ internal static class LiveGridParts
                 bar.SetResourceReference(Control.TemplateProperty, "WolvenKitBrowserScrollTemplate");
                 bar.SetResourceReference(FrameworkElement.StyleProperty, "WolvenKitScrollBar");
                 bar.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
-                bar.SetResourceReference(Control.ForegroundProperty, "ContentBackgroundAlt5");
+                bar.SetResourceReference(Control.ForegroundProperty, "WolvenKitScrollThumb");
                 break;
             case CheckBox box when filter || HasParent<SfDataGrid>(box) || HasParent<PropertiesView>(box):
                 box.SetResourceReference(Control.ForegroundProperty, "ContentForeground");

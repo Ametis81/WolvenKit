@@ -329,6 +329,14 @@
     <!--  menu / list separators; follow BorderAlt unless a theme sets them  -->
     <SolidColorBrush x:Key="WolvenKitSeparator" Color="#424242" />
     <!--  search field borders (Project Explorer, documents); MahApps semi-transparent gray by default, follows BorderAlt unless a theme sets it  -->
+    <SolidColorBrush x:Key="WolvenKitCheckBoxBorder" Color="#808080" />
+    <SolidColorBrush x:Key="WolvenKitCheckBoxHoverBorder" Color="#DF2935" />
+    <SolidColorBrush x:Key="WolvenKitScrollThumb" Color="#707070" />
+    <SolidColorBrush x:Key="WolvenKitScrollThumbHover" Color="#DF2935" />
+    <SolidColorBrush x:Key="WolvenKitPlaceholderForeground" Color="#999999" />
+    <SolidColorBrush x:Key="WolvenKitDisabledForeground" Color="#777777" />
+    <SolidColorBrush x:Key="WolvenKitControlBorder" Color="#606060" />
+    <SolidColorBrush x:Key="WolvenKitControlHoverBorder" Color="#DF2935" />
     <SolidColorBrush x:Key="WolvenKitSearchBorder" Color="#40808080" />
     <!--  regular buttons (WKButtonStyle); the default look of the buttons before themes, follow ContentBackgroundAlt3 / BorderAlt unless a theme sets them  -->
     <SolidColorBrush x:Key="WolvenKitButtonBackground" Color="#1C1C1C" />
@@ -387,7 +395,7 @@
         x:Key="WolvenkitPlaceholderStyle"
         BasedOn="{StaticResource {x:Type TextBlock}}"
         TargetType="{x:Type TextBlock}">
-        <Setter Property="Foreground" Value="{DynamicResource ForegroundColor_Grey_Inactive}" />
+        <Setter Property="Foreground" Value="{DynamicResource WolvenKitPlaceholderForeground}" />
         <Setter Property="IsHitTestVisible" Value="False" />
         <Setter Property="Margin" Value="0" />
         <Setter Property="Padding" Value="10,0" />
@@ -552,8 +560,16 @@
         BasedOn="{StaticResource {x:Type TextBox}}"
         TargetType="{x:Type TextBox}">
         <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource ContentBackgroundAlt3}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlBorder}" />
         <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource WolvenKitDisabledForeground}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Also counts for syncfusion:SfTextBoxExt -->
@@ -1103,15 +1119,16 @@
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
                 <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt5}" />
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.5" />
+                <Setter Property="Foreground" Value="{DynamicResource WolvenKitDisabledForeground}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -1367,7 +1384,7 @@
                 </Track.DecreaseRepeatButton>
                 <Track.Thumb>
                     <Thumb x:Name="Handle" Margin="1" Style="{StaticResource ScrollThumbs}"
-                           Background="{DynamicResource ContentBackgroundAlt5}" />
+                           Background="{DynamicResource WolvenKitScrollThumb}" />
                 </Track.Thumb>
                 <Track.IncreaseRepeatButton>
                     <RepeatButton x:Name="Increase" Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0" />
@@ -1383,10 +1400,10 @@
                 <Setter TargetName="Increase" Property="Command" Value="ScrollBar.PageRightCommand" />
             </Trigger>
             <Trigger SourceName="Handle" Property="IsMouseOver" Value="True">
-                <Setter TargetName="Handle" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+                <Setter TargetName="Handle" Property="Background" Value="{DynamicResource WolvenKitScrollThumbHover}" />
             </Trigger>
             <Trigger SourceName="Handle" Property="IsDragging" Value="True">
-                <Setter TargetName="Handle" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+                <Setter TargetName="Handle" Property="Background" Value="{DynamicResource WolvenKitScrollThumbHover}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Handle" Property="Visibility" Value="Collapsed" />
@@ -1399,7 +1416,7 @@
         x:Key="WolvenKitScrollBar"
         TargetType="{x:Type ScrollBar}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="#8c8c8c" />
+        <Setter Property="Foreground" Value="{DynamicResource WolvenKitScrollThumb}" />
         <Setter Property="Stylus.IsFlicksEnabled" Value="false" />
 
         <Setter Property="Template">
@@ -1445,11 +1462,11 @@
 
                     <ControlTemplate.Triggers>
                         <Trigger SourceName="Thumb" Property="IsMouseOver" Value="true">
-                            <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource ButtonSelectBrush}" />
+                            <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource WolvenKitScrollThumbHover}" />
                         </Trigger>
 
                         <Trigger SourceName="Thumb" Property="IsDragging" Value="true">
-                            <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource DarkBrush}" />
+                            <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource WolvenKitScrollThumbHover}" />
                         </Trigger>
 
                         <Trigger Property="IsEnabled" Value="false">
@@ -3081,11 +3098,11 @@
     <ControlTemplate x:Key="WolvenKitLiveCheckBoxTemplate" TargetType="CheckBox">
         <DockPanel x:Name="CheckRow" Background="Transparent">
             <Border x:Name="Box" Width="14" Height="14" CornerRadius="2" BorderThickness="1"
-                    BorderBrush="{DynamicResource ContentForeground}" Background="{DynamicResource ContentBackground}">
+                    BorderBrush="{DynamicResource WolvenKitCheckBoxBorder}" Background="{DynamicResource ContentBackground}">
                 <Path x:Name="Mark" Visibility="Collapsed" StrokeThickness="2"
                       Stroke="{DynamicResource WolvenKitAccentForeground}" Data="M 1,6 L 5,10 11,2" />
             </Border>
-            <ContentPresenter TextElement.Foreground="{DynamicResource ContentForeground}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" RecognizesAccessKey="True" />
         </DockPanel>
         <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
@@ -3107,10 +3124,12 @@
                 <Setter TargetName="CheckRow" Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
             </MultiTrigger>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitCheckBoxHoverBorder}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.5" />
+                <Setter Property="Foreground" Value="{DynamicResource WolvenKitDisabledForeground}" />
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitDisabledForeground}" />
+                <Setter TargetName="Box" Property="Opacity" Value="0.75" />
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>

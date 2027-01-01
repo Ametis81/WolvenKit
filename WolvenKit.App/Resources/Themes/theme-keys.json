@@ -840,6 +840,62 @@
       "description": "Regular buttons, e.g. the Project Explorer and Asset Browser toolbars: border"
     },
     {
+      "key": "WolvenKitCheckBoxBorder",
+      "group": "Palette",
+      "displayName": "Check Box Border",
+      "kind": "Brush",
+      "description": "Outline of unchecked boxes"
+    },
+    {
+      "key": "WolvenKitCheckBoxHoverBorder",
+      "group": "Palette",
+      "displayName": "Check Box Hover Border",
+      "kind": "Brush",
+      "description": "Check box outline on hover"
+    },
+    {
+      "key": "WolvenKitScrollThumb",
+      "group": "Palette",
+      "displayName": "Scroll Thumb",
+      "kind": "Brush",
+      "description": "Scroll bar thumb at rest"
+    },
+    {
+      "key": "WolvenKitScrollThumbHover",
+      "group": "Palette",
+      "displayName": "Scroll Thumb Hover",
+      "kind": "Brush",
+      "description": "Scroll bar thumb on hover and while dragging"
+    },
+    {
+      "key": "WolvenKitPlaceholderForeground",
+      "group": "Palette",
+      "displayName": "Placeholder Foreground",
+      "kind": "Brush",
+      "description": "Placeholder text in empty fields and search bars"
+    },
+    {
+      "key": "WolvenKitDisabledForeground",
+      "group": "Palette",
+      "displayName": "Disabled Foreground",
+      "kind": "Brush",
+      "description": "Text and outlines of disabled controls"
+    },
+    {
+      "key": "WolvenKitControlBorder",
+      "group": "Palette",
+      "displayName": "Control Border",
+      "kind": "Brush",
+      "description": "Default outline of input fields and buttons"
+    },
+    {
+      "key": "WolvenKitControlHoverBorder",
+      "group": "Palette",
+      "displayName": "Control Hover Border",
+      "kind": "Brush",
+      "description": "Control outline on hover and keyboard focus"
+    },
+    {
       "key": "WolvenKitSearchBorder",
       "group": "Palette",
       "displayName": "Search Border",

@@ -568,6 +568,32 @@ public class ThemeServiceTests
 
     #region neutral colors, contrast, parsing
 
+    [Theory]
+    [InlineData("#0B1513", "#D6F5EA", "#2EF2C2")]
+    [InlineData("#F4F1E8", "#1A1810", "#E6B800")]
+    public void ControlColors_FollowSurfaceAndRespectOverrides(string background, string foreground, string accent)
+    {
+        using var f = new Fixture();
+        var theme = new ThemeDto
+        {
+            Name = "Control colors",
+            Accent = accent,
+            Colors = { ["ContentBackground"] = background, ["ContentForeground"] = foreground }
+        };
+        var colors = f.Service.ResolveEffectiveColors(theme);
+        double Ratio(string key) => ThemeService.ContrastRatio(colors[key], Hex(background));
+        Assert.InRange(Ratio("WolvenKitCheckBoxBorder"), 4.2, 4.5);
+        Assert.True(Ratio("WolvenKitScrollThumb") >= 3);
+        Assert.True(Ratio("WolvenKitPlaceholderForeground") >= 4.5);
+        Assert.True(Ratio("WolvenKitControlHoverBorder") >= 3.5);
+
+        theme.Colors["WolvenKitCheckBoxBorder"] = "#123456";
+        theme.Colors["WolvenKitSearchBorder"] = "#ABCDEF";
+        colors = f.Service.ResolveEffectiveColors(theme);
+        Assert.Equal(Hex("#123456"), colors["WolvenKitCheckBoxBorder"]);
+        Assert.Equal(Hex("#ABCDEF"), colors["WolvenKitSearchBorder"]);
+    }
+
     [Fact]
     public void NeutralMapper_InterpolatesGrays_KeepsColorsAndAlpha()
     {

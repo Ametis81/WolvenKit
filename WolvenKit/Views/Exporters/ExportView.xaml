@@ -212,7 +212,7 @@
                 <syncfusion:SfDataGrid.Resources>
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
                         <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
-                        <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
+                        <Setter Property="Foreground" Value="{DynamicResource WolvenKitScrollThumb}" />
                     </Style>
                     <Style TargetType="filter:FilterRowControl">
                         <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
