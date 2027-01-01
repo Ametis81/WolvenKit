@@ -13,13 +13,11 @@ namespace WolvenKit.Views.HomePage.Pages
 {
     public partial class SettingsPageView : ReactiveUserControl<SettingsPageViewModel>
     {
-        public SettingsPageView() : this(Locator.Current.GetService<SettingsPageViewModel>()) { }
-
-        internal SettingsPageView(SettingsPageViewModel viewModel)
+        public SettingsPageView()
         {
             InitializeComponent();
 
-            ViewModel = viewModel;
+            ViewModel = Locator.Current.GetService<SettingsPageViewModel>();
             DataContext = ViewModel;
 
             this.WhenActivated(disposables =>
