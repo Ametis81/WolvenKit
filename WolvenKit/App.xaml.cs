@@ -365,15 +365,41 @@ namespace WolvenKit
             }
         }
 
+        private bool _skinUpdateActive;
+        private bool _skinUpdatePending;
+
+        private void FinishSkinUpdate()
+        {
+            _skinUpdateActive = false;
+            if (_skinUpdatePending)
+            {
+                _skinUpdatePending = false;
+                OnThemeChanged();
+            }
+        }
+
         private void OnThemeChanged()
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            // The show timer and dock restoration outlive the synchronous skin change.
+            // Coalesce requests during that interval using the latest selected theme.
+            if (_skinUpdateActive)
+            {
+                _skinUpdatePending = true;
+                _loggerService.Debug("Themes: queued a switch until the current layout is restored.");
+                return;
+            }
+
+            _skinUpdateActive = true;
+            var awaitingLayout = false;
+            var watch = Stopwatch.StartNew();
             try
             {
                 // node brushes are cached per resource key
                 WolvenKit.App.ViewModels.GraphEditor.Nodes.GraphNodeStyling.ClearBrushCache();
-                ApplyThemeLive();
+                awaitingLayout = ApplyThemeLive();
                 Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
+                if (awaitingLayout)
+                    _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {watch.ElapsedMilliseconds} ms.");
             }
             catch (Exception ex)
             {
@@ -391,7 +417,7 @@ namespace WolvenKit
                     progress.IsIndeterminate = false;
                     progress.Status = EStatus.Ready;
                 }
-                _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {watch.ElapsedMilliseconds} ms.");
+                if (!awaitingLayout) FinishSkinUpdate();
             }
         }
 
@@ -401,13 +427,13 @@ namespace WolvenKit
         /// their brushes with StaticResource, so the SfSkinManager theme is re-applied to rebuild them; this also
         /// registers the new accent. Same sequence as <see cref="UpdateTheme"/>, which is known to work.
         /// </summary>
-        private void ApplyThemeLive()
+        private bool ApplyThemeLive()
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var window = Current.MainWindow;
             if (window is null)
             {
-                return;
+                return false;
             }
 
             // Re-skinning the DockingManager puts the panels back where the XAML defines them; keep the user's layout.
@@ -483,10 +509,15 @@ namespace WolvenKit
                 }
 
                 window.Dispatcher.BeginInvoke(
-                    () => _loggerService?.Debug($"Themes: switch done in {s_themeSwitchWatch.ElapsedMilliseconds} ms (until the UI is idle)."),
+                    () =>
+                    {
+                        _loggerService?.Debug($"Themes: switch done in {s_themeSwitchWatch.ElapsedMilliseconds} ms (until the UI is idle).");
+                        FinishSkinUpdate();
+                    },
                     System.Windows.Threading.DispatcherPriority.ContextIdle);
             };
             showTimer.Start();
+            return true;
 
             // With a file open, a list in a docked panel can throw while it is re-measured with the re-applied
             // skin (NullReferenceException in VirtualizingStackPanel.InsertContainer, inside WPF). The window is
@@ -521,7 +552,29 @@ namespace WolvenKit
                 }
                 SfSkinManager.RegisterThemeSettings("MaterialDark", BuildTheme());
                 SfSkinManager.ApplyStylesOnApplication = true;
+#if DEBUG
+                // Syncfusion may catch WPF exceptions before they reach OnThemeChanged.
+                Exception firstFailure = null;
+                void CaptureFailure(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
+                {
+                    if (args.Exception is NullReferenceException && window.Dispatcher.CheckAccess())
+                        firstFailure ??= args.Exception;
+                }
+
+                AppDomain.CurrentDomain.FirstChanceException += CaptureFailure;
+                try
+                {
+                    SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
+                }
+                finally
+                {
+                    AppDomain.CurrentDomain.FirstChanceException -= CaptureFailure;
+                    if (firstFailure != null)
+                        _loggerService?.Debug($"Themes: exception observed during SetTheme: {firstFailure}");
+                }
+#else
                 SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
+#endif
                 foreach (var other in others)
                 {
                     SfSkinManager.SetTheme(other, new Theme("MaterialDark"));
