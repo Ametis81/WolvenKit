@@ -25,11 +25,61 @@ internal static class LiveGridParts
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) => QueueRefresh((FrameworkElement)sender)), true);
 
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
+            new RoutedEventHandler(OnScrollMenuOpened), true);
+        EventManager.RegisterClassHandler(typeof(HandyControl.Controls.SearchBar), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler(OnSearchLoaded), true);
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler(OnTipOpened));
+    }
+
+    private static void OnScrollMenuOpened(object sender, RoutedEventArgs args)
+    {
+        // Keep WPF's own commands, placement and right-click position for Scroll Here.
+        if (sender is not ContextMenu { PlacementTarget: ScrollBar } menu)
+            return;
+
+        menu.SetResourceReference(FrameworkElement.StyleProperty, "WolvenKitTextEditContextMenuStyle");
+        foreach (var item in menu.Items)
+            if (item is MenuItem command)
+                command.SetResourceReference(FrameworkElement.StyleProperty, "WolvenKitTabListMenuItemStyle");
+    }
+
+    private static void OnSearchLoaded(object sender, RoutedEventArgs args)
+    {
+        if (sender is not HandyControl.Controls.SearchBar bar || !HasParent<TweakBrowserView>(bar))
+            return;
+
+        bar.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+        var hint = HandyControl.Controls.InfoElement.GetPlaceholder(bar);
+        if (hint is not null)
+            UpdateHint(bar);
+
+        void UpdateHint(DependencyObject node)
+        {
+            if (node is TextBlock label && Equals(label.Text, hint))
+            {
+                label.SetResourceReference(TextBlock.ForegroundProperty, "ContentForeground");
+                label.Opacity = 0.72;
+                return;
+            }
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                UpdateHint(VisualTreeHelper.GetChild(node, i));
+        }
     }
 
     private static void OnTipOpened(object sender, RoutedEventArgs args)
     {
+        // CyberSearch binds its hint as a string. A skin style can supply a local black foreground.
+        if (sender is ToolTip { Content: string } searchTip &&
+            searchTip.PlacementTarget is HandyControl.Controls.SearchBar)
+        {
+            searchTip.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
+            searchTip.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+            searchTip.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+            searchTip.SetResourceReference(ContentControl.ContentTemplateProperty, "BrowserSearchHint");
+            return;
+        }
+
         // WPF can open an implicit tooltip without a PlacementTarget. MaterialDark's
         // WPFToolTipStyle uses static TooltipBackground and Black even in that case.
         if (sender is not ToolTip tip || tip.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue)

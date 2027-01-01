@@ -1221,6 +1221,10 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
+    <DataTemplate x:Key="BrowserSearchHint">
+        <TextBlock Text="{Binding}" Foreground="{DynamicResource ContentForeground}" TextWrapping="Wrap" />
+    </DataTemplate>
+
     <ControlTemplate x:Key="BrowserFilterButtonTemplate" TargetType="Control">
         <Border x:Name="PART_FilterToggleButtonBorder" Background="{DynamicResource ContentBackgroundAlt2}">
             <VisualStateManager.VisualStateGroups>
