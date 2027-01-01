@@ -33,7 +33,7 @@ namespace WolvenKit.Views.Tools
     /// <summary>
     /// Interaction logic for RedTreeView.xaml
     /// </summary>
-    public partial class RedTreeView : UserControl
+    public partial class RedTreeView : UserControl, WolvenKit.App.Services.Themes.IThemeAware
     {
         private readonly IModifierViewStateService _modifierViewStateSvc;
         private readonly ILoggerService _loggerService;
@@ -45,29 +45,76 @@ namespace WolvenKit.Views.Tools
         private readonly RedTypeTemplateService _redTypeTemplateService;
 
 
-        // ScrollViewer owns another template. Follow it through to the empty viewport,
-        // stopping before the virtualized rows and their editors.
-        private static void BindTreeSurface(DependencyObject parent)
+        void WolvenKit.App.Services.Themes.IThemeAware.OnThemeChanged()
+        {
+            if (IsLoaded)
+                Dispatcher.BeginInvoke(RefreshTreeSurface, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private void RefreshTreeSurface()
+        {
+            if (!TreeView.IsLoaded || TreeView.Template is not { } template)
+                return;
+
+            // MaterialDark gives the root, empty area and node host independent fills.
+            foreach (var name in new[] { "treeViewGrid", "PART_TreeViewBorder", "PART_ScrollViewer",
+                                         "PART_TreeNodeContainer", "PART_EmptyContent" })
+            {
+                if (template.FindName(name, TreeView) is FrameworkElement part)
+                    BindSurface(part);
+            }
+            BindTreeSurface(TreeView);
+        }
+
+        private void BindSurface(FrameworkElement part)
+        {
+            // The nested Syncfusion templates can shadow application brush keys.
+            // Use the outer tree's resolved brush, which also follows later switches.
+            var property = part switch
+            {
+                Control => Control.BackgroundProperty,
+                Panel => Panel.BackgroundProperty,
+                Border => Border.BackgroundProperty,
+                System.Windows.Shapes.Rectangle => System.Windows.Shapes.Shape.FillProperty,
+                _ => null
+            };
+            if (property != null)
+                part.SetBinding(property, new Binding(nameof(Background)) { Source = TreeView, Mode = BindingMode.OneWay });
+        }
+
+        private void BindTreeSurface(DependencyObject parent)
         {
             for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
             {
                 if (System.Windows.Media.VisualTreeHelper.GetChild(parent, i) is not FrameworkElement part ||
-                    part is ItemsPresenter or Panel { IsItemsHost: true } or System.Windows.Controls.Primitives.ScrollBar ||
-                    part is Syncfusion.UI.Xaml.TreeView.TreeViewItem || part is System.Windows.Controls.Primitives.ButtonBase)
+                    part is System.Windows.Controls.Primitives.ScrollBar or System.Windows.Controls.Primitives.ButtonBase)
                     continue;
 
-                if (part is ScrollViewer viewer)
+                if (part is Syncfusion.UI.Xaml.TreeView.TreeViewItem item)
                 {
-                    viewer.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
-                    viewer.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+                    LiveTreeItem(item);
+                    continue;
                 }
-                if (part is Border { Background.Opacity: > 0 } border)
-                    border.SetResourceReference(Border.BackgroundProperty, "ContentBackground");
-                if (part is Panel { Background.Opacity: > 0 } panel)
-                    panel.SetResourceReference(Panel.BackgroundProperty, "ContentBackground");
 
-                BindTreeSurface(part);
+                if (part is Border or Panel or ScrollViewer or ItemsControl)
+                    BindSurface(part);
+                if (part is not Panel { IsItemsHost: true })
+                    BindTreeSurface(part);
             }
+        }
+
+        internal static void LiveTreeItem(Syncfusion.UI.Xaml.TreeView.TreeViewItem item)
+        {
+            item.SetBinding(Control.ForegroundProperty, new Binding(nameof(Foreground))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(SfTreeView), 1)
+            });
+            item.SetBinding(Control.BackgroundProperty, new Binding(nameof(Background))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(SfTreeView), 1)
+            });
+            if (item.Template?.FindName("PART_HoverBorder", item) is Border hover)
+                hover.SetResourceReference(Border.BackgroundProperty, "ContentBackgroundAlt4");
         }
 
         public RedTreeView()
@@ -84,7 +131,8 @@ namespace WolvenKit.Views.Tools
             InitializeComponent();
 
             TreeView.ApplyTemplate();
-            TreeView.Loaded += (_, _) => BindTreeSurface(TreeView);
+            TreeView.Loaded += (_, _) => RefreshTreeSurface();
+            Locator.Current.GetService<WolvenKit.App.Services.Themes.IThemeService>()?.Register(this);
 
             Loaded += RedTreeView_Loaded;
             Unloaded += RedTreeView_Unloaded;

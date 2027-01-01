@@ -219,7 +219,7 @@
                                     <TextBlock
                                         Grid.Row="1"
                                         HorizontalAlignment="Center"
-                                        Text="{Binding FullName}" />
+                                        Foreground="{DynamicResource ContentForeground}" Text="{Binding FullName}" />
                                 </Grid>
                             </DataTemplate>
                         </Grid.Resources>
@@ -377,6 +377,11 @@
 
                         <others:InspectableDataGrid
                             x:Name="RightFileView"
+                            Background="{DynamicResource ContentBackground}"
+                            Foreground="{DynamicResource ContentForeground}"
+                            RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt4}"
+                            RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+                            SelectionForegroundBrush="{DynamicResource ContentForeground}"
                             AutomationProperties.AutomationId="RightFileView"
                             BorderThickness="0"
                             HeaderRowHeight="{DynamicResource WolvenKitTreeGridRowHeaderHeight}"
@@ -581,7 +586,7 @@
                                 <converters:ExtensionToBitmapConverter x:Key="ExtensionToBmp" />
 
                                 <DataTemplate x:Key="TemplateToolTip">
-                                    <TextBlock Text="{Binding FullName}" />
+                                    <TextBlock Foreground="{DynamicResource ContentForeground}" Text="{Binding FullName}" />
                                 </DataTemplate>
                             </syncfusion:SfDataGrid.Resources>
 

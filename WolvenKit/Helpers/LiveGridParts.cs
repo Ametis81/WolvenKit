@@ -1,0 +1,96 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Syncfusion.UI.Xaml.TreeGrid;
+using WolvenKit.Views.Tools;
+using TreeItem = Syncfusion.UI.Xaml.TreeView.TreeViewItem;
+
+namespace WolvenKit.Helpers;
+
+internal static class LiveGridParts
+{
+    public static void Register()
+    {
+        // Template parts can be realized after a palette switch or recycled while scrolling.
+        foreach (var type in new[] { typeof(TreeGridRowControl), typeof(ScrollBar), typeof(CheckBox), typeof(TreeItem) })
+            EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
+
+        EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler(OnTipOpened));
+    }
+
+    private static void OnTipOpened(object sender, RoutedEventArgs args)
+    {
+        if (sender is not ToolTip tip || tip.PlacementTarget is not Visual target)
+            return;
+        if (target is not MenuItem && !InsideBrowser(target))
+            return;
+
+        tip.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
+        tip.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+        tip.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+    }
+
+    private static bool InsideBrowser(Visual target)
+    {
+        for (DependencyObject node = target; node != null; node = VisualTreeHelper.GetParent(node))
+            if (node is AssetBrowserView or ProjectExplorerView or RedTreeView or TweakBrowserView)
+                return true;
+
+        return false;
+    }
+
+    private static bool IsAssetCheckBox(CheckBox box)
+    {
+        for (DependencyObject node = box; node != null; node = VisualTreeHelper.GetParent(node))
+            if (node is Syncfusion.UI.Xaml.Grid.SfDataGrid)
+                return true;
+
+        return false;
+    }
+
+    private static void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Control control || !InsideBrowser(control))
+            return;
+
+        switch (control)
+        {
+            case TreeItem item:
+                RedTreeView.LiveTreeItem(item);
+                break;
+            case ScrollBar bar:
+                bar.SetResourceReference(FrameworkElement.StyleProperty, "WolvenKitScrollBar");
+                bar.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
+                bar.SetResourceReference(Control.ForegroundProperty, "ContentBackgroundAlt5");
+                break;
+            case CheckBox box when IsAssetCheckBox(box):
+                box.SetResourceReference(FrameworkElement.StyleProperty, "WolvenKitLiveCheckBox");
+                break;
+            case TreeGridRowControl row:
+                row.MouseEnter -= UpdateRow;
+                row.MouseLeave -= UpdateRow;
+                row.MouseEnter += UpdateRow;
+                row.MouseLeave += UpdateRow;
+                UpdateRow(row, args);
+                break;
+        }
+    }
+
+    private static void UpdateRow(object sender, RoutedEventArgs args)
+    {
+        if (sender is not TreeGridRowControl row || row.Template is not { } template)
+            return;
+
+        // Syncfusion's hover trigger paints the whole row behind the indented cell.
+        if (template.FindName("PART_BackgroundBorder", row) is Border background)
+        {
+            if (row.IsMouseOver)
+                background.SetResourceReference(Border.BackgroundProperty, "ContentBackgroundAlt4");
+            else
+                background.ClearValue(Border.BackgroundProperty);
+        }
+        if (template.FindName("PART_SelectionBorder", row) is Border selection)
+            selection.SetResourceReference(Border.BackgroundProperty, "WolvenKitListSelection");
+    }
+}
