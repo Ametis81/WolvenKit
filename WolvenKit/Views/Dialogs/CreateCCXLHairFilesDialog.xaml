@@ -75,7 +75,7 @@
                             Grid.ColumnSpan="3"
                             Margin="{DynamicResource WolvenKitMarginSmallBottom}"
                             Padding="4"
-                            BorderBrush="{DynamicResource WolvenKitBorderBrush}"
+                            BorderBrush="{DynamicResource BorderAlt}"
                             BorderThickness="0,0,0,1">
                             <TextBlock
                                 FontSize="{DynamicResource WolvenKitFontMedium}"
@@ -87,7 +87,7 @@
                             Grid.Column="0"
                             Margin="{DynamicResource WolvenKitMarginSmallBottom}"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="V type" />
                         <StackPanel
@@ -141,7 +141,7 @@
                             Grid.Row="6"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="ArchiveXL File:" />
                         <TextBox
@@ -157,10 +157,10 @@
                             Grid.Row="8"
                             Grid.ColumnSpan="3"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="Move mesh to folder?" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MoveMeshCheck"
                             Grid.Row="8"
                             Grid.Column="2"
@@ -193,7 +193,7 @@
                             Grid.ColumnSpan="3"
                             Margin="{DynamicResource WolvenKitMarginSmallBottom}"
                             Padding="4"
-                            BorderBrush="{DynamicResource WolvenKitBorderBrush}"
+                            BorderBrush="{DynamicResource BorderAlt}"
                             BorderThickness="0,0,0,1">
                             <TextBlock
                                 FontSize="{DynamicResource WolvenKitFontMedium}"
@@ -204,7 +204,7 @@
                             Grid.Row="2"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="Hair Mod Name" />
 
@@ -227,7 +227,7 @@
                             Grid.Row="4"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="Name used in CC" />
 
@@ -275,7 +275,7 @@
                             Grid.ColumnSpan="3"
                             Margin="{DynamicResource WolvenKitMarginSmallBottom}"
                             Padding="4"
-                            BorderBrush="{DynamicResource WolvenKitBorderBrush}"
+                            BorderBrush="{DynamicResource BorderAlt}"
                             BorderThickness="0,0,0,1">
                             <TextBlock
                                 FontSize="{DynamicResource WolvenKitFontMedium}"
@@ -288,9 +288,9 @@
                             Grid.Row="1"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             Content="Main Mesh File:" />
-                        <ComboBox
+                        <ComboBox Style="{StaticResource WKChoiceCombo}"
                             x:Name="MainMeshDropdown"
                             Grid.Row="1"
                             Grid.Column="2"
@@ -305,16 +305,16 @@
                             Grid.Row="3"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="Cyberware Mesh File:" />
 
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="CybMeshCheck"
                             Grid.Row="3"
                             Grid.Column="1"
                             IsChecked="{Binding IsCybMeshEnabled}" />
-                        <ComboBox
+                        <ComboBox Style="{StaticResource WKChoiceCombo}"
                             x:Name="CybMeshDropdown"
                             Grid.Row="3"
                             Grid.Column="2"
@@ -329,15 +329,15 @@
                             Grid.Row="5"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="Shadow Mesh File:" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="ShadowMeshCheck"
                             Grid.Row="5"
                             Grid.Column="1"
                             IsChecked="{Binding IsShadowMeshEnabled}" />
-                        <ComboBox
+                        <ComboBox Style="{StaticResource WKChoiceCombo}"
                             x:Name="ShadowMeshDropdown"
                             Grid.Row="5"
                             Grid.Column="2"
@@ -377,7 +377,7 @@
                             Grid.ColumnSpan="3"
                             Margin="{DynamicResource WolvenKitMarginSmallBottom}"
                             Padding="4"
-                            BorderBrush="{DynamicResource WolvenKitBorderBrush}"
+                            BorderBrush="{DynamicResource BorderAlt}"
                             BorderThickness="0,0,0,1">
                             <TextBlock
                                 FontSize="{DynamicResource WolvenKitFontMedium}"
@@ -389,17 +389,17 @@
                             Grid.Row="1"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="Ink CC file:" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="InkCheck"
                             Grid.Row="1"
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             IsChecked="{Binding IsInkCCEnabled}" />
 
-                        <ComboBox
+                        <ComboBox Style="{StaticResource WKChoiceCombo}"
                             x:Name="InkCCDropdown"
                             Grid.Row="1"
                             Grid.Column="2"
@@ -415,15 +415,15 @@
                             Grid.Row="3"
                             Grid.Column="0"
                             HorizontalAlignment="Left"
-                            Background="#252525"
+                            Background="{DynamicResource ContentBackgroundAlt3}"
                             BorderThickness="0"
                             Content="Json file:" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="JSONCheck"
                             Grid.Row="3"
                             Grid.Column="1"
                             IsChecked="{Binding IsJsonEnabled}" />
-                        <ComboBox
+                        <ComboBox Style="{StaticResource WKChoiceCombo}"
                             x:Name="JsonDropdown"
                             Grid.Row="3"
                             Grid.Column="2"
@@ -443,14 +443,14 @@
                         <Border
                             Margin="{DynamicResource WolvenKitMarginSmallBottom}"
                             Padding="4"
-                            BorderBrush="{DynamicResource WolvenKitBorderBrush}"
+                            BorderBrush="{DynamicResource BorderAlt}"
                             BorderThickness="0,0,0,1">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     FontSize="{DynamicResource WolvenKitFontMedium}"
                                     Text="Appearance Files" />
-                                <CheckBox
+                                <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                                     x:Name="AppCheck"
                                     Margin="8,0,0,0"
                                     VerticalAlignment="Center"
@@ -476,10 +476,10 @@
                                 Grid.Row="0"
                                 Grid.Column="0"
                                 HorizontalAlignment="Left"
-                                Background="#252525"
+                                Background="{DynamicResource ContentBackgroundAlt3}"
                                 BorderThickness="0"
                                 Content="Main App File:" />
-                            <ComboBox
+                            <ComboBox Style="{StaticResource WKChoiceCombo}"
                                 x:Name="MainAppDropdown"
                                 Grid.Row="0"
                                 Grid.Column="2"
@@ -493,10 +493,10 @@
                                 Grid.Row="2"
                                 Grid.Column="0"
                                 HorizontalAlignment="Left"
-                                Background="#252525"
+                                Background="{DynamicResource ContentBackgroundAlt3}"
                                 BorderThickness="0"
                                 Content="Cyberware App File:" />
-                            <ComboBox
+                            <ComboBox Style="{StaticResource WKChoiceCombo}"
                                 x:Name="CybAppDropdown"
                                 Grid.Row="2"
                                 Grid.Column="2"
@@ -510,10 +510,10 @@
                                 Grid.Row="4"
                                 Grid.Column="0"
                                 HorizontalAlignment="Left"
-                                Background="#252525"
+                                Background="{DynamicResource ContentBackgroundAlt3}"
                                 BorderThickness="0"
                                 Content="Shadow App File:" />
-                            <ComboBox
+                            <ComboBox Style="{StaticResource WKChoiceCombo}"
                                 x:Name="ShadowAppDropdown"
                                 Grid.Row="4"
                                 Grid.Column="2"
@@ -529,14 +529,14 @@
                         <Border
                             Margin="{DynamicResource WolvenKitMarginSmallBottom}"
                             Padding="4"
-                            BorderBrush="{DynamicResource WolvenKitBorderBrush}"
+                            BorderBrush="{DynamicResource BorderAlt}"
                             BorderThickness="0,0,0,1">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     FontSize="{DynamicResource WolvenKitFontMedium}"
                                     Text="Hair Physics files" />
-                                <CheckBox
+                                <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                                     x:Name="PhysCheck"
                                     Margin="8,0,0,0"
                                     VerticalAlignment="Center"
@@ -560,10 +560,10 @@
                                 Grid.Row="0"
                                 Grid.Column="0"
                                 HorizontalAlignment="Left"
-                                Background="#252525"
+                                Background="{DynamicResource ContentBackgroundAlt3}"
                                 BorderThickness="0"
                                 Content="Rig file:" />
-                            <ComboBox
+                            <ComboBox Style="{StaticResource WKChoiceCombo}"
                                 x:Name="RigDropdown"
                                 Grid.Row="0"
                                 Grid.Column="2"
@@ -576,10 +576,10 @@
                                 Grid.Row="2"
                                 Grid.Column="0"
                                 HorizontalAlignment="Left"
-                                Background="#252525"
+                                Background="{DynamicResource ContentBackgroundAlt3}"
                                 BorderThickness="0"
                                 Content="Animgraph file:" />
-                            <ComboBox
+                            <ComboBox Style="{StaticResource WKChoiceCombo}"
                                 x:Name="AnimGraphDropdown"
                                 Grid.Row="2"
                                 Grid.Column="2"
