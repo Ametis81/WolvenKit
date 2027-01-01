@@ -91,6 +91,7 @@ namespace WolvenKit
                 var themeSettings = BuildTheme();
                 SfSkinManager.RegisterThemeSettings("MaterialDark", themeSettings);
                 SfSkinManager.ApplyStylesOnApplication = true;
+                RefreshMaterialAccent(themeSettings);
                 _loggerService.Info("Themes registered successfully.");
             }
             catch (WolvenKitException ex)
@@ -261,11 +262,9 @@ namespace WolvenKit
             Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
         }
 
-        private IThemeSetting BuildTheme()
+        private MaterialDarkThemeSettings BuildTheme()
         {
             var theme = _themeService.Current;
-            // text on Syncfusion's primary (accent) color; stays Syncfusion's default unless the theme sets one
-            // or the accent is too light for white text
             var accentForeground = _themeService.ResolveReadableAccentForeground(theme);
 
             var settings = new MaterialDarkThemeSettings
@@ -280,12 +279,37 @@ namespace WolvenKit
                 FontFamily = new FontFamily("Segoe UI")
             };
 
-            if (accentForeground is { } foreground)
+            settings.PrimaryForeground = new SolidColorBrush(accentForeground ?? Colors.White);
+            return settings;
+        }
+
+        // MaterialDark templates use typed dynamic keys in addition to the string
+        // palette. Let the installed skin compute its own shades and opacity steps.
+        private void RefreshMaterialAccent(MaterialDarkThemeSettings palette)
+        {
+            static ThemeKey Key(string name) => new() { Theme = typeof(MaterialDarkSkinHelper), Key = name };
+
+            void Publish(string name, Brush brush, bool publishColor = false)
             {
-                settings.PrimaryForeground = new SolidColorBrush(foreground);
+                Resources[Key(name)] = brush;
+                if (publishColor && brush is SolidColorBrush solid)
+                    Resources[Key(name + ".Color")] = solid.Color;
             }
 
-            return settings;
+            Publish(nameof(palette.PrimaryBackground), palette.PrimaryBackground, publishColor: true);
+            Publish(nameof(palette.PrimaryBackgroundOpacity), palette.PrimaryBackgroundOpacity);
+            Publish(nameof(palette.PrimaryBackgroundOpacity2), palette.PrimaryBackgroundOpacity2, publishColor: true);
+            Publish(nameof(palette.PrimaryBackgroundOpacity3), palette.PrimaryBackgroundOpacity3);
+            Publish(nameof(palette.PrimaryColorForeground), palette.PrimaryColorForeground);
+            Publish(nameof(palette.PrimaryDarkest), palette.PrimaryDarkest);
+            Publish(nameof(palette.PrimaryDarken), palette.PrimaryDarken, publishColor: true);
+            Publish(nameof(palette.PrimaryDark), palette.PrimaryDark, publishColor: true);
+            Publish(nameof(palette.PrimaryLight), palette.PrimaryLight);
+            Publish(nameof(palette.PrimaryLighten), palette.PrimaryLighten);
+            Publish(nameof(palette.PrimaryLightest), palette.PrimaryLightest, publishColor: true);
+            Publish(nameof(palette.PrimaryForeground), palette.PrimaryForeground, publishColor: true);
+            if (palette.PrimaryForeground is SolidColorBrush foreground)
+                Publish("PrimaryForegroundDisabled", new SolidColorBrush(foreground.Color) { Opacity = 137d / 255 });
         }
 
         // NOTE: used for debug environment
@@ -301,6 +325,7 @@ namespace WolvenKit
             SfSkinManager.RegisterThemeSettings("MaterialDark", themeSettings);
             SfSkinManager.ApplyStylesOnApplication = true;
             SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
+            RefreshMaterialAccent(themeSettings);
             _themeService.EnsureResourcesOnTop();
             window.InvalidateVisual();
             window.UpdateLayout();
@@ -366,6 +391,7 @@ namespace WolvenKit
             {
                 // ThemeService has already patched the palette. Reinstalling MaterialDark
                 // removes application styles while WPF is recycling item containers.
+                RefreshMaterialAccent(BuildTheme());
                 WolvenKit.App.ViewModels.GraphEditor.Nodes.GraphNodeStyling.ClearBrushCache();
                 Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
                 QueuePropertyGridRefresh();
