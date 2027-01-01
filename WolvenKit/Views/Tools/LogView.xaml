@@ -178,6 +178,7 @@
 
                 <ComboBox
                     x:Name="ScriptFileComboBox"
+                    Style="{StaticResource WKChoiceCombo}"
                     Grid.Column="1"
                     Margin="{DynamicResource WolvenKitMarginTinyRight}"
                     IsEditable="False"
@@ -214,7 +215,7 @@
                                 <DataTemplate>
                                     <Border
                                         Padding="15,0,0,7"
-                                        BorderBrush="White"
+                                        BorderBrush="{DynamicResource BorderAlt}"
                                         BorderThickness="0,0,0,1">
                                         <StackPanel Orientation="Vertical">
                                             <TextBlock

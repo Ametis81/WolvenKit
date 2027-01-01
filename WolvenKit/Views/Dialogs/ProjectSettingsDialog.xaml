@@ -29,6 +29,9 @@
         <!-- Main Row -->
         <ListBox
             x:Name="MenuListBox"
+            Background="Transparent"
+            BorderThickness="0"
+            ItemContainerStyle="{StaticResource WKChoiceItem}"
             Grid.Row="0"
             Grid.Column="0"
             SelectedIndex="0">
@@ -42,6 +45,7 @@
             Margin="{DynamicResource WolvenKitMarginSmallBottom}">
             <Grid.Resources>
                 <Style TargetType="{x:Type Label}">
+                    <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                     <Setter Property="VerticalAlignment" Value="Center" />
                 </Style>
             </Grid.Resources>
@@ -165,10 +169,11 @@
                 Grid.Column="2"
                 Padding="{DynamicResource WolvenKitMarginSmall}"
                 HorizontalAlignment="Right"
-                Background="{DynamicResource WolvenKitRed}"
+                Style="{StaticResource WKButtonPrimaryStyle}"
                 Content="Save" />
             <Button
                 x:Name="CancelButton"
+                Style="{StaticResource WKButtonStyle}"
                 Grid.Column="3"
                 Margin="{DynamicResource WolvenKitMarginSmallLeft}"
                 Padding="{DynamicResource WolvenKitMarginSmall}"

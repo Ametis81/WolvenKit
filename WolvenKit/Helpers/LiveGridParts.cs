@@ -69,15 +69,16 @@ internal static class LiveGridParts
 
     private static void OnTipOpened(object sender, RoutedEventArgs args)
     {
-        // CyberSearch binds its hint as a string. A skin style can supply a local black foreground.
-        if (sender is ToolTip { Content: string } searchTip &&
-            searchTip.PlacementTarget is HandyControl.Controls.SearchBar)
+        // Text hints in popup menus and controls can retain the skin’s original black foreground.
+        if (sender is ToolTip { Content: string } textTip &&
+            (textTip.PlacementTarget is HandyControl.Controls.SearchBar or MenuItem or ButtonBase or ComboBox or TextBox ||
+             textTip.PlacementTarget is null && textTip.ReadLocalValue(Control.ForegroundProperty) == DependencyProperty.UnsetValue))
         {
-            searchTip.SetResourceReference(Control.TemplateProperty, "BrowserSearchTipTemplate");
-            searchTip.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
-            searchTip.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
-            searchTip.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
-            searchTip.SetResourceReference(ContentControl.ContentTemplateProperty, "BrowserSearchHint");
+            textTip.SetResourceReference(Control.TemplateProperty, "WolvenKitTextTipTemplate");
+            textTip.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
+            textTip.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+            textTip.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+            textTip.SetResourceReference(ContentControl.ContentTemplateProperty, "WolvenKitTextTipContent");
             return;
         }
 

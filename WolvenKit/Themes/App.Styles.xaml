@@ -1221,16 +1221,106 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
-    <ControlTemplate x:Key="BrowserSearchTipTemplate" TargetType="ToolTip">
+    <ControlTemplate x:Key="WolvenKitTextTipTemplate" TargetType="ToolTip">
         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="1" Padding="8,5" CornerRadius="2">
             <ContentPresenter />
         </Border>
     </ControlTemplate>
 
-    <DataTemplate x:Key="BrowserSearchHint">
+    <DataTemplate x:Key="WolvenKitTextTipContent">
         <TextBlock Text="{Binding}" Foreground="{DynamicResource ContentForeground}" TextWrapping="Wrap" />
     </DataTemplate>
+
+    <Style x:Key="WKChoiceItem" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+        <Setter Property="Padding" Value="6,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="3">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource WolvenKitListSelection}" />
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                            <Setter TargetName="Row" Property="BorderThickness" Value="2,0,0,0" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="WKChoiceComboItem" TargetType="ComboBoxItem" BasedOn="{StaticResource WKChoiceItem}">
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource WolvenKitAccent}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Non-editable choices. Keep the selected item's DataTemplate and grouped ItemsPresenter. -->
+    <Style x:Key="WKChoiceCombo" TargetType="ComboBox">
+        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource WKChoiceComboItem}" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <Border x:Name="Frame" CornerRadius="3" Background="{DynamicResource ContentBackground}"
+                                BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" />
+                        <ContentPresenter Margin="6,2,24,2" VerticalAlignment="Center" IsHitTestVisible="False"
+                                          Content="{TemplateBinding SelectionBoxItem}"
+                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" />
+                        <Path x:Name="Arrow" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0"
+                              Data="M0,0 L5,5 10,0" Stroke="{DynamicResource ContentForeground}" IsHitTestVisible="False" />
+                        <ToggleButton Focusable="False" ClickMode="Press"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" /></ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                               IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="3" BorderThickness="1"
+                                    Background="{DynamicResource ContentBackground}" BorderBrush="{DynamicResource BorderAlt}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                        </Trigger>
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Setter TargetName="Arrow" Property="Data" Value="M0,5 L5,0 10,5" />
+                            <Setter TargetName="Arrow" Property="Stroke" Value="{DynamicResource WolvenKitAccent}" />
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <!-- Retain the original menu items, icons, shortcuts and nested menus. -->
     <ControlTemplate x:Key="BrowserContextMenuTemplate" TargetType="ContextMenu">
