@@ -566,6 +566,8 @@
 
                             <syncfusion:SfDataGrid.Resources>
                                 <Style TargetType="syncfusion:GridHeaderCellControl">
+                                    <EventSetter Event="Loaded" Handler="OnArchiveHeaderLoaded" />
+                                    <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource SecondaryRegionBrush}" />
                                     <Setter Property="BorderThickness" Value="0,0,0,1" />
                                     <Setter Property="Margin" Value="0,0,0,3" />

@@ -631,6 +631,15 @@
                 <Grid
                     Margin="{DynamicResource WolvenKitMarginRight}"
                     HorizontalAlignment="Stretch">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=syncfusion:TreeGridRowControl}}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
                     <Grid.Resources>
                         <Style
                             x:Key="WolvenKitTreeGridButton"

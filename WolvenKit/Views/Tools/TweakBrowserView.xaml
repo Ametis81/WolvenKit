@@ -19,20 +19,83 @@
     <Grid Background="{DynamicResource ContentBackground}">
         <Grid.Resources>
             <Style TargetType="CheckBox" BasedOn="{StaticResource WolvenKitLiveCheckBox}" />
-            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+            <Style x:Key="RecordTypeItem" TargetType="ComboBoxItem">
                 <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
-                <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
-                <Style.Triggers>
-                    <Trigger Property="IsHighlighted" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt5}" />
-                    </Trigger>
-                </Style.Triggers>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ComboBoxItem">
+                            <Border x:Name="Row" Padding="5,4" Background="{DynamicResource ContentBackground}">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource WolvenKitListSelection}" />
+                                </Trigger>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
-            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                <EventSetter Event="Loaded" Handler="OnFilterLoaded" />
+            <Style TargetType="ComboBox">
+                <Setter Property="ItemContainerStyle" Value="{StaticResource RecordTypeItem}" />
                 <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
-                <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ComboBox">
+                            <Grid x:Name="Root">
+                                <Border x:Name="Underline" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderAlt}">
+                                    <DockPanel>
+                                        <ToggleButton DockPanel.Dock="Right" Width="24" Focusable="False" ClickMode="Press"
+                                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                            <ToggleButton.Template>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <Grid Background="Transparent">
+                                                        <Path HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                              Fill="{DynamicResource ContentForeground}" Data="M0,0 L8,0 4,4 Z" />
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </ToggleButton.Template>
+                                        </ToggleButton>
+                                        <TextBox x:Name="PART_EditableTextBox" IsReadOnly="{TemplateBinding IsReadOnly}"
+                                                 Background="Transparent" Foreground="{DynamicResource ContentForeground}"
+                                                 CaretBrush="{DynamicResource ContentForeground}" Padding="4,3" BorderThickness="0">
+                                            <TextBox.Template>
+                                                <ControlTemplate TargetType="TextBox">
+                                                    <Border Padding="{TemplateBinding Padding}" Background="Transparent">
+                                                        <ScrollViewer x:Name="PART_ContentHost" Background="Transparent" />
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </TextBox.Template>
+                                        </TextBox>
+                                    </DockPanel>
+                                </Border>
+                                <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                                       IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                    <Border MinWidth="{Binding ActualWidth, ElementName=Root}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                            Background="{DynamicResource ContentBackground}" BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1">
+                                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                                      Background="{DynamicResource ContentBackground}">
+                                            <ScrollViewer.Resources>
+                                                <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
+                                                </Style>
+                                            </ScrollViewer.Resources>
+                                            <ItemsPresenter />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                    <Setter TargetName="Underline" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
         </Grid.Resources>
         <Grid.RowDefinitions>
@@ -151,7 +214,7 @@
                     <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
                     <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
                 </Style>
-                <Style TargetType="ListBoxItem">
+                <Style x:Key="TweakEntryStyle" TargetType="ListBoxItem">
                     <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                     <Setter Property="Template">
                         <Setter.Value>
@@ -187,6 +250,7 @@
                         d:SelectedIndex="1"
                         BorderBrush="{DynamicResource BorderAlt}"
                         BorderThickness="0,1,0,0"
+                        ItemContainerStyle="{StaticResource TweakEntryStyle}"
                         ItemsSource="{Binding Records}"
                         SelectedItem="{Binding SelectedRecordEntry,
                                                Mode=TwoWay}">
@@ -265,6 +329,7 @@
                     <ListBox
                         BorderBrush="{DynamicResource BorderAlt}"
                         BorderThickness="0,1,0,0"
+                        ItemContainerStyle="{StaticResource TweakEntryStyle}"
                         ItemsSource="{Binding Flats}"
                         SelectedItem="{Binding SelectedFlatEntry,
                                                Mode=TwoWay}">
@@ -302,6 +367,7 @@
                     <ListBox
                         BorderBrush="{DynamicResource BorderAlt}"
                         BorderThickness="0,1,0,0"
+                        ItemContainerStyle="{StaticResource TweakEntryStyle}"
                         ItemsSource="{Binding Queries}"
                         SelectedItem="{Binding SelectedQueryEntry,
                                                Mode=TwoWay}">
@@ -339,6 +405,7 @@
                     <ListBox
                         BorderBrush="{DynamicResource BorderAlt}"
                         BorderThickness="0,1,0,0"
+                        ItemContainerStyle="{StaticResource TweakEntryStyle}"
                         ItemsSource="{Binding GroupTags}"
                         SelectedItem="{Binding SelectedGroupTagEntry,
                                                Mode=TwoWay}">

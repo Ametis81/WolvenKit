@@ -45,26 +45,25 @@ namespace WolvenKit.Views.Tools
         private readonly RedTypeTemplateService _redTypeTemplateService;
 
 
-        // Only follow the tree template to its viewport. Leave rows, editors
-        // and their selection backgrounds under the control of the tree.
-        private void BindTreeSurface(DependencyObject parent)
+        // ScrollViewer owns another template. Follow it through to the empty viewport,
+        // stopping before the virtualized rows and their editors.
+        private static void BindTreeSurface(DependencyObject parent)
         {
             for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
             {
                 if (System.Windows.Media.VisualTreeHelper.GetChild(parent, i) is not FrameworkElement part ||
-                    part.TemplatedParent != TreeView)
+                    part is ItemsPresenter or Panel { IsItemsHost: true } or System.Windows.Controls.Primitives.ScrollBar ||
+                    part is Syncfusion.UI.Xaml.TreeView.TreeViewItem || part is System.Windows.Controls.Primitives.ButtonBase)
                     continue;
 
                 if (part is ScrollViewer viewer)
                 {
                     viewer.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
                     viewer.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
-                    continue;
                 }
-
-                if (part is Border border && border.Background != null)
+                if (part is Border { Background.Opacity: > 0 } border)
                     border.SetResourceReference(Border.BackgroundProperty, "ContentBackground");
-                if (part is Panel panel && panel.Background != null)
+                if (part is Panel { Background.Opacity: > 0 } panel)
                     panel.SetResourceReference(Panel.BackgroundProperty, "ContentBackground");
 
                 BindTreeSurface(part);

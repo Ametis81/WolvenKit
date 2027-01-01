@@ -115,6 +115,8 @@
             UpdateSourceMode="ReturnOrLostFocus"
             ButtonPanelVisibility="Collapsed"
             Background="{DynamicResource ContentBackground}"
+            BorderBrush="{DynamicResource BorderAlt}"
+            LineColor="{DynamicResource BorderAlt}"
             ViewBackgroundColor="{DynamicResource ContentBackground}"
             EditableBackground="{DynamicResource ContentBackgroundAlt2}"
             ReadOnlyBackground="{DynamicResource ContentBackgroundAlt3}"

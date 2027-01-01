@@ -33,7 +33,7 @@ namespace WolvenKit.Views.Tools
 
         private void OnArchiveHeaderLoaded(object sender, RoutedEventArgs e)
         {
-            if (sender is TreeGridHeaderCell cell &&
+            if (sender is Control cell &&
                 cell.Template?.FindName("PART_FilterToggleButton", cell) is Control filter)
             {
                 filter.SetResourceReference(Control.ForegroundProperty, "ContentForeground");

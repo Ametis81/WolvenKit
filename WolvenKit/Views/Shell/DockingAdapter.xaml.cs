@@ -262,7 +262,7 @@ namespace WolvenKit.Views.Shell
         /// </summary>
         private static void UseThemeTabBrushes(TabControlExt tabControl)
         {
-            if (tabControl is null || tabControl is DocumentTabControl || !HasWolvenKitTabStyle(tabControl))
+            if (tabControl is null || (tabControl is not DocumentTabControl && !HasWolvenKitTabStyle(tabControl)))
             {
                 return;
             }
