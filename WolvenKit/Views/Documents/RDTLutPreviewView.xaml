@@ -3,6 +3,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Foreground="{DynamicResource ContentForeground}"
     Background="{DynamicResource BackgroundColor_Control}">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource WKButtonStyle}">
+            <Setter Property="Padding" Value="5,2"/>
+            <Setter Property="MinHeight" Value="22"/>
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource WolvenKitLiveCheckBox}"/>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource WKChoiceCombo}"/>
+    </UserControl.Resources>
     <Grid Margin="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="204"/>
