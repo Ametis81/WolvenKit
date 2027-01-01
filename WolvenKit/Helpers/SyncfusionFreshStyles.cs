@@ -121,7 +121,8 @@ namespace WolvenKit.Helpers
 
         private static void Collect(DependencyObject element, List<PropertyGrid> grids)
         {
-            if (element is WolvenKit.Views.Tools.AssetBrowserView or WolvenKit.Views.Tools.ProjectExplorerView or Syncfusion.UI.Xaml.Grid.CheckboxFilterControl)
+            if (element is WolvenKit.Views.Tools.AssetBrowserView or WolvenKit.Views.Tools.ProjectExplorerView or
+                Syncfusion.UI.Xaml.Grid.CheckboxFilterControl or Syncfusion.UI.Xaml.TreeGrid.Filtering.TreeGridCheckBoxFilterControl)
                 LiveGridParts.QueueRefresh((FrameworkElement)element);
 
             if (element is PropertyGrid grid)

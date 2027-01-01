@@ -20,6 +20,17 @@
     Height="600"
     Background="{DynamicResource ContentBackgroundAlt3}">
     <Grid Margin="{DynamicResource WolvenKitMarginSmall}">
+        <Grid.Resources>
+            <Style TargetType="syncfusion:GridCell">
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+                <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            </Style>
+            <Style TargetType="syncfusion:GridHeaderCellControl">
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+                <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition />
             <RowDefinition Height="Auto" />
@@ -34,6 +45,13 @@
 
         <!-- TOP FILE SELECTOR -->
         <syncfusion:SfDataGrid
+            BorderBrush="{DynamicResource BorderAlt}"
+            Background="{DynamicResource ContentBackgroundAlt2}"
+            Foreground="{DynamicResource ContentForeground}"
+            RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt4}"
+            RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+            SelectionForegroundBrush="{DynamicResource ContentForeground}"
+            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
             x:Name="Categories"
             HeaderRowHeight="{DynamicResource WolvenKitTreeGridRowHeaderHeight}"
             RowHeight="{DynamicResource WolvenKitNewFileRowHeight}"
@@ -57,6 +75,13 @@
         </syncfusion:SfDataGrid>
 
         <syncfusion:SfDataGrid
+            BorderBrush="{DynamicResource BorderAlt}"
+            Background="{DynamicResource ContentBackgroundAlt2}"
+            Foreground="{DynamicResource ContentForeground}"
+            RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt4}"
+            RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+            SelectionForegroundBrush="{DynamicResource ContentForeground}"
+            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
             x:Name="DataGrid"
             Grid.Row="0"
             Grid.Column="2"
@@ -173,11 +198,12 @@
                 Grid.Column="2"
                 Padding="{DynamicResource WolvenKitMarginSmall}"
                 HorizontalAlignment="Right"
-                Background="{DynamicResource WolvenKitRed}"
+                Style="{StaticResource WKButtonPrimaryStyle}"
                 Content="Create" />
 
             <Button
                 x:Name="CancelButton"
+                Style="{StaticResource WKButtonStyle}"
                 Grid.Column="3"
                 Margin="{DynamicResource WolvenKitMarginSmallLeft}"
                 Padding="{DynamicResource WolvenKitMarginSmall}"

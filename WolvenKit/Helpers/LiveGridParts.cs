@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Syncfusion.UI.Xaml.TreeGrid;
+using Syncfusion.UI.Xaml.TreeGrid.Filtering;
 using WolvenKit.Views.Tools;
 using TreeItem = Syncfusion.UI.Xaml.TreeView.TreeViewItem;
 
@@ -21,7 +22,7 @@ internal static class LiveGridParts
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
 
         // Filter popups have their own visual tree, outside the browser.
-        foreach (var type in new[] { typeof(AssetBrowserView), typeof(ProjectExplorerView), typeof(CheckboxFilterControl) })
+        foreach (var type in new[] { typeof(AssetBrowserView), typeof(ProjectExplorerView), typeof(CheckboxFilterControl), typeof(TreeGridCheckBoxFilterControl) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) => QueueRefresh((FrameworkElement)sender)), true);
 
@@ -107,7 +108,11 @@ internal static class LiveGridParts
                 return;
 
             int bars = 0, boxes = 0;
-            RefreshParts(root, root is CheckboxFilterControl, ref bars, ref boxes);
+            // Both filter templates bind the localized empty-state label to their own Foreground.
+            bool filter = root is CheckboxFilterControl or TreeGridCheckBoxFilterControl;
+            if (filter)
+                root.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+            RefreshParts(root, filter, ref bars, ref boxes);
             Locator.Current.GetService<ILoggerService>()?.Debug(
                 $"Themes: {root.GetType().Name} found {bars} scrollbars, {boxes} checkboxes after layout.");
         }, DispatcherPriority.ContextIdle);
@@ -124,6 +129,13 @@ internal static class LiveGridParts
         }
         if (node is GridHeaderCellControl or TreeGridHeaderCell)
             ApplyHeader((Control)node);
+        else if (filter && node is TextBlock label)
+        {
+            // No Matches lives in the nested ItemsControl template and uses a static brush.
+            // Match its template owner rather than the localized text.
+            if (label.TemplatedParent is ItemsControl { Name: "PART_ItemsControl" })
+                label.SetResourceReference(TextBlock.ForegroundProperty, "ContentForeground");
+        }
         else if (filter && node is TextBox { Name: "PART_SearchTextBox" } search)
         {
             search.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
@@ -167,7 +179,8 @@ internal static class LiveGridParts
         if (sender is not Control control)
             return;
 
-        bool filter = (control is ScrollBar or CheckBox) && HasParent<CheckboxFilterControl>(control);
+        bool filter = (control is ScrollBar or CheckBox) &&
+            (HasParent<CheckboxFilterControl>(control) || HasParent<TreeGridCheckBoxFilterControl>(control));
         if (!filter && !InsideBrowser(control))
             return;
 
