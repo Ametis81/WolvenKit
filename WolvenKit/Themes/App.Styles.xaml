@@ -1213,7 +1213,7 @@
     </Style>
 
     <ControlTemplate x:Key="WolvenKitPropertyDivider" TargetType="GridSplitter">
-        <Border x:Name="Divider" Background="{DynamicResource BorderAlt}" />
+        <Border x:Name="Divider" Background="{TemplateBinding BorderBrush}" />
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Divider" Property="Background" Value="{DynamicResource WolvenKitAccent}" />

@@ -20,7 +20,7 @@ internal static class LiveGridParts
     public static void Register()
     {
         // Template parts can be realized after a palette switch or recycled while scrolling.
-        foreach (var type in new[] { typeof(GridHeaderCellControl), typeof(TreeGridHeaderCell), typeof(TreeGridRowControl), typeof(TreeGridExpander), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem), typeof(PropertyViewItem) })
+        foreach (var type in new[] { typeof(GridHeaderCellControl), typeof(TreeGridHeaderCell), typeof(TreeGridRowControl), typeof(TreeGridExpander), typeof(ScrollBar), typeof(CheckBox), typeof(TreeItem), typeof(PropertyViewItem) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
 
         // Filter popups have their own visual tree, outside the browser.
@@ -166,7 +166,7 @@ internal static class LiveGridParts
             if (node is NewFileView)
                 return target is ScrollBar;
             if (node is PropertiesView)
-                return target is ScrollBar or GridSplitter ||
+                return target is ScrollBar ||
                     target is CheckBox box && HasParent<Syncfusion.Windows.PropertyGrid.PropertyGrid>(box);
             if (node is AssetBrowserView or ProjectExplorerView or RedTreeView or TweakBrowserView)
                 return true;
@@ -206,6 +206,19 @@ internal static class LiveGridParts
         if (control is PropertyViewItem propertyRow)
         {
             propertyRow.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+            // The splitter is an unnamed child of ViewGrid. Resolve it from the
+            // row even when the docking host is outside the PropertiesView tree.
+            if (propertyRow.Template?.FindName("ViewGrid", propertyRow) is Grid columns)
+            {
+                foreach (UIElement child in columns.Children)
+                {
+                    if (child is GridSplitter divider)
+                    {
+                        // The skin already binds BorderBrush to the owning row.
+                        divider.SetResourceReference(Control.TemplateProperty, "WolvenKitPropertyDivider");
+                    }
+                }
+            }
             if (propertyRow.Template?.FindName("Border", propertyRow) is Border label)
             {
                 label.MouseEnter -= OnLabelHover;
@@ -240,9 +253,6 @@ internal static class LiveGridParts
                 break;
             case TreeItem item:
                 RedTreeView.LiveTreeItem(item);
-                break;
-            case GridSplitter splitter when splitter.TemplatedParent is Syncfusion.Windows.PropertyGrid.PropertyViewItem:
-                splitter.SetResourceReference(Control.TemplateProperty, "WolvenKitPropertyDivider");
                 break;
             case TreeGridExpander expander when HasParent<AssetBrowserView>(expander):
                 // Both collapsed and expanded paths use the expander's Foreground.

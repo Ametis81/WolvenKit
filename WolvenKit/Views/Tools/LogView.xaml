@@ -178,7 +178,10 @@
 
                 <ComboBox
                     x:Name="ScriptFileComboBox"
-                    Style="{StaticResource WKChoiceCombo}"
+                    ItemContainerStyle="{StaticResource WKChoiceComboItem}"
+                    Background="{DynamicResource ContentBackground}"
+                    Foreground="{DynamicResource ContentForeground}"
+                    BorderBrush="{DynamicResource BorderAlt}"
                     Grid.Column="1"
                     Margin="{DynamicResource WolvenKitMarginTinyRight}"
                     IsEditable="False"
