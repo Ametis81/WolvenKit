@@ -371,6 +371,18 @@ namespace WolvenKit.Views.Shell
                         copy.Setters.Add(new Setter(setter.Property, CopyValue(setter.Value), setter.TargetName));
                     }
                 }
+                // A selected document without keyboard focus uses static template
+                // brushes, bypassing DocumentTabControl.TabItemSelectedBackground.
+                if (style.TargetType == typeof(TabItemExt))
+                {
+                    var inactive = new MultiTrigger();
+                    inactive.Conditions.Add(new Condition(TabItemExt.IsSelectedProperty, true));
+                    inactive.Conditions.Add(new Condition(UIElement.IsKeyboardFocusWithinProperty, false));
+                    inactive.Conditions.Add(new Condition(UIElement.IsEnabledProperty, true));
+                    inactive.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("ContentBackgroundAlt4")));
+                    inactive.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("ContentForeground")));
+                    copy.Triggers.Add(inactive);
+                }
                 _logger.Debug($"Themes: {style.TargetType.Name} style rebased on {baseKey} (new base: {!ReferenceEquals(basedOn, style.BasedOn)}).");
                 return copy;
             }

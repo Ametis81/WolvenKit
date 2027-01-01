@@ -113,8 +113,17 @@ namespace WolvenKit.Views.Tools
             {
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(SfTreeView), 1)
             });
+            // MaterialDark paints BorderContent over ROOT. Bind the base value so the
+            // DropAsChild storyboard can still temporarily override the row color.
+            if (item.Template?.FindName("BorderContent", item) is Border content)
+                content.SetBinding(Border.BackgroundProperty, new Binding(nameof(Background)) { Source = item });
+            if (item.Template?.FindName("PART_ContentView", item) is Control view)
+                view.SetBinding(Control.ForegroundProperty, new Binding(nameof(Foreground)) { Source = item });
             if (item.Template?.FindName("PART_HoverBorder", item) is Border hover)
+            {
                 hover.SetResourceReference(Border.BackgroundProperty, "ContentBackgroundAlt4");
+                hover.SetResourceReference(Border.BorderBrushProperty, "BorderAlt");
+            }
         }
 
         public RedTreeView()

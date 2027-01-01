@@ -21,14 +21,20 @@ internal static class LiveGridParts
 
     private static void OnTipOpened(object sender, RoutedEventArgs args)
     {
-        if (sender is not ToolTip tip || tip.PlacementTarget is not Visual target)
-            return;
-        if (target is not MenuItem && !InsideBrowser(target))
+        // WPF can open an implicit tooltip without a PlacementTarget. MaterialDark's
+        // WPFToolTipStyle uses static TooltipBackground and Black even in that case.
+        if (sender is not ToolTip tip || tip.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue)
             return;
 
-        tip.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
-        tip.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
-        tip.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+        SetDefault(Control.BackgroundProperty, "ContentBackgroundAlt2");
+        SetDefault(Control.ForegroundProperty, "ContentForeground");
+        SetDefault(Control.BorderBrushProperty, "BorderAlt");
+
+        void SetDefault(DependencyProperty property, string key)
+        {
+            if (tip.ReadLocalValue(property) == DependencyProperty.UnsetValue)
+                tip.SetResourceReference(property, key);
+        }
     }
 
     private static bool InsideBrowser(Visual target)
