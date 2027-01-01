@@ -10,48 +10,91 @@
     d:DataContext="{d:DesignInstance Type={x:Type documents:RDTSectorObjectsViewModel}}"
     d:DesignWidth="900"
     d:DesignHeight="500">
+    <UserControl.Resources>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+            <Setter Property="Template" Value="{StaticResource WolvenKitBrowserScrollTemplate}" />
+            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
+        </Style>
+
+        <ControlTemplate x:Key="SectorGroup" TargetType="Expander">
+            <DockPanel Background="{DynamicResource ContentBackground}">
+                <ToggleButton DockPanel.Dock="Top" HorizontalContentAlignment="Stretch"
+                              IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                              Content="{TemplateBinding Header}" Foreground="{DynamicResource ContentForeground}">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Bar" Background="{DynamicResource ContentBackgroundAlt2}"
+                                    BorderBrush="{DynamicResource BorderAlt}" BorderThickness="0,0,0,1" Padding="8,4">
+                                <DockPanel>
+                                    <Path x:Name="Chevron" Data="M0,0 L4,4 0,8" Width="9" Margin="0,0,8,0"
+                                          VerticalAlignment="Center" Stroke="{TemplateBinding Foreground}" />
+                                    <ContentPresenter />
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Chevron" Property="Data" Value="M0,0 L4,4 8,0" />
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bar" Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+                <ContentPresenter x:Name="Body" Visibility="Collapsed" />
+            </DockPanel>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsExpanded" Value="True">
+                    <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </UserControl.Resources>
+
     <!-- every object of a sector on its own row, grouped by node range (variant) and kind; filtered in code-behind -->
     <DockPanel Background="{DynamicResource ContentBackground}">
         <StackPanel
             DockPanel.Dock="Top"
             Margin="{DynamicResource WolvenKitMarginSmall}">
             <DockPanel LastChildFill="True">
-                <Button
+                <Button Style="{StaticResource WKButtonStyle}"
                     DockPanel.Dock="Right"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                     Padding="8,2"
                     Content="Clear .xl"
                     Visibility="{Binding HasXl, Converter={StaticResource BooleanToVisibilityConverter}}"
                     Command="{Binding ClearXlCommand}" />
-                <Button
+                <Button Style="{StaticResource WKButtonStyle}"
                     DockPanel.Dock="Right"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                     Padding="8,2"
                     Content="Check .xl..."
                     ToolTip="Check removals and mutations for the installed game version and DLC, including ArchiveXL 1.29 conditions"
                     Command="{Binding CheckXlCommand}" />
-                <CheckBox
+                <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                     DockPanel.Dock="Right"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                     VerticalAlignment="Center"
                     Content="Only in .xl"
                     Visibility="{Binding HasXl, Converter={StaticResource BooleanToVisibilityConverter}}"
                     IsChecked="{Binding OnlyInXl}" />
-                <Button
+                <Button Style="{StaticResource WKButtonStyle}"
                     DockPanel.Dock="Right"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                     Padding="8,2"
                     Content="Refresh"
                     ToolTip="Read the sector again (edits made in the data tab)"
                     Command="{Binding RefreshCommand}" />
-                <CheckBox
+                <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                     DockPanel.Dock="Right"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                     VerticalAlignment="Center"
                     Content="Only hidden"
                     ToolTip="Objects of nodes with isVisibleInGame off"
                     IsChecked="{Binding OnlyHidden}" />
-                <CheckBox
+                <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                     DockPanel.Dock="Right"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                     VerticalAlignment="Center"
@@ -59,6 +102,10 @@
                     ToolTip="Objects inside cooked nodes (game 2.5), picked by their instanceIndex"
                     IsChecked="{Binding OnlyCooked}" />
                 <ComboBox
+                    ItemContainerStyle="{StaticResource WKChoiceComboItem}"
+                    Background="{DynamicResource ContentBackground}"
+                    Foreground="{DynamicResource ContentForeground}"
+                    BorderBrush="{DynamicResource BorderAlt}"
                     DockPanel.Dock="Right"
                     MinWidth="130"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
@@ -66,13 +113,17 @@
                     ItemsSource="{Binding Categories}"
                     SelectedItem="{Binding SelectedCategory}" />
                 <ComboBox
+                    ItemContainerStyle="{StaticResource WKChoiceComboItem}"
+                    Background="{DynamicResource ContentBackground}"
+                    Foreground="{DynamicResource ContentForeground}"
+                    BorderBrush="{DynamicResource BorderAlt}"
                     DockPanel.Dock="Right"
                     MinWidth="110"
                     Margin="{DynamicResource WolvenKitMarginTinyLeft}"
                     ToolTip="Objects of this target group, as RedHotTools' world inspector groups them"
                     ItemsSource="{Binding TargetGroups}"
                     SelectedItem="{Binding SelectedTargetGroup}" />
-                <TextBox
+                <TextBox Style="{StaticResource WolvenkitTextBoxStyle}"
                     x:Name="SearchBox"
                     VerticalContentAlignment="Center"
                     ToolTip="Words anywhere in a row: name, resource, class, variant, flags or index (hedge 1057, decal variant 7)"
@@ -80,7 +131,7 @@
             </DockPanel>
             <StackPanel Orientation="Horizontal" Margin="0,4">
                 <TextBlock Text="Proxy node delta" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <TextBox Width="56" Text="{Binding ProxyNodesDelta, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox Style="{StaticResource WolvenkitTextBoxStyle}" Width="56" Text="{Binding ProxyNodesDelta, UpdateSourceTrigger=PropertyChanged}"
                          ToolTip="Positive increment for prefab proxy nodes. Zero omits it." />
             </StackPanel>
             <TextBlock
@@ -106,9 +157,9 @@
             CanUserResizeColumns="True"
             HorizontalScrollBarVisibility="Auto"
             GridLinesVisibility="None"
-            Background="Transparent"
-            RowBackground="Transparent"
-            AlternatingRowBackground="Transparent"
+            Background="{DynamicResource ContentBackground}"
+            RowBackground="{DynamicResource ContentBackground}"
+            AlternatingRowBackground="{DynamicResource ContentBackground}"
             Foreground="{DynamicResource ContentForeground}"
             BorderThickness="0"
             EnableRowVirtualization="True"
@@ -188,7 +239,7 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="GroupItem">
-                                        <Expander IsExpanded="True">
+                                        <Expander Template="{StaticResource SectorGroup}" IsExpanded="True">
                                             <Expander.Header>
                                                 <TextBlock FontWeight="SemiBold">
                                                     <Run Text="{Binding Name, Mode=OneWay}" />
@@ -212,7 +263,7 @@
                                 <Setter.Value>
                                     <ControlTemplate TargetType="GroupItem">
                                         <!-- closed, but open while searching or when it holds the selected row -->
-                                        <Expander Margin="16,0,0,0">
+                                        <Expander Template="{StaticResource SectorGroup}" Margin="16,0,0,0">
                                             <Expander.IsExpanded>
                                                 <MultiBinding
                                                     Mode="OneWay"
@@ -273,7 +324,7 @@
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <Setter Property="ToolTip" Value="{Binding Summary}" />
-                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
                     <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                     <!-- the selected row is outlined in the accent color with a bar on the left, like the
                          selected row of the file editor's tree, also when the grid has no focus -->
@@ -281,10 +332,10 @@
                     <Setter Property="BorderThickness" Value="4,1,1,1" />
                     <Style.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt}" />
+                            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt}" />
+                            <Setter Property="Background" Value="{DynamicResource WolvenKitListSelection}" />
                             <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
@@ -322,11 +373,11 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="0,2,16,2">
-                                            <CheckBox Content="{Binding Text}" IsChecked="{Binding IsChecked}" />
+                                            <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}" Content="{Binding Text}" IsChecked="{Binding IsChecked}" />
                                             <ItemsControl ItemsSource="{Binding Shapes}" Margin="12,0,0,0">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <CheckBox Content="{Binding Text}" IsChecked="{Binding IsChecked}"
+                                                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}" Content="{Binding Text}" IsChecked="{Binding IsChecked}"
                                                                   ToolTip="Remove this collision shape" />
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>

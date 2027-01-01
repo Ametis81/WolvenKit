@@ -45,8 +45,15 @@
 
             <StatusBarItem
                 HorizontalAlignment="Right"
-                Background="Transparent"
-                ToolTip="Current Project and Version Number">
+                Background="Transparent">
+                <StatusBarItem.ToolTip>
+                    <ToolTip Template="{StaticResource WolvenKitTextTipTemplate}"
+                             Background="{DynamicResource ContentBackground}"
+                             BorderBrush="{DynamicResource BorderAlt}">
+                        <TextBlock Foreground="{DynamicResource ContentForeground}"
+                                   Text="Current Project and Version Number" />
+                    </ToolTip>
+                </StatusBarItem.ToolTip>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock FontSize="{DynamicResource WolvenKitFontBody}">
                         <TextBlock.Text>
