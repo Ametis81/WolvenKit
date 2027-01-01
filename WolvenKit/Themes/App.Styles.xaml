@@ -1221,6 +1221,32 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
+    <ControlTemplate x:Key="BrowserFilterButtonTemplate" TargetType="Control">
+        <Border x:Name="PART_FilterToggleButtonBorder" Background="{DynamicResource ContentBackgroundAlt2}">
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup x:Name="FilterStates">
+                    <VisualState x:Name="UnFiltered" />
+                    <VisualState x:Name="Filtered">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Active" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                        </Storyboard>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <Grid>
+                <Path x:Name="PART_FilterToggleButtonIndicator" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Fill="{DynamicResource ContentForeground}" Data="M0,0 H12 L7.5,5 V12 L4.5,10 V5 Z" />
+                <Border x:Name="Active" Opacity="0" Background="{DynamicResource WolvenKitAccent}" Height="2" VerticalAlignment="Bottom" />
+            </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="PART_FilterToggleButtonBorder" Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                <Setter TargetName="PART_FilterToggleButtonIndicator" Property="Fill" Value="{DynamicResource WolvenKitAccent}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
     <ControlTemplate x:Key="WolvenKitBrowserScrollTemplate" TargetType="ScrollBar">
         <Grid x:Name="Rail" Width="10" Background="{DynamicResource ContentBackground}">
             <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
@@ -2941,13 +2967,13 @@
     <SolidColorBrush x:Key="SceneXorNodeContent" Color="{StaticResource SceneXorNodeContentColor}" />
     <SolidColorBrush x:Key="SceneDefaultNodeContent" Color="{StaticResource SceneDefaultNodeContentColor}" />
     <ControlTemplate x:Key="WolvenKitLiveCheckBoxTemplate" TargetType="CheckBox">
-        <DockPanel Background="Transparent">
+        <DockPanel x:Name="CheckRow" Background="Transparent">
             <Border x:Name="Box" Width="14" Height="14" CornerRadius="2" BorderThickness="1"
                     BorderBrush="{DynamicResource ContentForeground}" Background="{DynamicResource ContentBackground}">
                 <Path x:Name="Mark" Visibility="Collapsed" StrokeThickness="2"
                       Stroke="{DynamicResource WolvenKitAccentForeground}" Data="M 1,6 L 5,10 11,2" />
             </Border>
-            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+            <ContentPresenter TextElement.Foreground="{DynamicResource ContentForeground}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" RecognizesAccessKey="True" />
         </DockPanel>
         <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
@@ -2958,6 +2984,13 @@
             <Trigger Property="IsChecked" Value="{x:Null}">
                 <Setter TargetName="Box" Property="Background" Value="{DynamicResource ContentForeground}" />
             </Trigger>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="HasContent" Value="True" />
+                    <Condition Property="IsMouseOver" Value="True" />
+                </MultiTrigger.Conditions>
+                <Setter TargetName="CheckRow" Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+            </MultiTrigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
             </Trigger>

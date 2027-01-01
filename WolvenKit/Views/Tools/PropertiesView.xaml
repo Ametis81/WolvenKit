@@ -509,19 +509,19 @@
                         FontSize="{DynamicResource WolvenKitFontSubTitle}"
                         IconWidth="{DynamicResource WolvenKitIcon}"
                         IconHeight="{DynamicResource WolvenKitIcon}"
-                        Label="Options">
-                        <syncfusion:DropDownButtonAdv.Style>
-                            <Style
-                                BasedOn="{StaticResource SyncfusionDropDownButtonAdvStyle}"
-                                TargetType="{x:Type syncfusion:DropDownButtonAdv}">
-                                <Setter Property="Background" Value="Transparent" />
-                            </Style>
-                        </syncfusion:DropDownButtonAdv.Style>
+                        Label="Options"
+                        Loaded="OptionsAppearance"
+                        MouseEnter="OptionsAppearance"
+                        MouseLeave="OptionsAppearance"
+                        Background="{DynamicResource ContentBackgroundAlt2}"
+                        Foreground="{DynamicResource ContentForeground}"
+                        BorderBrush="{DynamicResource BorderAlt}">
 
                         <syncfusion:DropDownButtonAdv.IconTemplate>
                             <DataTemplate>
                                 <iconPacks:PackIconMaterial
                                     Kind="Cog"
+                                    Foreground="{DynamicResource ContentForeground}"
                                     Width="{DynamicResource WolvenKitIconMicro}"
                                     Height="{DynamicResource WolvenKitIconMicro}"
                                     HorizontalAlignment="Center"

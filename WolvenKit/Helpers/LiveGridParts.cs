@@ -1,4 +1,8 @@
+using Splat;
+using WolvenKit.Core.Interfaces;
 using System.Windows;
+using System.Windows.Threading;
+using Syncfusion.UI.Xaml.Grid;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -15,6 +19,11 @@ internal static class LiveGridParts
         // Template parts can be realized after a palette switch or recycled while scrolling.
         foreach (var type in new[] { typeof(TreeGridRowControl), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
+
+        // Filter popups have their own visual tree, outside the browser.
+        foreach (var type in new[] { typeof(AssetBrowserView), typeof(CheckboxFilterControl) })
+            EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent,
+                new RoutedEventHandler((sender, _) => QueueRefresh((FrameworkElement)sender)), true);
 
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler(OnTipOpened));
     }
@@ -37,6 +46,37 @@ internal static class LiveGridParts
         }
     }
 
+    internal static void QueueRefresh(FrameworkElement root)
+    {
+        // Syncfusion can replace local templates after Loaded and after a palette change.
+        root.Dispatcher.InvokeAsync(() =>
+        {
+            if (!root.IsLoaded)
+                return;
+
+            int bars = 0, boxes = 0;
+            RefreshParts(root, root is CheckboxFilterControl, ref bars, ref boxes);
+            Locator.Current.GetService<ILoggerService>()?.Debug(
+                $"Themes: {root.GetType().Name} found {bars} scrollbars, {boxes} checkboxes after layout.");
+        }, DispatcherPriority.ContextIdle);
+    }
+
+    private static void RefreshParts(DependencyObject node, bool filter, ref int bars, ref int boxes)
+    {
+        if (node is ScrollBar or CheckBox)
+        {
+            if (node is ScrollBar) bars++;
+            else boxes++;
+            ApplyPart((Control)node, filter);
+            return;
+        }
+        else if (node is Control { Name: "PART_FilterToggleButton" } button)
+            button.SetResourceReference(Control.TemplateProperty, "BrowserFilterButtonTemplate");
+
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            RefreshParts(VisualTreeHelper.GetChild(node, i), filter, ref bars, ref boxes);
+    }
+
     private static bool InsideBrowser(Visual target)
     {
         for (DependencyObject node = target; node != null; node = VisualTreeHelper.GetParent(node))
@@ -50,10 +90,10 @@ internal static class LiveGridParts
         return false;
     }
 
-    private static bool IsAssetCheckBox(CheckBox box)
+    private static bool HasParent<T>(Control box)
     {
         for (DependencyObject node = box; node != null; node = VisualTreeHelper.GetParent(node))
-            if (node is Syncfusion.UI.Xaml.Grid.SfDataGrid)
+            if (node is T)
                 return true;
 
         return false;
@@ -61,8 +101,23 @@ internal static class LiveGridParts
 
     private static void OnLoaded(object sender, RoutedEventArgs args)
     {
-        if (sender is not Control control || !InsideBrowser(control))
+        if (sender is not Control control)
             return;
+
+        bool filter = (control is ScrollBar or CheckBox) && HasParent<CheckboxFilterControl>(control);
+        if (!filter && !InsideBrowser(control))
+            return;
+
+        if (control is ScrollBar or CheckBox)
+        {
+            if (control is ScrollBar || filter || HasParent<SfDataGrid>(control))
+                control.Dispatcher.InvokeAsync(() =>
+                {
+                    if (control.IsLoaded)
+                        ApplyPart(control, filter);
+                }, DispatcherPriority.ContextIdle);
+            return;
+        }
 
         switch (control)
         {
@@ -72,6 +127,20 @@ internal static class LiveGridParts
             case GridSplitter splitter when splitter.TemplatedParent is Syncfusion.Windows.PropertyGrid.PropertyViewItem:
                 splitter.SetResourceReference(Control.TemplateProperty, "WolvenKitPropertyDivider");
                 break;
+            case TreeGridRowControl row:
+                row.MouseEnter -= UpdateRow;
+                row.MouseLeave -= UpdateRow;
+                row.MouseEnter += UpdateRow;
+                row.MouseLeave += UpdateRow;
+                UpdateRow(row, args);
+                break;
+        }
+    }
+
+    private static void ApplyPart(Control control, bool filter)
+    {
+        switch (control)
+        {
             case ScrollBar bar:
                 if (bar.Orientation == Orientation.Vertical && bar.TemplatedParent is Control viewer &&
                     viewer.Template?.FindName("PART_ScrollBarSeparator", viewer) is Border corner)
@@ -86,16 +155,16 @@ internal static class LiveGridParts
                 bar.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
                 bar.SetResourceReference(Control.ForegroundProperty, "ContentBackgroundAlt5");
                 break;
-            case CheckBox box when IsAssetCheckBox(box):
+            case CheckBox box when filter || HasParent<SfDataGrid>(box):
+                box.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+                if (filter)
+                {
+                    box.Padding = new Thickness(5, 0, 0, 0);
+                    if (box.Content is TextBlock text)
+                        text.SetResourceReference(TextBlock.ForegroundProperty, "ContentForeground");
+                }
                 // The selector header can receive a new skin style after loading.
                 box.SetResourceReference(Control.TemplateProperty, "WolvenKitLiveCheckBoxTemplate");
-                break;
-            case TreeGridRowControl row:
-                row.MouseEnter -= UpdateRow;
-                row.MouseLeave -= UpdateRow;
-                row.MouseEnter += UpdateRow;
-                row.MouseLeave += UpdateRow;
-                UpdateRow(row, args);
                 break;
         }
     }

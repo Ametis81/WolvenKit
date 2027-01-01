@@ -36,6 +36,7 @@ namespace WolvenKit.Views.Tools
             if (sender is Control cell &&
                 cell.Template?.FindName("PART_FilterToggleButton", cell) is Control filter)
             {
+                filter.SetResourceReference(Control.TemplateProperty, "BrowserFilterButtonTemplate");
                 filter.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
                 filter.SetResourceReference(Control.BackgroundProperty, "ContentBackgroundAlt2");
                 filter.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");

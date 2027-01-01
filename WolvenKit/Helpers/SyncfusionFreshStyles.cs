@@ -121,6 +121,9 @@ namespace WolvenKit.Helpers
 
         private static void Collect(DependencyObject element, List<PropertyGrid> grids)
         {
+            if (element is WolvenKit.Views.Tools.AssetBrowserView or Syncfusion.UI.Xaml.Grid.CheckboxFilterControl)
+                LiveGridParts.QueueRefresh((FrameworkElement)element);
+
             if (element is PropertyGrid grid)
             {
                 // nested grids (editors inside a grid) follow their parent's resources
