@@ -3128,7 +3128,7 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource WolvenKitDisabledForeground}" />
-                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitDisabledForeground}" />
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitCheckBoxBorder}" />
                 <Setter TargetName="Box" Property="Opacity" Value="0.75" />
             </Trigger>
         </ControlTemplate.Triggers>

@@ -595,6 +595,24 @@ public class ThemeServiceTests
     }
 
     [Fact]
+    public void ControlColors_TintNeutralControlsFromTheThemeBorder()
+    {
+        using var f = new Fixture();
+        var theme = new ThemeDto
+        {
+            Name = "Tinted",
+            Colors = { ["ContentBackground"] = "#121212", ["ContentForeground"] = "#FFFFFF", ["BorderAlt"] = "#4A2443" }
+        };
+        var colors = f.Service.ResolveEffectiveColors(theme);
+        foreach (var key in new[] { "WolvenKitSearchBorder", "WolvenKitButtonBorder", "WolvenKitScrollThumb", "WolvenKitCheckBoxBorder" })
+        {
+            var color = colors[key];
+            Assert.True(color.R > color.G && color.B > color.G, key);
+        }
+        Assert.Equal(colors["WolvenKitSearchBorder"], colors["WolvenKitButtonBorder"]);
+    }
+
+    [Fact]
     public void NeutralMapper_InterpolatesGrays_KeepsColorsAndAlpha()
     {
         using var f = new Fixture();

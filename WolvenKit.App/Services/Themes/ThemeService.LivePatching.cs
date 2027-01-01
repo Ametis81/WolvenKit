@@ -501,14 +501,26 @@ public sealed partial class ThemeService
             return result;
         }
 
+        // Start from the palette's border tint, then restore the contrast against the surface.
+        // Keep a smaller share of the tint on the thin outline of an unchecked box.
+        var border = Read("BorderAlt", surface);
+        Color Tinted(double share, double minimum)
+        {
+            byte Blend(byte a, byte b) => (byte)Math.Round(a + (b - a) * share);
+            var start = Color.FromRgb(Blend(surface.R, border.R), Blend(surface.G, border.G), Blend(surface.B, border.B));
+            return ContrastRatio(start, surface) > minimum
+                ? Tone(surface, start, minimum)
+                : Tone(start, ink, minimum);
+        }
+
         var hover = Tone(map.GetValueOrDefault("WolvenKitAccent", accent), edge, 3.5);
-        map.TryAdd("WolvenKitCheckBoxBorder", highContrast ? ink : Tone(surface, ink, 4.2));
+        map.TryAdd("WolvenKitCheckBoxBorder", highContrast ? ink : Tinted(0.6, 4.2));
         map.TryAdd("WolvenKitCheckBoxHoverBorder", hover);
-        map.TryAdd("WolvenKitScrollThumb", highContrast ? ink : Tone(surface, ink, 3.2));
+        map.TryAdd("WolvenKitScrollThumb", highContrast ? ink : Tinted(0.85, 3.2));
         map.TryAdd("WolvenKitScrollThumbHover", hover);
         map.TryAdd("WolvenKitPlaceholderForeground", Tone(surface, ink, highContrast ? 7 : 5.5));
         map.TryAdd("WolvenKitDisabledForeground", Tone(surface, ink, highContrast ? 5 : 3.2));
-        map.TryAdd("WolvenKitControlBorder", highContrast ? Read("BorderAlt", ink) : Tone(surface, ink, 2.2));
+        map.TryAdd("WolvenKitControlBorder", highContrast ? Read("BorderAlt", ink) : Tinted(1, 2.2));
         map.TryAdd("WolvenKitControlHoverBorder", hover);
     }
 

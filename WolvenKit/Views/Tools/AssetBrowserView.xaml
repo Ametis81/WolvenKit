@@ -131,6 +131,7 @@
                         x:Name="FileSearchBar"
                         Grid.Column="3"
                         VerticalAlignment="Center"
+                        BorderBrush="{DynamicResource WolvenKitSearchBorder}"
                         hc:InfoElement.Placeholder="Search all game or mod files, e.g. game !quest judy .ent|.app|.mesh"
                         hc:InfoElement.ShowClearButton="False"
                         FlowDirection="LeftToRight"
