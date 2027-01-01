@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -334,12 +333,7 @@ namespace WolvenKit
             });
         }
 
-        /// <summary>Switching takes a few seconds (Syncfusion rebuilds its styles): tell the user before the UI freezes.</summary>
-        /// <summary>From the theme change request until the UI is idle again with the new theme.</summary>
-        private static readonly System.Diagnostics.Stopwatch s_themeSwitchWatch = new();
-
-        /// <summary>How long the main window stays hidden while it rebuilds its visuals.</summary>
-        private static readonly TimeSpan s_showAfterHideDelay = TimeSpan.FromMilliseconds(200);
+        private static readonly Stopwatch s_themeSwitchWatch = new();
 
         private void OnThemeChanging()
         {
@@ -365,95 +359,16 @@ namespace WolvenKit
             }
         }
 
-        private void PreserveTreeTemplates()
-        {
-            var visited = new System.Collections.Generic.HashSet<DependencyObject>(
-                System.Collections.Generic.ReferenceEqualityComparer.Instance);
-            var found = 0;
-            var preserved = 0;
-            foreach (var host in Current.Windows.OfType<Window>().ToArray())
-                Visit(host, host.GetType().Name);
-
-            _loggerService.Debug($"Themes: found {found} WPF trees, preserved {preserved} tree templates.");
-
-            void Visit(DependencyObject node, string owner)
-            {
-                if (!visited.Add(node)) return;
-                if (node is System.Windows.Controls.UserControl view)
-                    owner = view.GetType().Name;
-
-                if (node is System.Windows.Controls.TreeView tree)
-                {
-                    found++;
-                    var virtualized = System.Windows.Controls.VirtualizingPanel.GetIsVirtualizing(tree);
-                    var property = System.Windows.Controls.Control.TemplateProperty;
-                    var source = DependencyPropertyHelper.GetValueSource(tree, property);
-                    // Removing the implicit skin style can tear down the ItemsPresenter
-                    // during TreeViewItem recycling. Keep the existing host for this tree's
-                    // lifetime. Leave local templates, expressions and triggers alone.
-                    if (virtualized && tree.Template is { } template &&
-                        tree.ReadLocalValue(property) == DependencyProperty.UnsetValue &&
-                        !source.IsExpression && source.BaseValueSource == BaseValueSource.Style &&
-                        DependencyPropertyHelper.GetValueSource(tree, FrameworkElement.StyleProperty).BaseValueSource
-                            == BaseValueSource.ImplicitStyleReference)
-                    {
-                        tree.Template = template;
-                        preserved++;
-                    }
-                    _loggerService.Debug($"Themes: TreeView owner={owner}, name={tree.Name}, items={tree.Items.Count}, virtualized={virtualized}, template={source.BaseValueSource}");
-                    return;
-                }
-
-                if (node is FrameworkElement or FrameworkContentElement)
-                {
-                    foreach (var child in LogicalTreeHelper.GetChildren(node))
-                        if (child is DependencyObject dependency && dependency.Dispatcher == Dispatcher)
-                            Visit(dependency, owner);
-                }
-
-                if (node is Visual or System.Windows.Media.Media3D.Visual3D)
-                {
-                    for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-                        Visit(VisualTreeHelper.GetChild(node, i), owner);
-                }
-            }
-        }
-
-        private bool _skinUpdateActive;
-        private bool _skinUpdatePending;
-
-        private void FinishSkinUpdate()
-        {
-            _skinUpdateActive = false;
-            if (_skinUpdatePending)
-            {
-                _skinUpdatePending = false;
-                OnThemeChanged();
-            }
-        }
-
         private void OnThemeChanged()
         {
-            // The show timer and dock restoration outlive the synchronous skin change.
-            // Coalesce requests during that interval using the latest selected theme.
-            if (_skinUpdateActive)
-            {
-                _skinUpdatePending = true;
-                _loggerService.Debug("Themes: queued a switch until the current layout is restored.");
-                return;
-            }
-
-            _skinUpdateActive = true;
-            var awaitingLayout = false;
-            var watch = Stopwatch.StartNew();
             try
             {
-                // node brushes are cached per resource key
+                // ThemeService has already patched the palette. Reinstalling MaterialDark
+                // removes application styles while WPF is recycling item containers.
                 WolvenKit.App.ViewModels.GraphEditor.Nodes.GraphNodeStyling.ClearBrushCache();
-                awaitingLayout = ApplyThemeLive();
                 Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
-                if (awaitingLayout)
-                    _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {watch.ElapsedMilliseconds} ms.");
+                QueuePropertyGridRefresh();
+                _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {s_themeSwitchWatch.ElapsedMilliseconds} ms.");
             }
             catch (Exception ex)
             {
@@ -471,188 +386,22 @@ namespace WolvenKit
                     progress.IsIndeterminate = false;
                     progress.Status = EStatus.Ready;
                 }
-                if (!awaitingLayout) FinishSkinUpdate();
             }
         }
 
-        /// <summary>
-        /// Applies the current theme without restart. The theme service has already written the colors into the
-        /// resource dictionaries (WolvenKit's XAML follows via DynamicResource). Syncfusion control styles resolve
-        /// their brushes with StaticResource, so the SfSkinManager theme is re-applied to rebuild them; this also
-        /// registers the new accent. Same sequence as <see cref="UpdateTheme"/>, which is known to work.
-        /// </summary>
-        private bool ApplyThemeLive()
+        private bool _gridRefreshQueued;
+
+        private void QueuePropertyGridRefresh()
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var window = Current.MainWindow;
-            if (window is null)
+            if (_gridRefreshQueued) return;
+            _gridRefreshQueued = true;
+            Dispatcher.InvokeAsync(() =>
             {
-                return false;
-            }
-
-            // Re-skinning the DockingManager puts the panels back where the XAML defines them; keep the user's layout.
-            string dockState = null;
-            try
-            {
-                dockState = Views.Shell.DockingAdapter.G_Dock?.CaptureDockState();
-            }
-            catch (Exception ex)
-            {
-                _loggerService?.Warning($"Themes: could not save the layout before re-applying the skin: {ex.Message}");
-            }
-
-            // RegisterThemeSettings writes into Syncfusion dictionaries it sealed earlier (Common.xaml, Brushes.xaml)
-            using (_themeService.BeginSkinUpdate())
-            {
-                Reapply();
-            }
-            var skinMs = watch.ElapsedMilliseconds;
-
-            _themeService.Refresh();
-            _loggerService?.Debug($"Themes: Syncfusion skin re-applied in {skinMs} ms, new dictionaries patched in {watch.ElapsedMilliseconds - skinMs} ms.");
-
-            // Hiding and showing the window makes it rebuild its visuals with the new styles (as in UpdateTheme).
-            // Both the layout pass before hiding and a short delay are needed: without them the window shows a
-            // solid color instead of its content.
-            window.InvalidateVisual();
-            TryUpdateLayout(window, "before hiding the window");
-            // Keep the root participating in layout during the hidden UpdateLayout pass.
-            window.Visibility = Visibility.Hidden;
-
-            var showTimer = new System.Windows.Threading.DispatcherTimer { Interval = s_showAfterHideDelay };
-            showTimer.Tick += (_, _) =>
-            {
-                showTimer.Stop();
-
-                try
-                {
-                    // Syncfusion may have merged new dictionaries while re-applying; patch them before showing
-                    _themeService.Refresh();
-                }
-                catch (Exception ex)
-                {
-                    _loggerService?.Error($"Themes: could not patch the dictionaries loaded while switching: {ex.Message}");
-                }
-                finally
-                {
-                    // Always shown again: an exception above used to leave WolvenKit running without its window.
-                    try
-                    {
-                        window.InvalidateVisual();
-                        TryUpdateLayout(window, "before showing the window");
-                    }
-                    finally
-                    {
-                        window.Visibility = Visibility.Visible;
-                        window.InvalidateMeasure();
-                        window.InvalidateVisual();
-                        TryUpdateLayout(window, "after showing the window");
-                    }
-                }
-
-                // Property grids keep the colors they were templated with (e.g. the Export/Import tool settings)
-                window.Dispatcher.BeginInvoke(
-                    () => WolvenKit.Helpers.SyncfusionFreshStyles.RefreshPropertyGrids(_loggerService),
-                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-
-                if (dockState is not null)
-                {
-                    window.Dispatcher.BeginInvoke(
-                        () => Views.Shell.DockingAdapter.G_Dock?.RestoreDockState(dockState),
-                        System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                }
-
-                window.Dispatcher.BeginInvoke(
-                    () =>
-                    {
-                        _loggerService?.Debug($"Themes: switch done in {s_themeSwitchWatch.ElapsedMilliseconds} ms (until the UI is idle).");
-                        FinishSkinUpdate();
-                    },
-                    System.Windows.Threading.DispatcherPriority.ContextIdle);
-            };
-            showTimer.Start();
-            return true;
-
-            // With a file open, a list in a docked panel can throw while it is re-measured with the re-applied
-            // skin (NullReferenceException in VirtualizingStackPanel.InsertContainer, inside WPF). The window is
-            // hidden and shown again right after, which measures it anew, so the switch goes on instead of
-            // stopping half-done.
-            void TryUpdateLayout(Window window, string step)
-            {
-                try
-                {
-                    window.UpdateLayout();
-                }
-                catch (NullReferenceException ex) when (ex.StackTrace?.Contains("VirtualizingStackPanel") == true)
-                {
-                    _loggerService?.Debug($"Themes: a list could not be measured {step}, it is measured again later.");
-                }
-            }
-
-            void Reapply()
-            {
-                // other windows themed by SfSkinManager (floating panels, open tool windows, dialogs)
-                var others = Current.Windows.OfType<Window>()
-                    .Where(w => !ReferenceEquals(w, window) && SfSkinManager.GetTheme(w) is not null)
-                    .ToList();
-
-                // Application resource invalidation reaches logical children of inactive
-                // dock tabs as well as the visual tree of the active window.
-                PreserveTreeTemplates();
-
-                // NOTE: trick SfSkinManager to unregister current ThemeSettings (must happen before registering).
-                foreach (var w in others.Prepend(window))
-                {
-                    if (SfSkinManager.GetTheme(w) is { } theme)
-                    {
-                        theme.ThemeName = "";
-                    }
-                }
-                SfSkinManager.RegisterThemeSettings("MaterialDark", BuildTheme());
-                SfSkinManager.ApplyStylesOnApplication = true;
-                SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
-                foreach (var other in others)
-                {
-                    SfSkinManager.SetTheme(other, new Theme("MaterialDark"));
-                    other.InvalidateVisual();
-                }
-
-                // Popups have their own visual tree outside of any Window (auto-hidden docking panels sliding in,
-                // context menus, dropdowns). Re-skin the ones that contain Syncfusion controls.
-                foreach (var source in PresentationSource.CurrentSources.OfType<PresentationSource>().ToList())
-                {
-                    if (source.RootVisual is FrameworkElement root and not Window && ContainsSyncfusion(root, 6))
-                    {
-                        if (SfSkinManager.GetTheme(root) is { } popupTheme)
-                        {
-                            popupTheme.ThemeName = "";
-                        }
-                        SfSkinManager.SetTheme(root, new Theme("MaterialDark"));
-                        root.InvalidateVisual();
-                    }
-                }
-            }
-
-            static bool ContainsSyncfusion(DependencyObject element, int depth)
-            {
-                if (element.GetType().Namespace?.StartsWith("Syncfusion", StringComparison.Ordinal) == true)
-                {
-                    return true;
-                }
-                if (depth == 0)
-                {
-                    return false;
-                }
-                var count = VisualTreeHelper.GetChildrenCount(element);
-                for (var i = 0; i < count; i++)
-                {
-                    if (ContainsSyncfusion(VisualTreeHelper.GetChild(element, i), depth - 1))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            }
+                _gridRefreshQueued = false;
+                // Property grids resolve static brushes when their styles are created.
+                WolvenKit.Helpers.SyncfusionFreshStyles.RefreshPropertyGrids(_loggerService);
+                _loggerService.Debug($"Themes: palette refresh done in {s_themeSwitchWatch.ElapsedMilliseconds} ms without reinstalling the skin.");
+            }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
         //https://stackoverflow.com/a/46804709/16407587
