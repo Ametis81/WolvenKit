@@ -47,44 +47,29 @@ namespace WolvenKit.Views.HomePage
             foreach (var page in new FrameworkElement[] { WelcomePage, PluginsTool, SettingsPage })
             {
                 _pendingLayout.Add(page);
-                if (page.IsVisible) QueueLayout(page);
+                if (page.IsVisible) QueueLayoutReport(page);
             }
         }
 
         private void PageVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (e.NewValue is true && sender is FrameworkElement page && _pendingLayout.Contains(page))
-                QueueLayout(page);
+                QueueLayoutReport(page);
         }
 
-        private void QueueLayout(FrameworkElement page)
+        private void QueueLayoutReport(FrameworkElement page)
         {
             Dispatcher.InvokeAsync(() =>
             {
                 if (!page.IsVisible || !page.IsLoaded || !_pendingLayout.Remove(page)) return;
 
-                // A skin swap can leave cached child sizes even after InvalidateMeasure.
-                // Measure at a different constraint once, without resizing the window.
-                var margin = page.Margin;
-                try
-                {
-                    page.SetCurrentValue(MarginProperty, new Thickness(margin.Left, margin.Top,
-                        margin.Right + 1, margin.Bottom + 1));
-                    page.UpdateLayout();
-                }
-                finally
-                {
-                    page.SetCurrentValue(MarginProperty, margin);
-                }
-
-                page.UpdateLayout();
                 var details = page == WelcomePage
-                    ? $"recent={WelcomePage.RecentCardView.Items.Count}, pinned={WelcomePage.PinnedCardView.Items.Count}"
+                    ? $"cards={WelcomePage.RecentCardView.RenderSize}, recent={WelcomePage.RecentCardView.Items.Count}, pinned={WelcomePage.PinnedCardView.Items.Count}"
                     : page == PluginsTool
-                        ? $"plugins={PluginsTool.PluginList.Items.Count}"
-                        : $"settingsBound={SettingsPage.SettingsPropertygrid.SelectedObject != null}";
+                        ? $"list={PluginsTool.PluginList.RenderSize}, plugins={PluginsTool.PluginList.Items.Count}"
+                        : $"grid={SettingsPage.SettingsPropertygrid.RenderSize}, settingsBound={SettingsPage.SettingsPropertygrid.SelectedObject != null}";
                 Locator.Current.GetService<ILoggerService>()?.Info(
-                    $"Home layout: {page.Name} {page.RenderSize}, content={(page as System.Windows.Controls.UserControl)?.Content is FrameworkElement child && child.IsVisible}, {details}");
+                    $"Home layout: {page.Name} {page.RenderSize}, parent={(page.Parent as FrameworkElement)?.RenderSize}, measured={page.IsMeasureValid}, arranged={page.IsArrangeValid}, {details}");
             }, DispatcherPriority.ApplicationIdle);
         }
 

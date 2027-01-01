@@ -304,7 +304,8 @@ namespace WolvenKit
             _themeService.EnsureResourcesOnTop();
             window.InvalidateVisual();
             window.UpdateLayout();
-            window.Visibility = Visibility.Collapsed;
+            // Keep the root participating in layout during the hidden UpdateLayout pass.
+            window.Visibility = Visibility.Hidden;
 
             Task.Delay(1000).ContinueWith(_ =>
             {
@@ -435,7 +436,8 @@ namespace WolvenKit
             // solid color instead of its content.
             window.InvalidateVisual();
             TryUpdateLayout(window, "before hiding the window");
-            window.Visibility = Visibility.Collapsed;
+            // Keep the root participating in layout during the hidden UpdateLayout pass.
+            window.Visibility = Visibility.Hidden;
 
             var showTimer = new System.Windows.Threading.DispatcherTimer { Interval = s_showAfterHideDelay };
             showTimer.Tick += (_, _) =>
@@ -464,6 +466,7 @@ namespace WolvenKit
                         window.Visibility = Visibility.Visible;
                         window.InvalidateMeasure();
                         window.InvalidateVisual();
+                        TryUpdateLayout(window, "after showing the window");
                     }
                 }
 
