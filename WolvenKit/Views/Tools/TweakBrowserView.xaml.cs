@@ -14,7 +14,7 @@ namespace WolvenKit.Views.Tools
     {
         public TweakBrowserViewModel Context => (TweakBrowserViewModel)DataContext;
 
-        private void OnFilterLoaded(object sender, RoutedEventArgs e)
+        private void OnFilterLoaded(object sender, System.Windows.RoutedEventArgs e)
         {
             if (sender is not ComboBox combo)
                 return;
@@ -30,11 +30,11 @@ namespace WolvenKit.Views.Tools
                 return;
 
             // The drop-down has its own visual tree. Stop at the viewport to leave item templates intact.
-            if (popup.Child is FrameworkElement root)
+            if (popup.Child is System.Windows.FrameworkElement root)
                 BindPopupSurface(root);
         }
 
-        private static void BindPopupSurface(FrameworkElement part)
+        private static void BindPopupSurface(System.Windows.FrameworkElement part)
         {
             if (part is ScrollViewer viewer)
             {
@@ -54,7 +54,7 @@ namespace WolvenKit.Views.Tools
                 panel.SetResourceReference(Panel.BackgroundProperty, "ContentBackground");
 
             for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(part); i++)
-                if (System.Windows.Media.VisualTreeHelper.GetChild(part, i) is FrameworkElement child)
+                if (System.Windows.Media.VisualTreeHelper.GetChild(part, i) is System.Windows.FrameworkElement child)
                     BindPopupSurface(child);
         }
 
