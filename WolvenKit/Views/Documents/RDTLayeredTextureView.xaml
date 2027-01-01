@@ -55,12 +55,13 @@
                             VerticalAlignment="Center"
                             Text="{Binding Name}" />
 
-                        <Image
-                            Width="150"
-                            Height="150"
-                            Margin="{DynamicResource WolvenKitMarginTiny}"
-                            Source="{Binding Source}"
-                            StretchDirection="DownOnly" />
+                        <Border Background="{StaticResource TexturePreviewMatte}" Margin="{DynamicResource WolvenKitMarginTiny}">
+                            <Image
+                                Width="150"
+                                Height="150"
+                                Source="{Binding Source}"
+                                StretchDirection="DownOnly" />
+                        </Border>
                     </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
