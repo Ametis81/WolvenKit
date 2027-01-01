@@ -203,10 +203,10 @@ internal static class LiveGridParts
 
         // MaterialDark captures BorderAlt in both the row setter and its triggers.
         // A local resource reference also follows later dark-to-dark switches.
-        if (control is PropertyViewItem row)
+        if (control is PropertyViewItem propertyRow)
         {
-            row.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
-            if (row.Template?.FindName("Border", row) is Border label)
+            propertyRow.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+            if (propertyRow.Template?.FindName("Border", propertyRow) is Border label)
             {
                 label.MouseEnter -= OnLabelHover;
                 label.MouseLeave -= OnLabelHover;
