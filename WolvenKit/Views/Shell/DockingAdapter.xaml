@@ -19,7 +19,12 @@
             <ControlTemplate x:Key="WolvenKitDockResizePreview">
                 <Border Background="{DynamicResource WolvenKitAccent}" MinHeight="4" MinWidth="4" />
             </ControlTemplate>
-            <Style TargetType="{x:Type tools_controls:Splitter}" BasedOn="{StaticResource SyncfusionSplitterStyle}">
+            <Style x:Key="WolvenKitDockSplitter" TargetType="{x:Type tools_controls:Splitter}" BasedOn="{StaticResource SyncfusionSplitterStyle}">
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+                    </Trigger>
+                </Style.Triggers>
                 <Setter Property="AdornerTemplate" Value="{StaticResource WolvenKitDockResizePreview}" />
             </Style>
             <ControlTemplate

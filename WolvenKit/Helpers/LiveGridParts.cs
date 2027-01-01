@@ -71,7 +71,8 @@ internal static class LiveGridParts
                 bar.SetResourceReference(Control.ForegroundProperty, "ContentBackgroundAlt5");
                 break;
             case CheckBox box when IsAssetCheckBox(box):
-                box.SetResourceReference(FrameworkElement.StyleProperty, "WolvenKitLiveCheckBox");
+                // The selector header can receive a new skin style after loading.
+                box.SetResourceReference(Control.TemplateProperty, "WolvenKitLiveCheckBoxTemplate");
                 break;
             case TreeGridRowControl row:
                 row.MouseEnter -= UpdateRow;

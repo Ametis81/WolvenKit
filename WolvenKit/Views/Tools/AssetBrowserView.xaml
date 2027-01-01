@@ -377,6 +377,9 @@
 
                         <others:InspectableDataGrid
                             x:Name="RightFileView"
+                            BorderBrush="{DynamicResource BorderAlt}"
+                            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
+                            GroupRowSelectionBrush="{DynamicResource WolvenKitListSelection}"
                             Background="{DynamicResource ContentBackground}"
                             Foreground="{DynamicResource ContentForeground}"
                             RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt4}"

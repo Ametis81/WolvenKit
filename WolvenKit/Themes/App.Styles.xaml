@@ -2896,39 +2896,36 @@
     <SolidColorBrush x:Key="SceneAndNodeContent" Color="{StaticResource SceneAndNodeContentColor}" />
     <SolidColorBrush x:Key="SceneXorNodeContent" Color="{StaticResource SceneXorNodeContentColor}" />
     <SolidColorBrush x:Key="SceneDefaultNodeContent" Color="{StaticResource SceneDefaultNodeContentColor}" />
+    <ControlTemplate x:Key="WolvenKitLiveCheckBoxTemplate" TargetType="CheckBox">
+        <DockPanel Background="Transparent">
+            <Border x:Name="Box" Width="14" Height="14" CornerRadius="2" BorderThickness="1"
+                    BorderBrush="{DynamicResource ContentForeground}" Background="{DynamicResource ContentBackground}">
+                <Path x:Name="Mark" Visibility="Collapsed" StrokeThickness="2"
+                      Stroke="{DynamicResource WolvenKitAccentForeground}" Data="M 1,6 L 5,10 11,2" />
+            </Border>
+            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+        </DockPanel>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="{x:Null}">
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource ContentForeground}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.5" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
     <Style x:Key="WolvenKitLiveCheckBox" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
         <Setter Property="Padding" Value="5,0,0,0" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="CheckBox">
-                    <DockPanel Background="Transparent">
-                        <Border x:Name="Box" Width="14" Height="14" CornerRadius="2" BorderThickness="1"
-                                BorderBrush="{DynamicResource ContentForeground}" Background="{DynamicResource ContentBackground}">
-                            <Path x:Name="Mark" Visibility="Collapsed" StrokeThickness="2"
-                                  Stroke="{DynamicResource WolvenKitAccentForeground}" Data="M 1,6 L 5,10 11,2" />
-                        </Border>
-                        <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" RecognizesAccessKey="True" />
-                    </DockPanel>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
-                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="{x:Null}">
-                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource ContentForeground}" />
-                        </Trigger>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.5" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Template" Value="{StaticResource WolvenKitLiveCheckBoxTemplate}" />
     </Style>
 
     <Style x:Key="WolvenKitBrowserTab" TargetType="TabItem">

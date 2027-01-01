@@ -73,8 +73,8 @@ namespace WolvenKit.Views.Shell
                     new RoutedEventHandler((sender, _) =>
                     {
                         if (sender is Syncfusion.Windows.Tools.Controls.Splitter splitter &&
-                            splitter.TryFindResource("WolvenKitDockResizePreview") is ControlTemplate preview)
-                            splitter.AdornerTemplate = preview;
+                            splitter.TryFindResource("WolvenKitDockSplitter") is Style style)
+                            splitter.Style = style;
                     }));
                 EventManager.RegisterClassHandler(typeof(DockHeaderPresenter), LoadedEvent,
                     new RoutedEventHandler((sender, _) => G_Dock?.UseOwnCloseButtonTemplate(sender as DependencyObject)));

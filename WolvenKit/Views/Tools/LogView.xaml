@@ -127,6 +127,7 @@
                     <templates:IconBox
                         IconPack="Material"
                         Kind="AlphaIBox"
+                        Foreground="{DynamicResource WolvenKitLogText}"
                         Margin="{DynamicResource WolvenKitMarginMicro}"
                         Size="{DynamicResource WolvenKitIconTiny}" />
                 </Button>
