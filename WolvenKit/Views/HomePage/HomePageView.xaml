@@ -63,7 +63,6 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBlock
-                        Width="{DynamicResource WolvenKitHomeButtonWidth}"
                         Padding="{DynamicResource WolvenKitMarginLeft}"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -344,13 +343,13 @@
         </TabControl>
 
         <!-- Keep page instances attached when the skin replaces the navigation template. -->
-        <pages:WelcomePageView
+        <pages:WelcomePageView x:Name="WelcomePage"
             Grid.Column="1"
             Visibility="{Binding IsSelected, ElementName=WelcomePageTab, Converter={StaticResource BooleanToVisibilityConverter}}" />
-        <pages:PluginsToolView
+        <pages:PluginsToolView x:Name="PluginsTool"
             Grid.Column="1"
             Visibility="{Binding IsSelected, ElementName=PluginsPageTab, Converter={StaticResource BooleanToVisibilityConverter}}" />
-        <pages:SettingsPageView
+        <pages:SettingsPageView x:Name="SettingsPage"
             Grid.Column="1"
             Visibility="{Binding IsSelected, ElementName=SettingsPageTab, Converter={StaticResource BooleanToVisibilityConverter}}" />
     </Grid>
