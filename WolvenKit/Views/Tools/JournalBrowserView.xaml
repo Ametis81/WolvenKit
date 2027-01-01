@@ -15,9 +15,9 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <DockPanel>
-            <Button DockPanel.Dock="Right" x:Name="Browse" Click="PickFolder" Content="Open folder…" Margin="6,0,0,0"
+            <Button Style="{StaticResource WKButtonStyle}" DockPanel.Dock="Right" x:Name="Browse" Click="PickFolder" Content="Open folder…" Margin="6,0,0,0"
                     ToolTip="Select the folder containing the journal JSON files"/>
-            <Button DockPanel.Dock="Right" x:Name="Download" Click="DownloadJournal" Content="Refresh official data" Margin="6,0,0,0"
+            <Button Style="{StaticResource WKButtonStyle}" DockPanel.Dock="Right" x:Name="Download" Click="DownloadJournal" Content="Refresh official data" Margin="6,0,0,0"
                     ToolTip="Download the official journal again and switch to it. Custom folders are untouched."/>
             <hc:SearchBar x:Name="QueryBar" Style="{StaticResource SearchBarStyle}"
                           hc:InfoElement.Placeholder="Search text, ID, path, hash or LocKey"
@@ -33,7 +33,7 @@
             <ComboBox x:Name="Category" AutomationProperties.Name="Journal category"/>
             <ComboBox Grid.Column="1" x:Name="Edition" Margin="5,0" AutomationProperties.Name="Game edition"/>
             <ComboBox Grid.Column="2" x:Name="Kind" AutomationProperties.Name="Entry class"/>
-            <Button Grid.Column="3" Content="Reset" Click="ResetFilters" Margin="6,0,0,0"/>
+            <Button Style="{StaticResource WKButtonStyle}" Grid.Column="3" Content="Reset" Click="ResetFilters" Margin="6,0,0,0"/>
         </Grid>
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
@@ -53,11 +53,11 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Margin="1,0"/>
+            <GridSplitter Background="{DynamicResource BorderAlt}" Grid.Column="1" HorizontalAlignment="Stretch" Margin="1,0"/>
             <DockPanel Grid.Column="2">
-                <Button DockPanel.Dock="Top" x:Name="Reveal" Content="Show in tree" Click="RevealEntry"
+                <Button Style="{StaticResource WKButtonStyle}" DockPanel.Dock="Top" x:Name="Reveal" Content="Show in tree" Click="RevealEntry"
                         Visibility="Collapsed" Margin="0,0,0,5"/>
-                <TabControl>
+                <TabControl ItemContainerStyle="{DynamicResource WolvenKitBrowserTab}" Background="{DynamicResource ContentBackground}" BorderBrush="{DynamicResource BorderAlt}">
                     <TabItem Header="Details">
                         <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl x:Name="Fields" Margin="6">
@@ -65,7 +65,7 @@
                                     <DataTemplate>
                                         <StackPanel Margin="0,0,0,8">
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="Copy" Click="CopyField" Tag="{Binding Value}"/>
+                                                <Button Style="{StaticResource WKButtonStyle}" DockPanel.Dock="Right" Content="Copy" Click="CopyField" Tag="{Binding Value}"/>
                                                 <TextBlock Text="{Binding Key}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                             </DockPanel>
                                             <TextBox IsReadOnly="True" TextWrapping="Wrap" Text="{Binding Value, Mode=OneWay}" Margin="0,3,0,0"/>
