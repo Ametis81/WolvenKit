@@ -58,8 +58,8 @@
                 BorderThickness="0">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition />
-                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock
@@ -72,6 +72,7 @@
 
                     <iconPacks:PackIconCodicons
                         Grid.Column="1"
+                        Margin="8,0,0,0"
                         Kind="ArrowRight"
                         Width="{DynamicResource WolvenKitIconBig}"
                         Height="{DynamicResource WolvenKitIconBig}"

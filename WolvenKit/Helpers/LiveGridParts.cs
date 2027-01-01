@@ -9,6 +9,8 @@ using System.Windows.Media;
 using Syncfusion.UI.Xaml.TreeGrid;
 using Syncfusion.UI.Xaml.TreeGrid.Filtering;
 using WolvenKit.Views.Tools;
+using NewFileView = WolvenKit.Views.Dialogs.NewFileView;
+using PropertyViewItem = Syncfusion.Windows.PropertyGrid.PropertyViewItem;
 using TreeItem = Syncfusion.UI.Xaml.TreeView.TreeViewItem;
 
 namespace WolvenKit.Helpers;
@@ -18,11 +20,11 @@ internal static class LiveGridParts
     public static void Register()
     {
         // Template parts can be realized after a palette switch or recycled while scrolling.
-        foreach (var type in new[] { typeof(GridHeaderCellControl), typeof(TreeGridHeaderCell), typeof(TreeGridRowControl), typeof(TreeGridExpander), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem) })
+        foreach (var type in new[] { typeof(GridHeaderCellControl), typeof(TreeGridHeaderCell), typeof(TreeGridRowControl), typeof(TreeGridExpander), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem), typeof(PropertyViewItem) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
 
         // Filter popups have their own visual tree, outside the browser.
-        foreach (var type in new[] { typeof(AssetBrowserView), typeof(ProjectExplorerView), typeof(CheckboxFilterControl), typeof(TreeGridCheckBoxFilterControl) })
+        foreach (var type in new[] { typeof(AssetBrowserView), typeof(ProjectExplorerView), typeof(NewFileView), typeof(CheckboxFilterControl), typeof(TreeGridCheckBoxFilterControl) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) => QueueRefresh((FrameworkElement)sender)), true);
 
@@ -112,14 +114,20 @@ internal static class LiveGridParts
             bool filter = root is CheckboxFilterControl or TreeGridCheckBoxFilterControl;
             if (filter)
                 root.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
-            RefreshParts(root, filter, ref bars, ref boxes);
+            RefreshParts(root, filter, ref bars, ref boxes, root is NewFileView);
             Locator.Current.GetService<ILoggerService>()?.Debug(
                 $"Themes: {root.GetType().Name} found {bars} scrollbars, {boxes} checkboxes after layout.");
         }, DispatcherPriority.ContextIdle);
     }
 
-    private static void RefreshParts(DependencyObject node, bool filter, ref int bars, ref int boxes)
+    private static void RefreshParts(DependencyObject node, bool filter, ref int bars, ref int boxes, bool scrollOnly)
     {
+        if (scrollOnly && node is not ScrollBar)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                RefreshParts(VisualTreeHelper.GetChild(node, i), filter, ref bars, ref boxes, true);
+            return;
+        }
         if (node is ScrollBar or CheckBox)
         {
             if (node is ScrollBar) bars++;
@@ -148,13 +156,15 @@ internal static class LiveGridParts
             button.SetResourceReference(Control.TemplateProperty, "BrowserFilterButtonTemplate");
 
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-            RefreshParts(VisualTreeHelper.GetChild(node, i), filter, ref bars, ref boxes);
+            RefreshParts(VisualTreeHelper.GetChild(node, i), filter, ref bars, ref boxes, false);
     }
 
     private static bool InsideBrowser(Visual target)
     {
         for (DependencyObject node = target; node != null; node = VisualTreeHelper.GetParent(node))
         {
+            if (node is NewFileView)
+                return target is ScrollBar;
             if (node is PropertiesView)
                 return target is ScrollBar or GridSplitter ||
                     target is CheckBox box && HasParent<Syncfusion.Windows.PropertyGrid.PropertyGrid>(box);
@@ -174,10 +184,38 @@ internal static class LiveGridParts
         return false;
     }
 
+    private static void OnLabelHover(object sender, System.Windows.Input.MouseEventArgs args) =>
+        UpdateLabel((Border)sender);
+
+    private static void UpdateLabel(Border label)
+    {
+        // Release the local value on exit so the selected/disabled template takes over.
+        if (label.IsMouseOver && label.IsEnabled && label.TemplatedParent is PropertyViewItem { IsSelected: false })
+            label.SetResourceReference(Border.BackgroundProperty, "ContentBackgroundAlt4");
+        else
+            label.ClearValue(Border.BackgroundProperty);
+    }
+
     private static void OnLoaded(object sender, RoutedEventArgs args)
     {
         if (sender is not Control control)
             return;
+
+        // MaterialDark captures BorderAlt in both the row setter and its triggers.
+        // A local resource reference also follows later dark-to-dark switches.
+        if (control is PropertyViewItem row)
+        {
+            row.SetResourceReference(Control.BorderBrushProperty, "BorderAlt");
+            if (row.Template?.FindName("Border", row) is Border label)
+            {
+                label.MouseEnter -= OnLabelHover;
+                label.MouseLeave -= OnLabelHover;
+                label.MouseEnter += OnLabelHover;
+                label.MouseLeave += OnLabelHover;
+                UpdateLabel(label);
+            }
+            return;
+        }
 
         bool filter = (control is ScrollBar or CheckBox) &&
             (HasParent<CheckboxFilterControl>(control) || HasParent<TreeGridCheckBoxFilterControl>(control));
