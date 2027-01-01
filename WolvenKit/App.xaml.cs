@@ -365,6 +365,60 @@ namespace WolvenKit
             }
         }
 
+        private void PreserveTreeTemplates()
+        {
+            var visited = new System.Collections.Generic.HashSet<DependencyObject>(
+                System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            var found = 0;
+            var preserved = 0;
+            foreach (var host in Current.Windows.OfType<Window>().ToArray())
+                Visit(host, host.GetType().Name);
+
+            _loggerService.Debug($"Themes: found {found} WPF trees, preserved {preserved} tree templates.");
+
+            void Visit(DependencyObject node, string owner)
+            {
+                if (!visited.Add(node)) return;
+                if (node is System.Windows.Controls.UserControl view)
+                    owner = view.GetType().Name;
+
+                if (node is System.Windows.Controls.TreeView tree)
+                {
+                    found++;
+                    var virtualized = System.Windows.Controls.VirtualizingPanel.GetIsVirtualizing(tree);
+                    var property = System.Windows.Controls.Control.TemplateProperty;
+                    var source = DependencyPropertyHelper.GetValueSource(tree, property);
+                    // Removing the implicit skin style can tear down the ItemsPresenter
+                    // during TreeViewItem recycling. Keep the existing host for this tree's
+                    // lifetime. Leave local templates, expressions and triggers alone.
+                    if (virtualized && tree.Template is { } template &&
+                        tree.ReadLocalValue(property) == DependencyProperty.UnsetValue &&
+                        !source.IsExpression && source.BaseValueSource == BaseValueSource.Style &&
+                        DependencyPropertyHelper.GetValueSource(tree, FrameworkElement.StyleProperty).BaseValueSource
+                            == BaseValueSource.ImplicitStyleReference)
+                    {
+                        tree.Template = template;
+                        preserved++;
+                    }
+                    _loggerService.Debug($"Themes: TreeView owner={owner}, name={tree.Name}, items={tree.Items.Count}, virtualized={virtualized}, template={source.BaseValueSource}");
+                    return;
+                }
+
+                if (node is FrameworkElement or FrameworkContentElement)
+                {
+                    foreach (var child in LogicalTreeHelper.GetChildren(node))
+                        if (child is DependencyObject dependency && dependency.Dispatcher == Dispatcher)
+                            Visit(dependency, owner);
+                }
+
+                if (node is Visual or System.Windows.Media.Media3D.Visual3D)
+                {
+                    for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                        Visit(VisualTreeHelper.GetChild(node, i), owner);
+                }
+            }
+        }
+
         private bool _skinUpdateActive;
         private bool _skinUpdatePending;
 
@@ -542,6 +596,10 @@ namespace WolvenKit
                     .Where(w => !ReferenceEquals(w, window) && SfSkinManager.GetTheme(w) is not null)
                     .ToList();
 
+                // Application resource invalidation reaches logical children of inactive
+                // dock tabs as well as the visual tree of the active window.
+                PreserveTreeTemplates();
+
                 // NOTE: trick SfSkinManager to unregister current ThemeSettings (must happen before registering).
                 foreach (var w in others.Prepend(window))
                 {
@@ -552,23 +610,6 @@ namespace WolvenKit
                 }
                 SfSkinManager.RegisterThemeSettings("MaterialDark", BuildTheme());
                 SfSkinManager.ApplyStylesOnApplication = true;
-#if DEBUG
-                foreach (var host in others.Prepend(window))
-                    TraceTrees(host, host.GetType().Name);
-
-                void TraceTrees(DependencyObject node, string owner)
-                {
-                    if (node is System.Windows.Controls.UserControl view)
-                        owner = view.GetType().Name;
-                    if (node is System.Windows.Controls.TreeView tree)
-                    {
-                        var source = DependencyPropertyHelper.GetValueSource(tree, System.Windows.Controls.Control.TemplateProperty);
-                        _loggerService.Debug($"Themes: TreeView owner={owner}, name={tree.Name}, items={tree.Items.Count}, virtualized={System.Windows.Controls.VirtualizingPanel.GetIsVirtualizing(tree)}, template={source.BaseValueSource}");
-                    }
-                    for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-                        TraceTrees(VisualTreeHelper.GetChild(node, i), owner);
-                }
-#endif
                 SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
                 foreach (var other in others)
                 {
