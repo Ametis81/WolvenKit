@@ -35,7 +35,11 @@
         <!-- TOP FILE SELECTOR -->
         <syncfusion:SfDataGrid
             x:Name="Categories"
-            BorderBrush="{DynamicResource WolvenKitGridLine}"
+            BorderBrush="{DynamicResource BorderAlt}"
+            Background="{DynamicResource ContentBackgroundAlt2}"
+            Foreground="{DynamicResource ContentForeground}"
+            RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt4}"
+            SelectionForegroundBrush="{DynamicResource ContentForeground}"
             RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
             CurrentCellBorderThickness="0"
             HeaderRowHeight="{DynamicResource WolvenKitTreeGridRowHeaderHeight}"
@@ -48,10 +52,12 @@
             <syncfusion:SfDataGrid.Resources>
                 <!--  grid lines: the theme's, as in the Import / Export tools  -->
                 <Style TargetType="syncfusion:GridCell">
-                    <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
                 </Style>
                 <Style TargetType="syncfusion:GridHeaderCellControl">
-                    <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                    <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                    <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
                 </Style>
             </syncfusion:SfDataGrid.Resources>
             <syncfusion:SfDataGrid.Columns>
@@ -87,7 +93,11 @@
 
             <syncfusion:SfDataGrid
                 x:Name="DataGrid"
-                BorderBrush="{DynamicResource WolvenKitGridLine}"
+                BorderBrush="{DynamicResource BorderAlt}"
+                Background="{DynamicResource ContentBackgroundAlt2}"
+                Foreground="{DynamicResource ContentForeground}"
+                RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt4}"
+                SelectionForegroundBrush="{DynamicResource ContentForeground}"
                 RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
                 CurrentCellBorderThickness="0"
                 HeaderRowHeight="{DynamicResource WolvenKitTreeGridRowHeaderHeight}"
@@ -97,10 +107,12 @@
                 <syncfusion:SfDataGrid.Resources>
                     <!--  grid lines: the theme's, as in the Import / Export tools  -->
                     <Style TargetType="syncfusion:GridCell">
-                        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
                     </Style>
                     <Style TargetType="syncfusion:GridHeaderCellControl">
-                        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
                     </Style>
                 </syncfusion:SfDataGrid.Resources>
                 <syncfusion:SfDataGrid.Columns>
@@ -208,11 +220,12 @@
                 Grid.Column="2"
                 Padding="{DynamicResource WolvenKitMarginSmall}"
                 HorizontalAlignment="Right"
-                Background="{DynamicResource WolvenKitRed}"
+                Style="{StaticResource WKButtonPrimaryStyle}"
                 Content="Create" />
 
             <Button
                 x:Name="CancelButton"
+                Style="{StaticResource WKButtonStyle}"
                 Grid.Column="3"
                 Margin="{DynamicResource WolvenKitMarginSmallLeft}"
                 Padding="{DynamicResource WolvenKitMarginSmall}"
