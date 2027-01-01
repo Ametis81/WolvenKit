@@ -209,8 +209,7 @@ namespace WolvenKit.Views.HomePage.Pages
         }
 
         /// <summary>
-        /// CardView marks wheel events handled even when it does not scroll,
-        /// so drive the active ScrollViewer explicitly while the pointer is over projects.
+        /// Route the wheel to the active scroll viewer in both layout modes.
         /// </summary>
         private void ProjectsScrollViewer_OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {

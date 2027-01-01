@@ -810,7 +810,10 @@ public sealed partial class ThemeService
         {
             // Detaching and re-attaching a dictionary of the application resources makes WPF re-evaluate every
             // resource reference once (~0.3 s). That pays off for many writes, not for a few.
-            if (operations.Count + (weights.TryGetValue(root, out var extra) ? extra : 0) < MinOperationsToDetach)
+            // Removing a live Syncfusion skin invalidates template resources mid-layout.
+            // Patch these dictionaries in place even for large batches.
+            if (IsSyncfusionDictionary(root) ||
+                operations.Count + (weights.TryGetValue(root, out var extra) ? extra : 0) < MinOperationsToDetach)
             {
                 RunAll(operations);
             }

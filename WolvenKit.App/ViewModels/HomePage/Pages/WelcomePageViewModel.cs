@@ -263,8 +263,6 @@ public partial class WelcomePageViewModel : PageViewModel
         {
             _settingsManager.PinnedOrder = SelectedPinnedOrder;
 
-            // a new collection, not the old one refilled: the CardView then builds its cards from scratch, also
-            // when the skin re-templated it (refilling the same collection left it empty)
             FancyPinnedProjects = new ObservableCollection<FancyProjectObject>(GetSortedItems(true, SelectedPinnedOrder, PinnedFilter));
 
             ShowPinned = _recentlyUsedItems.Count(x => x.IsPinned) > 0;
