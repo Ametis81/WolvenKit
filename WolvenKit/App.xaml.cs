@@ -88,7 +88,7 @@ namespace WolvenKit
             try
             {
                 _loggerService.Info("Registering themes...");
-                var themeSettings = BuildTheme();
+                var themeSettings = BuildTheme(_themeService.Current);
                 SfSkinManager.RegisterThemeSettings("MaterialDark", themeSettings);
                 SfSkinManager.ApplyStylesOnApplication = true;
                 RefreshMaterialAccent(themeSettings);
@@ -130,6 +130,8 @@ namespace WolvenKit
                 .Skip(1)
                 .Subscribe(_ => OnUiScaleChanged());
 
+            // Preview and revert apply resources without changing the persisted theme.
+            _themeService.ResourcesApplied += OnPaletteApplied;
             _themeService.CurrentThemeChanging += (_, _) => OnThemeChanging();
             _themeService.CurrentThemeChanged += (_, _) => OnThemeChanged();
 
@@ -262,9 +264,8 @@ namespace WolvenKit
             Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
         }
 
-        private MaterialDarkThemeSettings BuildTheme()
+        private MaterialDarkThemeSettings BuildTheme(ThemeDto theme)
         {
-            var theme = _themeService.Current;
             var accentForeground = _themeService.ResolveReadableAccentForeground(theme);
 
             var settings = new MaterialDarkThemeSettings
@@ -320,7 +321,7 @@ namespace WolvenKit
             var theme = SfSkinManager.GetTheme(window);
 
             theme.ThemeName = "";
-            var themeSettings = BuildTheme();
+            var themeSettings = BuildTheme(_themeService.Current);
 
             SfSkinManager.RegisterThemeSettings("MaterialDark", themeSettings);
             SfSkinManager.ApplyStylesOnApplication = true;
@@ -385,13 +386,25 @@ namespace WolvenKit
             }
         }
 
+        private void OnPaletteApplied(ThemeDto theme)
+        {
+            try
+            {
+                RefreshMaterialAccent(BuildTheme(theme));
+            }
+            catch (Exception ex)
+            {
+                _loggerService.Error($"Could not update Syncfusion colors for {theme.Name}: {ex.Message}");
+                _loggerService.Debug(ex.ToString());
+            }
+        }
+
         private void OnThemeChanged()
         {
             try
             {
                 // ThemeService has already patched the palette. Reinstalling MaterialDark
                 // removes application styles while WPF is recycling item containers.
-                RefreshMaterialAccent(BuildTheme());
                 WolvenKit.App.ViewModels.GraphEditor.Nodes.GraphNodeStyling.ClearBrushCache();
                 Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
                 QueuePropertyGridRefresh();

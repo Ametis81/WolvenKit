@@ -92,6 +92,7 @@ public sealed partial class ThemeService : IThemeService
     public event EventHandler? CurrentThemeChanging;
 
     public event EventHandler? CurrentThemeChanged;
+    public event Action<ThemeDto>? ResourcesApplied;
 
     private readonly List<WeakReference<IThemeAware>> _listeners = [];
 
@@ -559,6 +560,7 @@ public sealed partial class ThemeService : IThemeService
         // last merged dictionary wins the lookup
         merged.Add(dictionary);
         _appliedDictionary = dictionary;
+        ResourcesApplied?.Invoke(theme);
     }
 
     public int Refresh()

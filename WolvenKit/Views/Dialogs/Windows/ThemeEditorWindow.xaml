@@ -155,7 +155,7 @@
             CornerRadius="{DynamicResource WolvenKitSmallRadius}">
             <StackPanel>
             <TextBlock TextWrapping="Wrap">
-                <Run Text="Unchanged colors follow the base theme. &quot;Preview in the whole app&quot; recolors the running app while you edit; Syncfusion controls (docking, grids, menus) update when you save." />
+                <Run Text="Unchanged colors follow the base theme. Whole-app preview includes Syncfusion accent colors. Turn it off to restore the active theme." />
                 <Run Text=" " />
                 <Run Foreground="{DynamicResource WolvenKitYellow}" Text="{Binding OverriddenCount, Mode=OneWay, StringFormat='{}{0} color(s) changed.'}" />
             </TextBlock>

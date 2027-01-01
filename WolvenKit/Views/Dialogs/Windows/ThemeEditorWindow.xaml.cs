@@ -43,6 +43,7 @@ namespace WolvenKit.Views.Dialogs.Windows
             };
 
             _viewModel.PaletteChanged += (_, _) => _previewTimer.Start();
+            _themeService.CurrentThemeChanged += OnActiveThemeChanged;
             _viewModel.PropertyChanged += ViewModel_OnPropertyChanged;
 
             UpdatePreview();
@@ -66,6 +67,13 @@ namespace WolvenKit.Views.Dialogs.Windows
                 default:
                     break;
             }
+        }
+
+        private void OnActiveThemeChanged(object sender, EventArgs e)
+        {
+            // A deferred save can finish after the user has already edited another color.
+            if (_appPreviewActive && _viewModel.IsDirty)
+                _previewTimer.Start();
         }
 
         private void UpdatePreview()
@@ -166,6 +174,7 @@ namespace WolvenKit.Views.Dialogs.Windows
                 }
             }
 
+            _themeService.CurrentThemeChanged -= OnActiveThemeChanged;
             _previewTimer.Stop();
             RevertAppPreview();
             base.OnClosing(e);
