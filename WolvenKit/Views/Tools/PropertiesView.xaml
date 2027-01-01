@@ -306,6 +306,13 @@
                     <syncfusion:PropertyGrid
                         x:Name="PEPropGrid"
                         Background="{DynamicResource ContentBackground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
+                        LineColor="{DynamicResource BorderAlt}"
+                        ViewBackgroundColor="{DynamicResource ContentBackground}"
+                        EditableBackground="{DynamicResource ContentBackgroundAlt2}"
+                        ReadOnlyBackground="{DynamicResource ContentBackgroundAlt3}"
+                        Foreground="{DynamicResource ContentForeground}"
+                        CategoryForeground="{DynamicResource ContentForeground}"
                         BorderThickness="0"
                         Visibility="{Binding PE_FileInfoVisible,
                                              Converter={StaticResource ToggleVisibilityConverter}}"
@@ -387,6 +394,14 @@
                     <syncfusion:PropertyGrid
                         x:Name="ABPropGrid"
                         Margin="0"
+                        Background="{DynamicResource ContentBackground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
+                        LineColor="{DynamicResource BorderAlt}"
+                        ViewBackgroundColor="{DynamicResource ContentBackground}"
+                        EditableBackground="{DynamicResource ContentBackgroundAlt2}"
+                        ReadOnlyBackground="{DynamicResource ContentBackgroundAlt3}"
+                        Foreground="{DynamicResource ContentForeground}"
+                        CategoryForeground="{DynamicResource ContentForeground}"
                         BorderThickness="0"
                         Visibility="{Binding AB_FileInfoVisible,
                                              Converter={StaticResource ToggleVisibilityConverter}}"

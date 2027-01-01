@@ -1212,6 +1212,50 @@
         </Setter>
     </Style>
 
+    <ControlTemplate x:Key="WolvenKitPropertyDivider" TargetType="GridSplitter">
+        <Border x:Name="Divider" Background="{DynamicResource BorderAlt}" />
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Divider" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="WolvenKitBrowserScrollTemplate" TargetType="ScrollBar">
+        <Grid x:Name="Rail" Width="10" Background="{DynamicResource ContentBackground}">
+            <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton x:Name="Decrease" Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0" />
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb x:Name="Handle" Margin="1" Style="{StaticResource ScrollThumbs}"
+                           Background="{DynamicResource ContentBackgroundAlt5}" />
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton x:Name="Increase" Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0" />
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter TargetName="Rail" Property="Width" Value="Auto" />
+                <Setter TargetName="Rail" Property="Height" Value="10" />
+                <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
+                <Setter TargetName="Decrease" Property="Command" Value="ScrollBar.PageLeftCommand" />
+                <Setter TargetName="Increase" Property="Command" Value="ScrollBar.PageRightCommand" />
+            </Trigger>
+            <Trigger SourceName="Handle" Property="IsMouseOver" Value="True">
+                <Setter TargetName="Handle" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+            </Trigger>
+            <Trigger SourceName="Handle" Property="IsDragging" Value="True">
+                <Setter TargetName="Handle" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Handle" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
     <!-- ScrollBars -->
     <Style
         x:Key="WolvenKitScrollBar"

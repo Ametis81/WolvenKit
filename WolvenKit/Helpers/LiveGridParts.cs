@@ -13,7 +13,7 @@ internal static class LiveGridParts
     public static void Register()
     {
         // Template parts can be realized after a palette switch or recycled while scrolling.
-        foreach (var type in new[] { typeof(TreeGridRowControl), typeof(ScrollBar), typeof(CheckBox), typeof(TreeItem) })
+        foreach (var type in new[] { typeof(TreeGridRowControl), typeof(ScrollBar), typeof(GridSplitter), typeof(CheckBox), typeof(TreeItem) })
             EventManager.RegisterClassHandler(type, FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
 
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler(OnTipOpened));
@@ -40,8 +40,12 @@ internal static class LiveGridParts
     private static bool InsideBrowser(Visual target)
     {
         for (DependencyObject node = target; node != null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is PropertiesView)
+                return target is ScrollBar or GridSplitter;
             if (node is AssetBrowserView or ProjectExplorerView or RedTreeView or TweakBrowserView)
                 return true;
+        }
 
         return false;
     }
@@ -65,7 +69,19 @@ internal static class LiveGridParts
             case TreeItem item:
                 RedTreeView.LiveTreeItem(item);
                 break;
+            case GridSplitter splitter when splitter.TemplatedParent is Syncfusion.Windows.PropertyGrid.PropertyViewItem:
+                splitter.SetResourceReference(Control.TemplateProperty, "WolvenKitPropertyDivider");
+                break;
             case ScrollBar bar:
+                if (bar.Orientation == Orientation.Vertical && bar.TemplatedParent is Control viewer &&
+                    viewer.Template?.FindName("PART_ScrollBarSeparator", viewer) is Border corner)
+                {
+                    corner.SetResourceReference(Border.BackgroundProperty, "ContentBackground");
+                    corner.SetResourceReference(Border.BorderBrushProperty, "BorderAlt");
+                }
+
+                // Grid skins can reassign Style when a column or a row is realized.
+                bar.SetResourceReference(Control.TemplateProperty, "WolvenKitBrowserScrollTemplate");
                 bar.SetResourceReference(FrameworkElement.StyleProperty, "WolvenKitScrollBar");
                 bar.SetResourceReference(Control.BackgroundProperty, "ContentBackground");
                 bar.SetResourceReference(Control.ForegroundProperty, "ContentBackgroundAlt5");
