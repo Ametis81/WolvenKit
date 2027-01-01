@@ -50,7 +50,7 @@
 
                 <Grid
                     Grid.Row="1"
-                    Margin="{DynamicResource WolvenKitMarginTinyFooter}">
+                    Margin="{DynamicResource WolvenKitMarginTiny}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition />
                         <ColumnDefinition />

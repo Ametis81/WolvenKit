@@ -11,6 +11,98 @@
     d:DataContext="{d:DesignInstance Type={x:Type documents:RDTAnimationPreviewViewModel}}"
     d:DesignWidth="900"
     d:DesignHeight="500">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource WKButtonStyle}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource WolvenKitLiveCheckBox}" />
+        <Style TargetType="TextBox" BasedOn="{StaticResource WolvenkitTextBoxStyle}" />
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
+            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlBorder}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource WKChoiceComboItem}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource WKChoiceItem}" />
+        </Style>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+            <Setter Property="Template" Value="{StaticResource WolvenKitBrowserScrollTemplate}" />
+        </Style>
+        <Style TargetType="GridSplitter">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="Template" Value="{StaticResource WolvenKitPropertyDivider}" />
+        </Style>
+        <Style TargetType="Expander">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <DockPanel>
+                            <ToggleButton DockPanel.Dock="Top" Content="{TemplateBinding Header}"
+                                          Foreground="{DynamicResource ContentForeground}"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="HeaderBar" Background="{DynamicResource ContentBackgroundAlt2}"
+                                                BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" Padding="8,4">
+                                            <DockPanel>
+                                                <Path x:Name="Arrow" Width="9" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                      Stroke="{TemplateBinding Foreground}" Data="M0,0 L4,4 0,8" />
+                                                <ContentPresenter />
+                                            </DockPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Arrow" Property="Data" Value="M0,0 L4,4 8,0" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="HeaderBar" Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="Body" Visibility="Collapsed" />
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Keep PART_Track and its thumb for event marker alignment. -->
+        <ControlTemplate x:Key="PreviewTimeline" TargetType="Slider">
+            <Grid Height="20" Background="Transparent">
+                <Border Height="2" Background="{DynamicResource WolvenKitControlBorder}" />
+                <Track x:Name="PART_Track">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" Opacity="0" />
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb Width="10" Height="10">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                    <Ellipse Fill="{DynamicResource WolvenKitAccent}" Stroke="{DynamicResource WolvenKitControlHoverBorder}" />
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0" />
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+    </UserControl.Resources>
     <!-- the animations of an .anims file played on the skeleton of its rig -->
     <Grid Background="{DynamicResource ContentBackground}">
         <Grid.ColumnDefinitions>
@@ -40,13 +132,13 @@
                     Text="{Binding Status}"
                     ToolTip="{Binding StatusDetails}"
                     TextTrimming="CharacterEllipsis"
-                    Foreground="{DynamicResource ContentForegroundAlt}" />
+                    Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                 <TextBlock
                     DockPanel.Dock="Bottom"
                     Margin="0,4,0,0"
                     Text="{Binding ClipStatus}"
                     TextTrimming="CharacterEllipsis"
-                    Foreground="{DynamicResource ContentForegroundAlt}" />
+                    Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                 <ListBox
                     Margin="0,4,0,0"
                     ItemsSource="{Binding FilteredClips}"
@@ -60,7 +152,7 @@
                                     DockPanel.Dock="Right"
                                     Margin="8,0,0,0"
                                     Text="{Binding Details}"
-                                    Foreground="{DynamicResource ContentForegroundAlt}" />
+                                    Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                                 <TextBlock
                                     Text="{Binding Name}"
                                     TextTrimming="CharacterEllipsis"
@@ -95,7 +187,7 @@
                         <TextBlock
                             Margin="0,4,0,0"
                             Text="Bases from another .anims"
-                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                            Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                         <TextBox
                             Margin="0,2,0,0"
                             Text="{Binding BaseAnimsPath, UpdateSourceTrigger=LostFocus}"
@@ -105,7 +197,7 @@
                             Margin="0,2,0,0"
                             Text="{Binding BaseStatus}"
                             TextWrapping="Wrap"
-                            Foreground="{DynamicResource ContentForegroundAlt}" />
+                            Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                     </StackPanel>
                     <DockPanel>
                         <TextBlock
@@ -361,7 +453,7 @@
                                 <TextBlock
                                     Margin="0,6,0,0"
                                     Text="Deformation rig"
-                                    Foreground="{DynamicResource ContentForegroundAlt}" />
+                                    Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                                 <TextBox
                                     Margin="0,2,0,0"
                                     Text="{Binding DeformationRigPath, UpdateSourceTrigger=LostFocus}"
@@ -375,7 +467,7 @@
                         Text="{Binding BodyStatus}"
                         ToolTip="{Binding BodyDetails}"
                         TextTrimming="CharacterEllipsis"
-                        Foreground="{DynamicResource ContentForegroundAlt}" />
+                        Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                     <!-- the animation's float tracks at the current frame (a facial animation's face poses) -->
                     <Expander
                         Margin="0,4,0,0"
@@ -397,11 +489,11 @@
                             <TextBlock
                                 Text="{Binding TracksSummary}"
                                 TextWrapping="Wrap"
-                                Foreground="{DynamicResource ContentForegroundAlt}" />
+                                Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                             <TextBlock
                                 Margin="0,4,0,0"
                                 Text="Filter by name"
-                                Foreground="{DynamicResource ContentForegroundAlt}" />
+                                Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                             <TextBox
                                 Margin="0,2,0,0"
                                 Text="{Binding TrackFilter, UpdateSourceTrigger=PropertyChanged}"
@@ -433,13 +525,13 @@
                                                     ClipToBounds="True">
                                                     <Path
                                                         Data="{Binding Curve}"
-                                                        Stroke="{DynamicResource ContentForegroundAlt}"
+                                                        Stroke="{DynamicResource ContentForeground}" Opacity="0.78"
                                                         StrokeThickness="1" />
                                                     <Rectangle
                                                         Canvas.Left="{Binding Playhead}"
                                                         Width="1"
                                                         Height="14"
-                                                        Fill="#3CC8B4" />
+                                                        Fill="{DynamicResource WolvenKitControlHoverBorder}" />
                                                 </Canvas>
                                                 <TextBlock
                                                     Grid.Column="2"
@@ -483,6 +575,7 @@
                     Visibility="Collapsed" />
                 <Slider
                     x:Name="timeSlider"
+                    Template="{StaticResource PreviewTimeline}"
                     Minimum="0"
                     Maximum="{Binding Duration}"
                     Value="{Binding Time}"
@@ -511,7 +604,7 @@
                             <ToggleButton.Style>
                                 <Style
                                     TargetType="ToggleButton"
-                                    BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                    BasedOn="{StaticResource WKToggleButtonStyle}">
                                     <Setter Property="Content" Value="Play" />
                                     <Style.Triggers>
                                         <Trigger Property="IsChecked" Value="True">
@@ -548,7 +641,7 @@
                             <CheckBox.Style>
                                 <Style
                                     TargetType="CheckBox"
-                                    BasedOn="{StaticResource {x:Type CheckBox}}">
+                                    BasedOn="{StaticResource WolvenKitLiveCheckBox}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasMuscles}" Value="True">
@@ -568,7 +661,7 @@
                             <CheckBox.Style>
                                 <Style
                                     TargetType="CheckBox"
-                                    BasedOn="{StaticResource {x:Type CheckBox}}">
+                                    BasedOn="{StaticResource WolvenKitLiveCheckBox}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasFacialSetup}" Value="True">
@@ -588,7 +681,7 @@
                             <CheckBox.Style>
                                 <Style
                                     TargetType="CheckBox"
-                                    BasedOn="{StaticResource {x:Type CheckBox}}">
+                                    BasedOn="{StaticResource WolvenKitLiveCheckBox}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasRigGraph}" Value="True">
@@ -680,7 +773,7 @@
                         Text="{Binding CurrentEvents}"
                         ToolTip="{Binding CurrentEvents}"
                         TextTrimming="CharacterEllipsis"
-                        Foreground="{DynamicResource ContentForegroundAlt}" />
+                        Foreground="{DynamicResource ContentForeground}" Opacity="0.78" />
                 </DockPanel>
             </StackPanel>
 
@@ -780,12 +873,12 @@
                     Padding="8,6"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
-                    Background="#80000000"
+                    Background="{DynamicResource ContentBackgroundAlt2}"
                     CornerRadius="3"
                     Visibility="{Binding HasSelectedJoint, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <TextBlock
                         FontSize="11"
-                        Foreground="#FFD0D0D0"
+                        Foreground="{DynamicResource ContentForeground}"
                         Text="{Binding SelectedJointInfo}"
                         ToolTip="The bone picked with a click: local position and rotation relative to its parent, and its position in the model, in the game's axes (Z up). Esc or a click on empty space lets it go." />
                 </Border>
@@ -797,7 +890,7 @@
                     VerticalAlignment="Top"
                     Orientation="Horizontal">
                     <StackPanel.Resources>
-                        <Style BasedOn="{StaticResource {x:Type Button}}" TargetType="Button">
+                        <Style BasedOn="{StaticResource WKButtonStyle}" TargetType="Button">
                             <Setter Property="Margin" Value="0,0,2,0" />
                             <Setter Property="Padding" Value="6,1" />
                             <Setter Property="Focusable" Value="False" />
@@ -820,7 +913,7 @@
                         Click="StandardView_OnClick"
                         Content="Frame"
                         ToolTip="Frame the character as it stands now, from the current side (F)" />
-                    <ToggleButton
+                    <ToggleButton Style="{StaticResource WKToggleButtonStyle}"
                         Padding="6,1"
                         Focusable="False"
                         Content="Follow"
@@ -829,7 +922,7 @@
                 </StackPanel>
 
                 <!-- keyboard shortcuts, as a reminder; the "?" button shows / hides them -->
-                <ToggleButton
+                <ToggleButton Style="{StaticResource WKToggleButtonStyle}"
                     Margin="{DynamicResource WolvenKitMarginSmall}"
                     Width="22"
                     Height="22"
@@ -846,7 +939,7 @@
                     Padding="8,6"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
-                    Background="#80000000"
+                    Background="{DynamicResource ContentBackgroundAlt2}"
                     CornerRadius="3"
                     IsHitTestVisible="False"
                     Opacity="0.85"
@@ -855,7 +948,7 @@
                         <Grid.Resources>
                             <Style TargetType="TextBlock">
                                 <Setter Property="FontSize" Value="11" />
-                                <Setter Property="Foreground" Value="#FFD0D0D0" />
+                                <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                                 <Setter Property="Margin" Value="0,1" />
                             </Style>
                         </Grid.Resources>
