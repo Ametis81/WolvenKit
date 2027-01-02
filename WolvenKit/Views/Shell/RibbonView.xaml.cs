@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using ReactiveUI;
 using Splat;
+using WolvenKit.App.Services.Themes;
 using WolvenKit.App.Services;
 using WolvenKit.App.ViewModels.Shell;
 using WolvenKit.Core.Interfaces;
@@ -12,8 +13,11 @@ using WolvenKit.Views.Templates;
 
 namespace WolvenKit.Views.Shell
 {
-    public partial class RibbonView : ReactiveUserControl<RibbonViewModel>
+    public partial class RibbonView : ReactiveUserControl<RibbonViewModel>, IThemeAware
     {
+        void IThemeAware.OnThemeChanged() =>
+            WolvenKit.Helpers.SyncfusionFreshStyles.RefreshControlStyles(this, "ToolBar", typeof(ToolBar), typeof(ToolBarTray));
+
         private readonly ISettingsManager _settingsManager;
         private readonly ILoggerService _loggerService;
 
@@ -24,6 +28,7 @@ namespace WolvenKit.Views.Shell
             ViewModel = Locator.Current.GetService<RibbonViewModel>();
             DataContext = ViewModel;
             InitializeComponent();
+            Locator.Current.GetService<IThemeService>()?.Register(this);
 
             _settingsManager = Locator.Current.GetService<ISettingsManager>();
             _loggerService = Locator.Current.GetService<ILoggerService>();

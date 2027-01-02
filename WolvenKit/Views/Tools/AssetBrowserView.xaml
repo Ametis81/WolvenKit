@@ -131,6 +131,7 @@
                         x:Name="FileSearchBar"
                         Grid.Column="3"
                         VerticalAlignment="Center"
+                        BorderBrush="{DynamicResource WolvenKitSearchBorder}"
                         hc:InfoElement.Placeholder="Search all game or mod files, e.g. game !quest judy .ent|.app|.mesh"
                         hc:InfoElement.ShowClearButton="False"
                         FlowDirection="LeftToRight"
@@ -194,7 +195,7 @@
 
                 <syncfusion:Splitter
                     Grid.Row="1"
-                    Background="{DynamicResource MahApps.Brushes.Gray.SemiTransparent}" />
+                    Background="{DynamicResource BorderAlt}" />
 
                 <!-- Asset Browser -->
                 <Grid Grid.Row="2">
@@ -219,7 +220,7 @@
                                     <TextBlock
                                         Grid.Row="1"
                                         HorizontalAlignment="Center"
-                                        Text="{Binding FullName}" />
+                                        Foreground="{DynamicResource ContentForeground}" Text="{Binding FullName}" />
                                 </Grid>
                             </DataTemplate>
                         </Grid.Resources>
@@ -227,6 +228,12 @@
                         <!-- Folder Tree -->
                         <syncfusion:SfTreeGrid
                             x:Name="LeftNavigation"
+                            BorderBrush="{DynamicResource BorderAlt}"
+                            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
+                            SelectionBackground="{DynamicResource ContentBackgroundAlt5}"
+                            SelectionForeground="{DynamicResource ContentForeground}"
+                            Background="{DynamicResource ContentBackground}"
+                            Foreground="{DynamicResource ContentForeground}"
                             AutomationProperties.AutomationId="LeftNavigation"
                             Margin="0"
                             BorderThickness="0"
@@ -246,6 +253,11 @@
                             SelectionChanged="LeftNavigation_OnSelectionChanged">
 
                             <syncfusion:SfTreeGrid.Resources>
+                                <Style TargetType="syncfusion:TreeGridHeaderCell">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+                                    <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                                </Style>
                                 <Style TargetType="syncfusion:TreeGridCell">
                                     <Setter Property="BorderBrush" Value="Transparent" />
                                     <Setter Property="BorderThickness" Value="0" />
@@ -309,7 +321,7 @@
                             </syncfusion:SfTreeGrid.Columns>
 
                             <syncfusion:SfTreeGrid.ExpanderContextMenu>
-                                <ContextMenu>
+                                <ContextMenu Template="{DynamicResource BrowserContextMenuTemplate}">
                                     <MenuItem
                                         Click="Expand_OnClick"
                                         Header="Expand">
@@ -350,7 +362,7 @@
                         </syncfusion:SfTreeGrid>
                     </Grid>
 
-                    <syncfusion:SfGridSplitter
+                    <syncfusion:SfGridSplitter Background="{DynamicResource BorderAlt}"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch" />
 
@@ -365,6 +377,14 @@
 
                         <others:InspectableDataGrid
                             x:Name="RightFileView"
+                            BorderBrush="{DynamicResource BorderAlt}"
+                            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
+                            GroupRowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+                            Background="{DynamicResource ContentBackground}"
+                            Foreground="{DynamicResource ContentForeground}"
+                            RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt4}"
+                            RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+                            SelectionForegroundBrush="{DynamicResource ContentForeground}"
                             AutomationProperties.AutomationId="RightFileView"
                             BorderThickness="0"
                             HeaderRowHeight="{DynamicResource WolvenKitTreeGridRowHeaderHeight}"
@@ -387,6 +407,7 @@
 
                             <syncfusion:SfDataGrid.RecordContextMenu>
                                 <ContextMenu
+                                    Template="{DynamicResource BrowserContextMenuTemplate}"
                                     Opened="ContextMenu_OnOpened"
                                     Closed="ContextMenu_OnClosed"
                                     KeyDown="ContextMenu_OnKeyChange"
@@ -554,6 +575,7 @@
 
                             <syncfusion:SfDataGrid.Resources>
                                 <Style TargetType="syncfusion:GridHeaderCellControl">
+                                    <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource SecondaryRegionBrush}" />
                                     <Setter Property="BorderThickness" Value="0,0,0,1" />
                                     <Setter Property="Margin" Value="0,0,0,3" />
@@ -567,7 +589,7 @@
                                 <converters:ExtensionToBitmapConverter x:Key="ExtensionToBmp" />
 
                                 <DataTemplate x:Key="TemplateToolTip">
-                                    <TextBlock Text="{Binding FullName}" />
+                                    <TextBlock Foreground="{DynamicResource ContentForeground}" Text="{Binding FullName}" />
                                 </DataTemplate>
                             </syncfusion:SfDataGrid.Resources>
 
@@ -650,7 +672,6 @@
             x:Name="LoadingBorder"
             Grid.RowSpan="3"
             Background="{DynamicResource ContentBackgroundAlt3}"
-            BorderBrush="Black"
             BorderThickness="0"
             Visibility="{Binding Path=LoadVisibility,
                                  Mode=OneWay,

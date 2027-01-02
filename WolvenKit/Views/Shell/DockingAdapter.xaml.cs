@@ -68,6 +68,14 @@ namespace WolvenKit.Views.Shell
             if (!s_headerHandlerRegistered)
             {
                 s_headerHandlerRegistered = true;
+                // DockingManager also creates splitters with an explicit skin style.
+                EventManager.RegisterClassHandler(typeof(Syncfusion.Windows.Tools.Controls.Splitter), LoadedEvent,
+                    new RoutedEventHandler((sender, _) =>
+                    {
+                        if (sender is Syncfusion.Windows.Tools.Controls.Splitter splitter &&
+                            splitter.TryFindResource("WolvenKitDockSplitter") is Style style)
+                            splitter.Style = style;
+                    }));
                 EventManager.RegisterClassHandler(typeof(DockHeaderPresenter), LoadedEvent,
                     new RoutedEventHandler((sender, _) => G_Dock?.UseOwnCloseButtonTemplate(sender as DependencyObject)));
                 // a panel that is closed and opened again keeps its header, but its close button is loaded again
@@ -254,7 +262,7 @@ namespace WolvenKit.Views.Shell
         /// </summary>
         private static void UseThemeTabBrushes(TabControlExt tabControl)
         {
-            if (tabControl is null || tabControl is DocumentTabControl || !HasWolvenKitTabStyle(tabControl))
+            if (tabControl is null || (tabControl is not DocumentTabControl && !HasWolvenKitTabStyle(tabControl)))
             {
                 return;
             }
@@ -362,6 +370,18 @@ namespace WolvenKit.Views.Shell
                     {
                         copy.Setters.Add(new Setter(setter.Property, CopyValue(setter.Value), setter.TargetName));
                     }
+                }
+                // A selected document without keyboard focus uses static template
+                // brushes, bypassing DocumentTabControl.TabItemSelectedBackground.
+                if (style.TargetType == typeof(TabItemExt))
+                {
+                    var inactive = new MultiTrigger();
+                    inactive.Conditions.Add(new Condition(TabItemExt.IsSelectedProperty, true));
+                    inactive.Conditions.Add(new Condition(UIElement.IsKeyboardFocusWithinProperty, false));
+                    inactive.Conditions.Add(new Condition(UIElement.IsEnabledProperty, true));
+                    inactive.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("ContentBackgroundAlt4")));
+                    inactive.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("ContentForeground")));
+                    copy.Triggers.Add(inactive);
                 }
                 _logger.Debug($"Themes: {style.TargetType.Name} style rebased on {baseKey} (new base: {!ReferenceEquals(basedOn, style.BasedOn)}).");
                 return copy;

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using ReactiveUI;
 using Splat;
+using WolvenKit.App.Services.Themes;
 using WolvenKit.App.Interaction;
 using WolvenKit.App.Interaction.Options;
 using WolvenKit.App.Models.ProjectManagement.Project;
@@ -16,8 +17,11 @@ namespace WolvenKit.Views.Shell;
 /// <summary>
 /// Interaction logic for MenuBarView.xaml
 /// </summary>
-public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
+public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>, IThemeAware
 {
+    void IThemeAware.OnThemeChanged() =>
+        SyncfusionFreshStyles.RefreshControlStyles(this, "Menu", typeof(MenuItem), typeof(Separator));
+
     private AppViewModel _mainViewModel;
 
     //public static MaterialsRepositoryDialog MaterialsRepositoryDia { get; set; }
@@ -28,6 +32,7 @@ public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
         DataContext = ViewModel;
 
         InitializeComponent();
+        Locator.Current.GetService<IThemeService>()?.Register(this);
 
         this.WhenActivated(disposables =>
         {

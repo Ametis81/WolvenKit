@@ -7,6 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:hc="https://handyorg.github.io/handycontrol"
     xmlns:reactiveUi="http://reactiveui.net"
+    xmlns:filter="clr-namespace:Syncfusion.UI.Xaml.Grid.RowFilter;assembly=Syncfusion.SfGrid.WPF"
     xmlns:syncfusion="http://schemas.syncfusion.com/wpf"
     xmlns:vm="clr-namespace:WolvenKit.App.ViewModels.Importers;assembly=WolvenKit.App"
     xmlns:templates="clr-namespace:WolvenKit.Views.Templates"
@@ -170,6 +171,10 @@
                 Grid.Column="0"
                 BorderBrush="{DynamicResource WolvenKitGridLine}"
                 RowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+                CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
+                GroupRowSelectionBrush="{DynamicResource WolvenKitListSelection}"
+                RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt3}"
+                SelectionForegroundBrush="{DynamicResource ContentForeground}"
                 BorderThickness="0,1,0,0"
                 HeaderRowHeight="{DynamicResource WolvenKitTreeGridRowHeaderHeight}"
                 RowHeight="{DynamicResource WolvenKitTreeGridRowHeight}"
@@ -183,11 +188,24 @@
                 SelectionChanged="ImportGrid_SelectionChanged"
                 SelectionMode="Extended">
                 <syncfusion:SfDataGrid.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+                        <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                        <Setter Property="Foreground" Value="{DynamicResource WolvenKitScrollThumb}" />
+                    </Style>
+                    <Style TargetType="filter:FilterRowControl">
+                        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                        <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                    </Style>
+                    <Style TargetType="filter:GridFilterRowCell">
+                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                    </Style>
                     <!--  grid lines: faint text color of the theme, as in the LocKey Browser  -->
                     <Style TargetType="syncfusion:GridCell">
                         <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
                     </Style>
                     <Style TargetType="syncfusion:GridHeaderCellControl">
+                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                         <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
                     </Style>
                     <DataTemplate x:Key="TemplateToolTip">
@@ -230,6 +248,8 @@
             </syncfusion:SfDataGrid>
 
             <GridSplitter
+                Background="{DynamicResource BorderAlt}"
+                BorderBrush="{DynamicResource BorderAlt}"
                 Grid.Column="1"
                 HorizontalAlignment="Stretch" />
 
@@ -263,6 +283,8 @@
                 <!-- PropertyGrid -->
                 <syncfusion:PropertyGrid
                     x:Name="OverlayPropertyGrid"
+                    BorderBrush="{DynamicResource BorderAlt}"
+                    Background="{DynamicResource ContentBackground}"
                     Grid.Row="1"
                     BorderThickness="0,1,0,0"
                     AutoGeneratingPropertyGridItem="OverlayPropertyGrid_AutoGeneratingPropertyGridItem"

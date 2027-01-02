@@ -33,46 +33,14 @@
                     <hc:ThemeResources />
                     <hc:Theme />
                 </ResourceDictionary.MergedDictionaries>
-                <Style TargetType="{x:Type ComboBoxItem}">
-                    <Setter Property="Foreground" Value="{DynamicResource ForegroundColor}" />
-                    <Setter Property="OverridesDefaultStyle" Value="true" />
-                    <Setter Property="SnapsToDevicePixels" Value="true" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="{x:Type ComboBoxItem}">
-                                <Border
-                                    x:Name="Border"
-                                    Padding="2"
-                                    Background="Transparent"
-                                    CornerRadius="8"
-                                    SnapsToDevicePixels="true">
-                                    <VisualStateManager.VisualStateGroups>
-                                        <VisualStateGroup x:Name="SelectionStates">
-                                            <VisualState x:Name="Unselected" />
-                                            <VisualState x:Name="Selected">
-                                                <Storyboard>
-                                                    <ColorAnimationUsingKeyFrames
-                                                        Storyboard.TargetName="Border"
-                                                        Storyboard.TargetProperty="(Panel.Background).(SolidColorBrush.Color)">
-                                                        <EasingColorKeyFrame
-                                                            KeyTime="0"
-                                                            Value="{StaticResource WolvenKitCyanColor}" />
-                                                    </ColorAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                        </VisualStateGroup>
-                                    </VisualStateManager.VisualStateGroups>
-                                    <ContentPresenter />
-                                </Border>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
+                <Style TargetType="{x:Type ComboBoxItem}" BasedOn="{StaticResource WKChoiceComboItem}">
+                    <Setter Property="Padding" Value="2" />
                 </Style>
 
                 <Style
                     x:Key="LabelHeaderStyle"
                     TargetType="Label">
-                    <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitBorderBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
                     <Setter Property="BorderThickness" Value="0,0,0,1" />
 
                     <Setter Property="FontSize" Value="{DynamicResource WolvenKitFontMedium}" />
@@ -274,7 +242,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Read appearances from Mesh 1 (the text box is ignored)"
                             Content="1" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile1ReadAppearancesCheckbox"
                             Margin="{DynamicResource WolvenKitMarginRight}"
                             ToolTip="Read appearances from Mesh 1 (the text box is ignored)"
@@ -285,7 +253,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Read appearances from Mesh 2 (the text box is ignored)"
                             Content="2" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile2ReadAppearancesCheckbox"
                             Margin="{DynamicResource WolvenKitMarginRight}"
                             ToolTip="Read appearances from Mesh 2 (the text box is ignored)"
@@ -296,7 +264,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Read appearances from Mesh 3 (the text box is ignored)"
                             Content="3" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile3ReadAppearancesCheckbox"
                             Margin="{DynamicResource WolvenKitMarginRight}"
                             ToolTip="Read appearances from Mesh 3 (the text box is ignored)"
@@ -307,7 +275,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Read appearances from Mesh 4 (the text box is ignored)"
                             Content="4" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile4ReadAppearancesCheckbox"
                             Margin="{DynamicResource WolvenKitMarginRight}"
                             ToolTip="Read appearances from Mesh 4 (the text box is ignored)"
@@ -335,19 +303,52 @@
                         x:Name="AppearancesTextBox"
                         Grid.Row="15"
                         Grid.Column="1"
-                        Padding="{DynamicResource WolvenKitMarginTinyVertical}"
-                        VerticalContentAlignment="Top"
-                        Background="{DynamicResource ContentBackgroundAlt2}"
-                        BorderBrush="{DynamicResource ForegroundColor_Grey_Dark}"
+                        Grid.ColumnSpan="2"
+                        MinHeight="28"
+                        Padding="7,3"
+                        VerticalContentAlignment="Center"
+                        Background="{DynamicResource ContentBackground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
                         BorderThickness="1"
-                        FontSize="{DynamicResource WolvenKitFontSubTitle}"
+                        Foreground="{DynamicResource ContentForeground}"
+                        CaretBrush="{DynamicResource ContentForeground}"
                         helpers:TextBoxBehavior.TripleClickSelectAll="True"
                         TextWrapping="Wrap"
                         KeyboardNavigation.TabIndex="-1"
                         Watermark="black, white, red"
                         ConvertNewlineToComma="True"
-                        WatermarkTemplate="{StaticResource PlaceholderTemplate}"
-                        LostFocus="Appearances_FocusLost" />
+                        LostFocus="Appearances_FocusLost">
+                        <controls:TextboxExtWithPasteHandler.Template>
+                            <ControlTemplate TargetType="controls:TextboxExtWithPasteHandler">
+                                <Border x:Name="Frame" CornerRadius="4" BorderThickness="{TemplateBinding BorderThickness}"
+                                        Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                                    <Grid>
+                                        <ScrollViewer x:Name="PART_ContentHost" />
+                                        <TextBlock x:Name="Hint" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                                   Text="{TemplateBinding Watermark}" IsHitTestVisible="False" Visibility="Collapsed"
+                                                   Foreground="{DynamicResource WolvenKitPlaceholderForeground}" />
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+                                        <Setter TargetName="PART_ContentHost" Property="Opacity" Value="0.75" />
+                                        <Setter TargetName="Hint" Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </controls:TextboxExtWithPasteHandler.Template>
+                    </controls:TextboxExtWithPasteHandler>
 
                     <TextBlock
                         Grid.Row="16"
@@ -375,7 +376,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Write appearance names into Mesh 1"
                             Content="1" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile1UseAppearancesCheckbox"
                             ToolTip="Write appearance names into Mesh 1"
                             Grid.Row="20"
@@ -388,7 +389,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Write appearance names into Mesh 2"
                             Content="2" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile2UseAppearancesCheckbox"
                             ToolTip="Write appearance names into Mesh 2"
                             Grid.Row="23"
@@ -400,7 +401,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Write appearance names into Mesh 3"
                             Content="3" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile3UseAppearancesCheckbox"
                             ToolTip="Write appearance names into Mesh 3"
                             Grid.Row="26"
@@ -412,7 +413,7 @@
                             Style="{StaticResource InlineLabelStyle}"
                             ToolTip="Write appearance names into Mesh 4"
                             Content="4" />
-                        <CheckBox
+                        <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                             x:Name="MeshFile4UseAppearancesCheckbox"
                             ToolTip="Write appearance names into Mesh 4"
                             Grid.Row="29"
@@ -548,7 +549,7 @@
                         Style="{StaticResource LabelStyle}"
                         Content="Move mesh files" />
 
-                    <CheckBox
+                    <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                         x:Name="MoveMeshesToFolderCheckbox"
                         Grid.Row="35"
                         Grid.Column="1"
@@ -566,7 +567,7 @@
                         Style="{StaticResource LabelStyle}"
                         Content="Clean up WB files" />
 
-                    <CheckBox
+                    <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                         x:Name="CleanupInvalidEntriesCheckbox"
                         Grid.Row="38"
                         Grid.Column="1"
@@ -583,7 +584,7 @@
                         Grid.Column="0"
                         Text="Remember selection" />
 
-                    <CheckBox
+                    <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                         x:Name="RememberValuesCheckbox"
                         Grid.Row="40"
                         Grid.Column="1"

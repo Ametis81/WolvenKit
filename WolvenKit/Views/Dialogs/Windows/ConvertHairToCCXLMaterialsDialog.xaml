@@ -57,10 +57,10 @@
                         Grid.Row="0"
                         Grid.Column="0"
                         HorizontalAlignment="Left"
-                        Background="{DynamicResource WolvenKitGray25}"
+                        Background="{DynamicResource ContentBackgroundAlt3}"
                         BorderThickness="0"
                         Content="Main .mi file: " />
-                    <ComboBox
+                    <ComboBox Style="{StaticResource WKChoiceCombo}"
                         x:Name="MainMiDropdown"
                         Grid.Row="0"
                         Grid.Column="2"
@@ -73,10 +73,10 @@
                         Grid.Row="2"
                         Grid.Column="0"
                         HorizontalAlignment="Left"
-                        Background="{DynamicResource WolvenKitGray25}"
+                        Background="{DynamicResource ContentBackgroundAlt3}"
                         BorderThickness="0"
                         Content="Main style material:" />
-                    <ComboBox
+                    <ComboBox Style="{StaticResource WKChoiceCombo}"
                         x:Name="MainMiMaterialTypeBox"
                         Grid.Row="2"
                         Grid.Column="2"
@@ -89,16 +89,16 @@
                         Grid.Row="4"
                         Grid.Column="0"
                         HorizontalAlignment="Left"
-                        Background="{DynamicResource WolvenKitGray25}"
+                        Background="{DynamicResource ContentBackgroundAlt3}"
                         BorderThickness="0"
                         Content="Include a Cap .mi file:" />
-                    <CheckBox
+                    <CheckBox Style="{StaticResource WolvenKitLiveCheckBox}"
                         x:Name="CustomCap"
                         Grid.Row="4"
                         Grid.Column="1"
                         IsChecked="{Binding IsCap}"
                         KeyboardNavigation.TabIndex="2" />
-                    <ComboBox
+                    <ComboBox Style="{StaticResource WKChoiceCombo}"
                         x:Name="CustomCapDropdown"
                         Grid.Row="4"
                         Grid.Column="2"

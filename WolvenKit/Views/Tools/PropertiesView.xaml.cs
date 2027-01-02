@@ -16,6 +16,21 @@ namespace WolvenKit.Views.Tools
     {
         public string _fileName;
 
+        private void OptionsAppearance(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Control button || button.Template is not { } template)
+                return;
+
+            if (template.FindName("ItemBorder", button) is System.Windows.Controls.Border border)
+            {
+                border.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,
+                    button.IsMouseOver ? "ContentBackgroundAlt4" : "ContentBackgroundAlt2");
+                border.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "BorderAlt");
+            }
+            if (template.FindName("Arrow", button) is System.Windows.Shapes.Path arrow)
+                arrow.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ContentForeground");
+        }
+
         public PropertiesView()
         {
             InitializeComponent();

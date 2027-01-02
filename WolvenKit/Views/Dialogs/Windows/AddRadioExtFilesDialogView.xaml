@@ -62,6 +62,9 @@
                         VerticalAlignment="Center"
                         Text="Station name:" />
                     <TextBox
+                        Foreground="{DynamicResource ContentForeground}"
+                        CaretBrush="{DynamicResource ContentForeground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
                         x:Name="StationNameTextBox"
                         Grid.Row="0"
                         Grid.Column="1"
@@ -75,6 +78,9 @@
                         VerticalAlignment="Center"
                         Text="FM:" />
                     <TextBox
+                        Foreground="{DynamicResource ContentForeground}"
+                        CaretBrush="{DynamicResource ContentForeground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
                         x:Name="StationFrequencyTextBox"
                         Grid.Row="2"
                         Grid.Column="1"
@@ -88,6 +94,9 @@
                         VerticalAlignment="Center"
                         Text="Icon file:" />
                     <TextBox
+                        Foreground="{DynamicResource ContentForeground}"
+                        CaretBrush="{DynamicResource ContentForeground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
                         x:Name="IconPathTextBox"
                         Grid.Row="4"
                         Grid.Column="1"
@@ -98,8 +107,9 @@
                         Grid.Column="2"
                         Height="{DynamicResource WolvenKitIconSmall}"
                         Margin="{DynamicResource WolvenKitMarginTinyLeft}"
-                        Background="Transparent"
-                        Style="{StaticResource ButtonCustom}"
+                        Padding="1"
+                        MinHeight="0"
+                        Style="{StaticResource WKButtonStyle}"
                         Click="SearchIconButton_OnClick"
                         ToolTip="Search icon file">
                         <templates:IconBox
@@ -122,6 +132,7 @@
                         Text="Use stream:" />
                     <CheckBox
                         x:Name="UseStreamCheckBox"
+                        Style="{StaticResource WolvenKitLiveCheckBox}"
                         Grid.Row="8"
                         Grid.Column="1"
                         KeyboardNavigation.TabIndex="-1" />
@@ -135,6 +146,9 @@
                         VerticalAlignment="Top"
                         Text="{Binding LastRowLabel}" />
                     <TextBox
+                        Foreground="{DynamicResource ContentForeground}"
+                        CaretBrush="{DynamicResource ContentForeground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
                         x:Name="StreamPathTextBox"
                         Grid.Row="10"
                         Grid.Column="1"
@@ -155,6 +169,9 @@
                                              Converter={StaticResource InvertBooleanVisibilityConverter}}"
                         RowHeight="{DynamicResource WolvenKitIconHuge}"
                         ColumnSizer="Star"
+                        Background="{DynamicResource ContentBackground}"
+                        Foreground="{DynamicResource ContentForeground}"
+                        BorderBrush="{DynamicResource BorderAlt}"
                         RowDragDropTemplate="{DynamicResource DragDropPopup}"
                         RowDropIndicatorMode="Line"
                         AutoGenerateColumns="False"
@@ -200,7 +217,7 @@
                                     <DataTemplate>
                                         <Button
                                             x:Name="DeleteButton"
-                                            Style="{StaticResource WPFFlatButtonStyle}"
+                                            Padding="1" MinHeight="0" Style="{StaticResource WKButtonStyle}"
                                             ToolTip="Delete this song"
                                             Click="RowDeleteButton_Click"
                                             Tag="{Binding}">
@@ -220,8 +237,9 @@
                         Grid.Row="10"
                         Grid.Column="2"
                         Margin="{DynamicResource WolvenKitMarginTinyLeft}"
-                        Background="Transparent"
-                        Style="{StaticResource ButtonCustom}"
+                        Padding="1"
+                        MinHeight="0"
+                        Style="{StaticResource WKButtonStyle}"
                         Visibility="{Binding Path=UseStream,
                                              Mode=OneWay,
                                              Converter={StaticResource InvertBooleanVisibilityConverter}}"

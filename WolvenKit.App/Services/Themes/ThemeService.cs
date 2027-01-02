@@ -92,6 +92,7 @@ public sealed partial class ThemeService : IThemeService
     public event EventHandler? CurrentThemeChanging;
 
     public event EventHandler? CurrentThemeChanged;
+    public event Action<ThemeDto>? ResourcesApplied;
 
     private readonly List<WeakReference<IThemeAware>> _listeners = [];
 
@@ -100,6 +101,8 @@ public sealed partial class ThemeService : IThemeService
         lock (_listeners)
         {
             _listeners.RemoveAll(r => !r.TryGetTarget(out _));
+            if (_listeners.Any(r => r.TryGetTarget(out var target) && ReferenceEquals(target, listener)))
+                return;
             _listeners.Add(new WeakReference<IThemeAware>(listener));
         }
     }
@@ -364,7 +367,6 @@ public sealed partial class ThemeService : IThemeService
         ApplyResources(Current);
         _loggerService.Debug($"Themes: resources of \"{Current.Name}\" written in {watch.ElapsedMilliseconds} ms.");
         CurrentThemeChanged?.Invoke(this, EventArgs.Empty);
-        NotifyListeners(); // already on the UI thread here
     }
 
     #endregion
@@ -399,6 +401,11 @@ public sealed partial class ThemeService : IThemeService
         {
             foreach (var (key, value) in t.Colors)
             {
+                // Accent aliases are resolved per inheritance level by ResolveAccent/Foreground.
+                if (key is "WolvenKitAccent" or "WolvenKitAccentForeground")
+                {
+                    continue;
+                }
                 if (TryParseColor(value) is { } color)
                 {
                     result[key] = IsOpaqueSurface(key) ? FlattenOnBlack(color) : color;
@@ -432,17 +439,27 @@ public sealed partial class ThemeService : IThemeService
                 (byte)Math.Round(color.G * color.A / 255.0),
                 (byte)Math.Round(color.B * color.A / 255.0));
 
-    public Color? ResolveColor(ThemeDto theme, string key) =>
-        ResolveOverrides(theme).TryGetValue(key, out var color) ? color : GetDefaultColor(key);
+    public Color? ResolveColor(ThemeDto theme, string key) => key switch
+    {
+        "WolvenKitAccent" => ResolveAccent(theme),
+        "WolvenKitAccentForeground" => ResolveReadableAccentForeground(theme) ?? GetDefaultColor(key),
+        _ => ResolveOverrides(theme).TryGetValue(key, out var color) ? color : GetDefaultColor(key)
+    };
 
     public IReadOnlyDictionary<string, Color> ResolveEffectiveColors(ThemeDto theme) => BuildColorMap(theme);
 
+    internal static Color? OwnAccent(ThemeDto theme) =>
+        TryParseColor(theme.Accent) ?? TryParseColor(theme.Colors.GetValueOrDefault("WolvenKitAccent"));
+
+    internal static Color? OwnAccentForeground(ThemeDto theme) =>
+        TryParseColor(theme.AccentForeground) ?? TryParseColor(theme.Colors.GetValueOrDefault("WolvenKitAccentForeground"));
+
     public Color ResolveAccent(ThemeDto theme) =>
-        GetChain(theme).Select(t => TryParseColor(t.Accent)).LastOrDefault(c => c is not null)
+        GetChain(theme).Select(OwnAccent).LastOrDefault(c => c is not null)
         ?? IThemeService.DefaultAccent;
 
     public Color? ResolveAccentForeground(ThemeDto theme) =>
-        GetChain(theme).Select(t => TryParseColor(t.AccentForeground)).LastOrDefault(c => c is not null);
+        GetChain(theme).Select(OwnAccentForeground).LastOrDefault(c => c is not null);
 
     public Color? ResolveReadableAccentForeground(ThemeDto theme)
     {
@@ -472,16 +489,17 @@ public sealed partial class ThemeService : IThemeService
 
     #region resources
 
-    public ResourceDictionary CreateResourceDictionary(ThemeDto theme, bool complete = false)
+    public ResourceDictionary CreateResourceDictionary(ThemeDto theme, bool complete = false) =>
+        CreateResourceDictionary(theme, complete, BuildColorMap(theme));
+
+    private ResourceDictionary CreateResourceDictionary(ThemeDto theme, bool complete, Dictionary<string, Color> overrides)
     {
         var dictionary = new ResourceDictionary();
-
-        // includes derived, linked (HandyControl) and accent-derived keys
-        var overrides = BuildColorMap(theme);
+        var neutral = complete ? BuildNeutralMapper(theme) : null;
         IEnumerable<KeyValuePair<string, Color>> palette = complete
             ? Catalog.Entries
                 .Where(e => _defaults.ContainsKey(e.Key))
-                .Select(e => new KeyValuePair<string, Color>(e.Key, overrides.TryGetValue(e.Key, out var c) ? c : _defaults[e.Key].Color))
+                .Select(e => new KeyValuePair<string, Color>(e.Key, overrides.TryGetValue(e.Key, out var c) ? c : neutral?.Invoke(_defaults[e.Key].Color) ?? _defaults[e.Key].Color))
             : overrides;
 
         foreach (var (key, color) in palette)
@@ -512,6 +530,15 @@ public sealed partial class ThemeService : IThemeService
             }
         }
 
+        dictionary["GraphCanvasBackground"] = CreateFrozenBrush(overrides["WolvenKitGraphCanvasBackground"]);
+        dictionary["GraphNodeText"] = CreateFrozenBrush(overrides["WolvenKitGraphNodeText"]);
+        dictionary["GraphNodeDetail"] = CreateFrozenBrush(overrides["WolvenKitGraphNodeDetail"]);
+        dictionary["GraphSocketDetail"] = CreateFrozenBrush(overrides["WolvenKitGraphSocketDetail"]);
+        dictionary["GraphNodeId"] = CreateFrozenBrush(overrides["WolvenKitGraphNodeId"]);
+        dictionary["GraphHighlight"] = CreateFrozenBrush(overrides["WolvenKitGraphHighlight"]);
+        dictionary["GraphSelection"] = CreateFrozenBrush(overrides["WolvenKitGraphSelection"]);
+        dictionary["GraphWire"] = CreateFrozenBrush(overrides["WolvenKitGraphWire"]);
+
         return dictionary;
     }
 
@@ -537,6 +564,15 @@ public sealed partial class ThemeService : IThemeService
 
     public void ApplyResources(ThemeDto theme)
     {
+        WriteResources(theme);
+        if (_isInitialized)
+        {
+            NotifyListeners();
+        }
+    }
+
+    private void WriteResources(ThemeDto theme)
+    {
         var app = Application.Current;
         if (app is null)
         {
@@ -545,10 +581,11 @@ public sealed partial class ThemeService : IThemeService
 
         // 1) replace the values in the dictionaries that define them (reaches StaticResource lookups made later)
         ScanAll();
-        PatchSources(theme);
+        var palette = BuildColorMap(theme);
+        PatchSources(theme, palette);
 
         // 2) dictionary on top for keys that were not found in any scanned dictionary
-        var dictionary = CreateResourceDictionary(theme);
+        var dictionary = CreateResourceDictionary(theme, false, palette);
         var merged = app.Resources.MergedDictionaries;
 
         if (_appliedDictionary is not null)
@@ -559,12 +596,14 @@ public sealed partial class ThemeService : IThemeService
         // last merged dictionary wins the lookup
         merged.Add(dictionary);
         _appliedDictionary = dictionary;
+        ResourcesApplied?.Invoke(theme);
     }
 
+    // A newly loaded dictionary must use the visible draft during live preview.
     public int Refresh()
     {
         var found = ScanAll();
-        PatchSources(Current);
+        PatchSources(_patchedTheme ?? Current);
         EnsureResourcesOnTop();
         return found;
     }
@@ -574,7 +613,7 @@ public sealed partial class ThemeService : IThemeService
         var found = ScanDictionary(dictionary, null, null, false);
         if (found > 0)
         {
-            PatchSources(Current);
+            PatchSources(_patchedTheme ?? Current);
         }
         return found;
     }
@@ -738,6 +777,7 @@ public sealed partial class ThemeService : IThemeService
             var flattened = Flatten(child);
             child.BasedOn = stored.BasedOn;
             child.Colors = flattened.Colors;
+            child.DeriveNeutralColors = flattened.DeriveNeutralColors;
             child.Accent = flattened.Accent;
             child.AccentForeground = flattened.AccentForeground;
             if (child.FilePath is not null)
@@ -815,11 +855,30 @@ public sealed partial class ThemeService : IThemeService
     {
         var flat = theme.Clone();
         flat.BasedOn = null;
+        var chain = GetChain(theme);
+        if (chain.Any(t => t.DeriveNeutralColors == false))
+        {
+            flat.DeriveNeutralColors = false;
+        }
         flat.Colors = ResolveOverrides(theme).ToDictionary(kv => kv.Key, kv => ToHex(kv.Value), StringComparer.Ordinal);
 
         var accent = ResolveAccent(theme);
-        flat.Accent = accent == IThemeService.DefaultAccent ? null : ToHex(accent);
+        flat.Accent = chain.Any(t => OwnAccent(t) is not null) ? ToHex(accent) : null;
         flat.AccentForeground = ResolveAccentForeground(theme) is { } fg ? ToHex(fg) : null;
+        // High Contrast has special control defaults tied to its built-in identity.
+        // Store only differences so all other derived colors keep following the palette.
+        flat.IsBuiltIn = false;
+        if (chain.Any(t => t.IsBuiltIn && t.Name == "High Contrast"))
+        {
+            var ordinary = BuildColorMap(flat);
+            foreach (var (key, value) in BuildColorMap(theme))
+            {
+                if (!ordinary.TryGetValue(key, out var other) || other != value)
+                {
+                    flat.Colors[key] = ToHex(value);
+                }
+            }
+        }
         return flat;
     }
 

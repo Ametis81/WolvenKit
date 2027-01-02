@@ -44,16 +44,17 @@
 
             <Style
                 x:Key="LogLevelButtonStyle"
-                BasedOn="{StaticResource WPFButtonStyle}"
+                BasedOn="{StaticResource WKButtonStyle}"
                 TargetType="{x:Type Button}">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="2" />
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Margin" Value="{DynamicResource WolvenKitMarginTinyRight}" />
 
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#10FFFFFF" />
+                        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -127,6 +128,7 @@
                     <templates:IconBox
                         IconPack="Material"
                         Kind="AlphaIBox"
+                        Foreground="{DynamicResource WolvenKitLogText}"
                         Margin="{DynamicResource WolvenKitMarginMicro}"
                         Size="{DynamicResource WolvenKitIconTiny}" />
                 </Button>
@@ -177,6 +179,10 @@
 
                 <ComboBox
                     x:Name="ScriptFileComboBox"
+                    ItemContainerStyle="{StaticResource WKChoiceComboItem}"
+                    Background="{DynamicResource ContentBackground}"
+                    Foreground="{DynamicResource ContentForeground}"
+                    BorderBrush="{DynamicResource BorderAlt}"
                     Grid.Column="1"
                     Margin="{DynamicResource WolvenKitMarginTinyRight}"
                     IsEditable="False"
@@ -213,7 +219,7 @@
                                 <DataTemplate>
                                     <Border
                                         Padding="15,0,0,7"
-                                        BorderBrush="White"
+                                        BorderBrush="{DynamicResource BorderAlt}"
                                         BorderThickness="0,0,0,1">
                                         <StackPanel Orientation="Vertical">
                                             <TextBlock
@@ -320,7 +326,7 @@
                                     <Setter Property="Foreground" Value="{DynamicResource WolvenKitLogText}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Level}" Value="{x:Static core:Logtype.Error}">
-                                            <Setter Property="Foreground" Value="{DynamicResource WolvenKitRed}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource WolvenKitLogError}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Level}" Value="{x:Static core:Logtype.Warning}">
                                             <Setter Property="Foreground" Value="{DynamicResource WolvenKitYellow}" />
@@ -402,11 +408,11 @@
                     <Style
                         BasedOn="{StaticResource MahApps.Styles.Button.Chromeless}"
                         TargetType="{x:Type ToggleButton}">
-                        <Setter Property="Foreground" Value="Red" />
+                        <Setter Property="Foreground" Value="{DynamicResource WolvenKitRed}" />
                         <Setter Property="ToolTip" Value="Disable autoscroll" />
                         <Style.Triggers>
                             <Trigger Property="IsChecked" Value="False">
-                                <Setter Property="Foreground" Value="Gray" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundColor_Grey_Dark}" />
                                 <Setter Property="ToolTip" Value="Enable autoscroll" />
                             </Trigger>
                         </Style.Triggers>

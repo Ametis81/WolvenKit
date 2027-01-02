@@ -22,6 +22,7 @@
     "WolvenKitProjectSource": "#FF2E88",
     "WolvenKitProjectSourceShadow": "#8F1A4E",
     "WolvenKitProjectResources": "#52F1FF",
-    "WolvenKitProjectResourcesShadow": "#2E7F8C"
+    "WolvenKitProjectResourcesShadow": "#2E7F8C",
+    "ForegroundColor_Grey_Dark": "#A298B4"
   }
 }

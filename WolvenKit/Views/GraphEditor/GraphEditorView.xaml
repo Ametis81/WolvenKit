@@ -33,7 +33,7 @@
                         Width="12"
                         Height="12"
                         Margin="{DynamicResource WolvenKitMarginTiny}"
-                        Foreground="{DynamicResource WolvenKitYellow}"
+                        Foreground="{DynamicResource GraphHighlight}"
                         Opacity="0.7" />
                 </Setter.Value>
             </Setter>
@@ -55,7 +55,7 @@
                     <GeometryDrawing.Pen>
                         <!-- Thin subtle grid lines -->
                         <Pen
-                            Brush="#FF1C1C1C"
+                            Brush="{DynamicResource WolvenKitGraphEditorGridMinor}"
                             Thickness="0.5" />
                     </GeometryDrawing.Pen>
                     <GeometryDrawing.Geometry>
@@ -87,7 +87,7 @@
                 <GeometryDrawing Brush="Transparent">
                     <GeometryDrawing.Pen>
                         <Pen
-                            Brush="#FF222222"
+                            Brush="{DynamicResource WolvenKitGraphEditorGridMajor}"
                             Thickness="1.0" />
                     </GeometryDrawing.Pen>
                     <GeometryDrawing.Geometry>
@@ -104,7 +104,7 @@
             </DrawingBrush.Drawing>
         </DrawingBrush>
     </UserControl.Resources>
-    <Grid Background="{DynamicResource ContentBackground}">
+    <Grid Background="{DynamicResource GraphCanvasBackground}">
         <!-- Major grid layer -->
         <Border
             Background="{DynamicResource EditorGridMajorBrush}"
@@ -148,7 +148,7 @@
                             Orientation="Horizontal">
                             <TextBlock
                                 VerticalAlignment="Center"
-                                Foreground="{DynamicResource WolvenKitGray88}"
+                                Foreground="{DynamicResource GraphNodeId}"
                                 FontSize="13"
                                 FontFamily="Consolas"
                                 Text="{Binding NodeIdText}"
@@ -211,12 +211,14 @@
                         <StackPanel Orientation="Horizontal">
                             <!-- Scene node emoji icons for simple template -->
                             <TextBlock
+                                Foreground="{DynamicResource GraphNodeText}"
                                 Margin="0,0,6,0"
                                 VerticalAlignment="Center"
                                 FontSize="14"
                                 Text="{Binding Title,
                                                Converter={StaticResource NodeIconConverter}}" />
                             <TextBlock
+                                Foreground="{DynamicResource GraphNodeText}"
                                 Margin="0"
                                 VerticalAlignment="Center"
                                 Text="{Binding Title}" />
@@ -233,7 +235,7 @@
                             Orientation="Horizontal">
                             <TextBlock
                                 VerticalAlignment="Center"
-                                Foreground="{DynamicResource WolvenKitGray88}"
+                                Foreground="{DynamicResource GraphNodeId}"
                                 FontSize="15"
                                 FontFamily="Consolas"
                                 Text="{Binding NodeIdText}"
@@ -305,12 +307,14 @@
                                 <StackPanel Orientation="Horizontal">
                                     <!-- Scene node emoji icons -->
                                     <TextBlock
+                                        Foreground="{DynamicResource GraphNodeText}"
                                         Margin="0,0,8,0"
                                         VerticalAlignment="Center"
                                         FontSize="18"
                                         Text="{Binding Title,
                                                        Converter={StaticResource NodeIconConverter}}" />
                                     <TextBlock
+                                        Foreground="{DynamicResource GraphNodeText}"
                                         Margin="0"
                                         VerticalAlignment="Center"
                                         FontSize="21"
@@ -334,12 +338,13 @@
                                                 Orientation="Horizontal">
                                                 <TextBlock
                                                     Margin="{DynamicResource WolvenKitMarginTinyRight}"
-                                                    Foreground="{DynamicResource WolvenKitGray99}"
+                                                    Foreground="{DynamicResource GraphNodeDetail}"
                                                     Text="{Binding Key}"
                                                     TextTrimming="CharacterEllipsis"
                                                     ToolTip="{Binding Key}" />
 
                                                 <TextBlock
+                                                    Foreground="{DynamicResource GraphNodeText}"
                                                     Text="{Binding Value}"
                                                     TextAlignment="Right"
                                                     TextTrimming="CharacterEllipsis"
@@ -409,7 +414,7 @@
                                     <DataTrigger
                                         Binding="{Binding IsSelected}"
                                         Value="True">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitYellow}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource GraphHighlight}" />
                                         <Setter Property="BorderThickness" Value="2" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -433,7 +438,7 @@
                                             -->
                                             <TextBlock
                                                 VerticalAlignment="Center"
-                                                Foreground="{DynamicResource TextFillColorPrimary}"
+                                                Foreground="{DynamicResource GraphNodeText}"
                                                 FontSize="14"
                                                 FontWeight="Normal"
                                                 Text="{Binding Title}" />
@@ -442,7 +447,7 @@
                                             <TextBlock
                                                 Margin="4,0,0,0"
                                                 VerticalAlignment="Center"
-                                                Foreground="{DynamicResource WolvenKitGray77}"
+                                                Foreground="{DynamicResource GraphSocketDetail}"
                                                 FontSize="10"
                                                 FontFamily="Consolas"
                                                 Text="{Binding Subtitle}">
@@ -483,7 +488,7 @@
                                             <!-- Scene nodes only: Show Title as coordinate FIRST -->
                                             <TextBlock
                                                 VerticalAlignment="Center"
-                                                Foreground="{DynamicResource WolvenKitGray77}"
+                                                Foreground="{DynamicResource GraphSocketDetail}"
                                                 FontSize="10"
                                                 FontFamily="Consolas"
                                                 Text="{Binding Title}">
@@ -510,7 +515,7 @@
                                             <TextBlock
                                                 Margin="4,0,0,0"
                                                 VerticalAlignment="Center"
-                                                Foreground="{DynamicResource TextFillColorPrimary}"
+                                                Foreground="{DynamicResource GraphNodeText}"
                                                 FontSize="14"
                                                 FontWeight="Normal"
                                                 Text="{Binding Subtitle}">
@@ -536,7 +541,7 @@
                                             <!-- Quest nodes: Show Title only (socket name) -->
                                             <TextBlock
                                                 VerticalAlignment="Center"
-                                                Foreground="{DynamicResource TextFillColorPrimary}"
+                                                Foreground="{DynamicResource GraphNodeText}"
                                                 FontSize="14"
                                                 FontWeight="Normal"
                                                 Text="{Binding Title}">
@@ -666,15 +671,15 @@
                         <nodify:Connection.Style>
                             <Style TargetType="{x:Type nodify:BaseConnection}">
                                 <Setter Property="Cursor" Value="Hand" />
-                                <Setter Property="Stroke" Value="{DynamicResource WolvenKitGray7F}" />
+                                <Setter Property="Stroke" Value="{DynamicResource GraphWire}" />
                                 <Setter Property="StrokeThickness" Value="2.5" />
 
                                 <Style.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Stroke" Value="{DynamicResource WolvenKitYellow}" />
+                                        <Setter Property="Stroke" Value="{DynamicResource GraphHighlight}" />
                                     </Trigger>
                                     <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Stroke" Value="{DynamicResource WolvenKitGreen}" />
+                                        <Setter Property="Stroke" Value="{DynamicResource GraphSelection}" />
                                     </Trigger>
 
                                     <!--
@@ -717,7 +722,7 @@
                     <Setter Property="Panel.ZIndex" Value="{Binding ZIndex, FallbackValue=0}" />
                     <Style.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitYellow}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource GraphHighlight}" />
                             <Setter Property="BorderThickness" Value="2" />
                         </Trigger>
                     </Style.Triggers>

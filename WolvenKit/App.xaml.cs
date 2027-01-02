@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -89,9 +88,10 @@ namespace WolvenKit
             try
             {
                 _loggerService.Info("Registering themes...");
-                var themeSettings = BuildTheme();
+                var themeSettings = BuildTheme(_themeService.Current);
                 SfSkinManager.RegisterThemeSettings("MaterialDark", themeSettings);
                 SfSkinManager.ApplyStylesOnApplication = true;
+                RefreshMaterialAccent(themeSettings);
                 _loggerService.Info("Themes registered successfully.");
             }
             catch (WolvenKitException ex)
@@ -115,6 +115,7 @@ namespace WolvenKit
 
             // main app viewmodel
             _loggerService.Debug("Initializing Shell");
+            WolvenKit.Helpers.LiveGridParts.Register();
             Initializations.InitializeShell(_settingsManager);
 
             RedImage.LoggerService = _loggerService;
@@ -129,6 +130,8 @@ namespace WolvenKit
                 .Skip(1)
                 .Subscribe(_ => OnUiScaleChanged());
 
+            // Preview and revert apply resources without changing the persisted theme.
+            _themeService.ResourcesApplied += OnPaletteApplied;
             _themeService.CurrentThemeChanging += (_, _) => OnThemeChanging();
             _themeService.CurrentThemeChanged += (_, _) => OnThemeChanged();
 
@@ -261,11 +264,8 @@ namespace WolvenKit
             Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
         }
 
-        private IThemeSetting BuildTheme()
+        private MaterialDarkThemeSettings BuildTheme(ThemeDto theme)
         {
-            var theme = _themeService.Current;
-            // text on Syncfusion's primary (accent) color; stays Syncfusion's default unless the theme sets one
-            // or the accent is too light for white text
             var accentForeground = _themeService.ResolveReadableAccentForeground(theme);
 
             var settings = new MaterialDarkThemeSettings
@@ -280,12 +280,37 @@ namespace WolvenKit
                 FontFamily = new FontFamily("Segoe UI")
             };
 
-            if (accentForeground is { } foreground)
+            settings.PrimaryForeground = new SolidColorBrush(accentForeground ?? Colors.White);
+            return settings;
+        }
+
+        // MaterialDark templates use typed dynamic keys in addition to the string
+        // palette. Let the installed skin compute its own shades and opacity steps.
+        private void RefreshMaterialAccent(MaterialDarkThemeSettings palette)
+        {
+            static ThemeKey Key(string name) => new() { Theme = typeof(MaterialDarkSkinHelper), Key = name };
+
+            void Publish(string name, Brush brush, bool publishColor = false)
             {
-                settings.PrimaryForeground = new SolidColorBrush(foreground);
+                Resources[Key(name)] = brush;
+                if (publishColor && brush is SolidColorBrush solid)
+                    Resources[Key(name + ".Color")] = solid.Color;
             }
 
-            return settings;
+            Publish(nameof(palette.PrimaryBackground), palette.PrimaryBackground, publishColor: true);
+            Publish(nameof(palette.PrimaryBackgroundOpacity), palette.PrimaryBackgroundOpacity);
+            Publish(nameof(palette.PrimaryBackgroundOpacity2), palette.PrimaryBackgroundOpacity2, publishColor: true);
+            Publish(nameof(palette.PrimaryBackgroundOpacity3), palette.PrimaryBackgroundOpacity3);
+            Publish(nameof(palette.PrimaryColorForeground), palette.PrimaryColorForeground);
+            Publish(nameof(palette.PrimaryDarkest), palette.PrimaryDarkest);
+            Publish(nameof(palette.PrimaryDarken), palette.PrimaryDarken, publishColor: true);
+            Publish(nameof(palette.PrimaryDark), palette.PrimaryDark, publishColor: true);
+            Publish(nameof(palette.PrimaryLight), palette.PrimaryLight);
+            Publish(nameof(palette.PrimaryLighten), palette.PrimaryLighten);
+            Publish(nameof(palette.PrimaryLightest), palette.PrimaryLightest, publishColor: true);
+            Publish(nameof(palette.PrimaryForeground), palette.PrimaryForeground, publishColor: true);
+            if (palette.PrimaryForeground is SolidColorBrush foreground)
+                Publish("PrimaryForegroundDisabled", new SolidColorBrush(foreground.Color) { Opacity = 137d / 255 });
         }
 
         // NOTE: used for debug environment
@@ -296,15 +321,17 @@ namespace WolvenKit
             var theme = SfSkinManager.GetTheme(window);
 
             theme.ThemeName = "";
-            var themeSettings = BuildTheme();
+            var themeSettings = BuildTheme(_themeService.Current);
 
             SfSkinManager.RegisterThemeSettings("MaterialDark", themeSettings);
             SfSkinManager.ApplyStylesOnApplication = true;
             SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
+            RefreshMaterialAccent(themeSettings);
             _themeService.EnsureResourcesOnTop();
             window.InvalidateVisual();
             window.UpdateLayout();
-            window.Visibility = Visibility.Collapsed;
+            // Keep the root participating in layout during the hidden UpdateLayout pass.
+            window.Visibility = Visibility.Hidden;
 
             Task.Delay(1000).ContinueWith(_ =>
             {
@@ -333,12 +360,7 @@ namespace WolvenKit
             });
         }
 
-        /// <summary>Switching takes a few seconds (Syncfusion rebuilds its styles): tell the user before the UI freezes.</summary>
-        /// <summary>From the theme change request until the UI is idle again with the new theme.</summary>
-        private static readonly System.Diagnostics.Stopwatch s_themeSwitchWatch = new();
-
-        /// <summary>How long the main window stays hidden while it rebuilds its visuals.</summary>
-        private static readonly TimeSpan s_showAfterHideDelay = TimeSpan.FromMilliseconds(200);
+        private static readonly Stopwatch s_themeSwitchWatch = new();
 
         private void OnThemeChanging()
         {
@@ -364,15 +386,25 @@ namespace WolvenKit
             }
         }
 
-        private void OnThemeChanged()
+        private void OnPaletteApplied(ThemeDto theme)
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                // node brushes are cached per resource key
+                RefreshMaterialAccent(BuildTheme(theme));
+            }
+            catch (Exception ex)
+            {
+                _loggerService.Error($"Could not update Syncfusion colors for {theme.Name}: {ex.Message}");
+                _loggerService.Debug(ex.ToString());
+            }
+
+            try
+            {
+                // ThemeService has already patched the palette. Reinstalling MaterialDark
+                // removes application styles while WPF is recycling item containers.
                 WolvenKit.App.ViewModels.GraphEditor.Nodes.GraphNodeStyling.ClearBrushCache();
-                ApplyThemeLive();
                 Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
+                QueuePropertyGridRefresh();
             }
             catch (Exception ex)
             {
@@ -383,184 +415,32 @@ namespace WolvenKit
                     "Theme",
                     WMessageBoxButtons.Ok);
             }
-            finally
-            {
-                if (Locator.Current.GetService<IProgressService<double>>() is { } progress)
-                {
-                    progress.IsIndeterminate = false;
-                    progress.Status = EStatus.Ready;
-                }
-                _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {watch.ElapsedMilliseconds} ms.");
-            }
         }
 
-        /// <summary>
-        /// Applies the current theme without restart. The theme service has already written the colors into the
-        /// resource dictionaries (WolvenKit's XAML follows via DynamicResource). Syncfusion control styles resolve
-        /// their brushes with StaticResource, so the SfSkinManager theme is re-applied to rebuild them; this also
-        /// registers the new accent. Same sequence as <see cref="UpdateTheme"/>, which is known to work.
-        /// </summary>
-        private void ApplyThemeLive()
+        private void OnThemeChanged()
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var window = Current.MainWindow;
-            if (window is null)
+            if (Locator.Current.GetService<IProgressService<double>>() is { } progress)
             {
-                return;
+                progress.IsIndeterminate = false;
+                progress.Status = EStatus.Ready;
             }
+            _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {s_themeSwitchWatch.ElapsedMilliseconds} ms.");
+        }
 
-            // Re-skinning the DockingManager puts the panels back where the XAML defines them; keep the user's layout.
-            string dockState = null;
-            try
+        private bool _gridRefreshQueued;
+
+        private void QueuePropertyGridRefresh()
+        {
+            if (_gridRefreshQueued) return;
+            _gridRefreshQueued = true;
+            Dispatcher.InvokeAsync(() =>
             {
-                dockState = Views.Shell.DockingAdapter.G_Dock?.CaptureDockState();
-            }
-            catch (Exception ex)
-            {
-                _loggerService?.Warning($"Themes: could not save the layout before re-applying the skin: {ex.Message}");
-            }
-
-            // RegisterThemeSettings writes into Syncfusion dictionaries it sealed earlier (Common.xaml, Brushes.xaml)
-            using (_themeService.BeginSkinUpdate())
-            {
-                Reapply();
-            }
-            var skinMs = watch.ElapsedMilliseconds;
-
-            _themeService.Refresh();
-            _loggerService?.Debug($"Themes: Syncfusion skin re-applied in {skinMs} ms, new dictionaries patched in {watch.ElapsedMilliseconds - skinMs} ms.");
-
-            // Hiding and showing the window makes it rebuild its visuals with the new styles (as in UpdateTheme).
-            // Both the layout pass before hiding and a short delay are needed: without them the window shows a
-            // solid color instead of its content.
-            window.InvalidateVisual();
-            TryUpdateLayout(window, "before hiding the window");
-            window.Visibility = Visibility.Collapsed;
-
-            var showTimer = new System.Windows.Threading.DispatcherTimer { Interval = s_showAfterHideDelay };
-            showTimer.Tick += (_, _) =>
-            {
-                showTimer.Stop();
-
-                try
-                {
-                    // Syncfusion may have merged new dictionaries while re-applying; patch them before showing
-                    _themeService.Refresh();
-                }
-                catch (Exception ex)
-                {
-                    _loggerService?.Error($"Themes: could not patch the dictionaries loaded while switching: {ex.Message}");
-                }
-                finally
-                {
-                    // Always shown again: an exception above used to leave WolvenKit running without its window.
-                    try
-                    {
-                        window.InvalidateVisual();
-                        TryUpdateLayout(window, "before showing the window");
-                    }
-                    finally
-                    {
-                        window.Visibility = Visibility.Visible;
-                        window.InvalidateMeasure();
-                        window.InvalidateVisual();
-                    }
-                }
-
-                // Property grids keep the colors they were templated with (e.g. the Export/Import tool settings)
-                window.Dispatcher.BeginInvoke(
-                    () => WolvenKit.Helpers.SyncfusionFreshStyles.RefreshPropertyGrids(_loggerService),
-                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-
-                if (dockState is not null)
-                {
-                    window.Dispatcher.BeginInvoke(
-                        () => Views.Shell.DockingAdapter.G_Dock?.RestoreDockState(dockState),
-                        System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                }
-
-                window.Dispatcher.BeginInvoke(
-                    () => _loggerService?.Debug($"Themes: switch done in {s_themeSwitchWatch.ElapsedMilliseconds} ms (until the UI is idle)."),
-                    System.Windows.Threading.DispatcherPriority.ContextIdle);
-            };
-            showTimer.Start();
-
-            // With a file open, a list in a docked panel can throw while it is re-measured with the re-applied
-            // skin (NullReferenceException in VirtualizingStackPanel.InsertContainer, inside WPF). The window is
-            // hidden and shown again right after, which measures it anew, so the switch goes on instead of
-            // stopping half-done.
-            void TryUpdateLayout(Window window, string step)
-            {
-                try
-                {
-                    window.UpdateLayout();
-                }
-                catch (NullReferenceException ex) when (ex.StackTrace?.Contains("VirtualizingStackPanel") == true)
-                {
-                    _loggerService?.Debug($"Themes: a list could not be measured {step}, it is measured again later.");
-                }
-            }
-
-            void Reapply()
-            {
-                // other windows themed by SfSkinManager (floating panels, open tool windows, dialogs)
-                var others = Current.Windows.OfType<Window>()
-                    .Where(w => !ReferenceEquals(w, window) && SfSkinManager.GetTheme(w) is not null)
-                    .ToList();
-
-                // NOTE: trick SfSkinManager to unregister current ThemeSettings (must happen before registering).
-                foreach (var w in others.Prepend(window))
-                {
-                    if (SfSkinManager.GetTheme(w) is { } theme)
-                    {
-                        theme.ThemeName = "";
-                    }
-                }
-                SfSkinManager.RegisterThemeSettings("MaterialDark", BuildTheme());
-                SfSkinManager.ApplyStylesOnApplication = true;
-                SfSkinManager.SetTheme(window, new Theme("MaterialDark"));
-                foreach (var other in others)
-                {
-                    SfSkinManager.SetTheme(other, new Theme("MaterialDark"));
-                    other.InvalidateVisual();
-                }
-
-                // Popups have their own visual tree outside of any Window (auto-hidden docking panels sliding in,
-                // context menus, dropdowns). Re-skin the ones that contain Syncfusion controls.
-                foreach (var source in PresentationSource.CurrentSources.OfType<PresentationSource>().ToList())
-                {
-                    if (source.RootVisual is FrameworkElement root and not Window && ContainsSyncfusion(root, 6))
-                    {
-                        if (SfSkinManager.GetTheme(root) is { } popupTheme)
-                        {
-                            popupTheme.ThemeName = "";
-                        }
-                        SfSkinManager.SetTheme(root, new Theme("MaterialDark"));
-                        root.InvalidateVisual();
-                    }
-                }
-            }
-
-            static bool ContainsSyncfusion(DependencyObject element, int depth)
-            {
-                if (element.GetType().Namespace?.StartsWith("Syncfusion", StringComparison.Ordinal) == true)
-                {
-                    return true;
-                }
-                if (depth == 0)
-                {
-                    return false;
-                }
-                var count = VisualTreeHelper.GetChildrenCount(element);
-                for (var i = 0; i < count; i++)
-                {
-                    if (ContainsSyncfusion(VisualTreeHelper.GetChild(element, i), depth - 1))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            }
+                _gridRefreshQueued = false;
+                // Property grids resolve static brushes when their styles are created.
+                var start = Stopwatch.GetTimestamp();
+                WolvenKit.Helpers.SyncfusionFreshStyles.RefreshPropertyGrids(_loggerService);
+                _loggerService.Debug($"Themes: property grids refreshed in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F1} ms.");
+            }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
         //https://stackoverflow.com/a/46804709/16407587

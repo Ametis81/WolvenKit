@@ -19,6 +19,8 @@
     "BackgroundColor_Frame_Active": "#2A2A2A",
     "BackgroundColor_Frame_Background": "#181818",
     "WolvenKitRedColor": "#B71C34",
-    "WolvenKitRedShadowColor": "#7A1222"
+    "WolvenKitRedShadowColor": "#7A1222",
+    "WolvenKitLogError": "#FA5368",
+    "ForegroundColor_Grey_Dark": "#9E9E9E"
   }
 }

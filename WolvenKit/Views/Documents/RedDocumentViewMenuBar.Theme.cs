@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Splat;
 using WolvenKit.App.Services.Themes;
@@ -19,10 +21,20 @@ namespace WolvenKit.Views.Documents;
 public partial class RedDocumentViewMenuBar : IThemeAware
 {
     // a second theme change rebases the copies of the first one again, from the XAML styles
-    private readonly Dictionary<Style, Style> _originals = new();
-    private readonly HashSet<Style> _rebased = new();
+    private readonly ConditionalWeakTable<Style, Style> _originals = new();
 
-    private void RegisterForThemeChanges() => Locator.Current.GetService<IThemeService>()?.Register(this);
+    private void RegisterForThemeChanges()
+    {
+        Locator.Current.GetService<IThemeService>()?.Register(this);
+        // A document opened after a switch can still inherit the startup menu template.
+        Loaded += OnFirstLoad;
+    }
+
+    private void OnFirstLoad(object sender, RoutedEventArgs e)
+    {
+        Loaded -= OnFirstLoad;
+        RebaseMenuStyles();
+    }
 
     // after the skin was re-applied, which runs on the same theme switch
     void IThemeAware.OnThemeChanged() => Dispatcher.BeginInvoke(RebaseMenuStyles, DispatcherPriority.ApplicationIdle);
@@ -38,7 +50,8 @@ public partial class RedDocumentViewMenuBar : IThemeAware
             return;
         }
 
-        // the theme's MenuItem style, as the re-applied skin put it into the resources
+        // Resolve the popup and hover brushes against the currently applied palette.
+        WolvenKit.Helpers.SyncfusionFreshStyles.RefreshControlStyles(MenuBar, "Menu", typeof(MenuItem));
         if (MenuBar.TryFindResource(typeof(MenuItem)) is not Style themeStyle)
         {
             logger?.Debug("Themes: no MenuItem style found, editor menu bar not rebased.");
@@ -52,12 +65,18 @@ public partial class RedDocumentViewMenuBar : IThemeAware
         var count = 0;
         foreach (var item in MenuItems(MenuBar.Items))
         {
-            if (item.Style is { } style && (_rebased.Contains(style) || BuiltOnOwnStyle(style, ownStyles)))
+            // Some scene commands specify literal white, bypassing IconBox's inherited menu color.
+            if (item.Icon is WolvenKit.Views.Templates.IconBox icon &&
+                icon.ReadLocalValue(Control.ForegroundProperty) is SolidColorBrush brush && brush.Color == Colors.White)
+            {
+                icon.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
+            }
+
+            if (item.Style is { } style && (_originals.TryGetValue(style, out _) || BuiltOnOwnStyle(style, ownStyles)))
             {
                 var original = _originals.TryGetValue(style, out var o) ? o : style;
                 var copy = Rebase(original, themeStyle, ownStyles, copies);
-                _originals[copy] = original;
-                _rebased.Add(copy);
+                _originals.AddOrUpdate(copy, original);
                 item.Style = copy;
                 count++;
             }

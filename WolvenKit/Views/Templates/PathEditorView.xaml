@@ -28,7 +28,8 @@
             Margin="{DynamicResource WolvenKitMarginTinyTop}"
             Padding="0"
             VerticalAlignment="Bottom"
-            Style="{StaticResource WPFButtonStyle}"
+            Style="{StaticResource WKButtonStyle}"
+            Foreground="{DynamicResource ContentForeground}"
             Click="ButtonBase_OnClick">
             <templates:IconBox
                 IconPack="Codicons"

@@ -2019,6 +2019,9 @@
     <syncfusion:SfTreeView
         x:Name="TreeView"
         Margin="-1"
+        Foreground="{DynamicResource ContentForeground}"
+        BorderBrush="{DynamicResource BorderAlt}"
+        LineStroke="{DynamicResource BorderAlt}"
         Background="{DynamicResource ContentBackground}"
         BorderThickness="0"
         Visibility="Visible"
@@ -2041,8 +2044,8 @@
                                 Path=SelectedItems,
                                 Mode=TwoWay}"
         SelectionChanged="OnSelectionChanged"
-        SelectionBackgroundColor="{DynamicResource BackgroundColor_Control}"
-        SelectionForegroundColor="White"
+        SelectionBackgroundColor="{DynamicResource WolvenKitListSelection}"
+        SelectionForegroundColor="{DynamicResource ContentForeground}"
         FocusBorderColor="{DynamicResource WolvenKitRedShadow}"
         FocusBorderThickness="1"
         MouseDoubleClick="OnDoubleClick"
