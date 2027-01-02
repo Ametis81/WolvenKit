@@ -924,6 +924,13 @@
       "description": "Text of the main action buttons, e.g. Generate Materials in the mesh preview"
     },
     {
+      "key": "WolvenKitLogError",
+      "group": "Palette",
+      "displayName": "Log Error",
+      "kind": "Brush",
+      "description": "Error messages in the log. Follows the red palette color when set."
+    },
+    {
       "key": "WolvenKitLogText",
       "group": "Palette",
       "displayName": "Log Text",

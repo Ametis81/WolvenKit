@@ -326,7 +326,7 @@
                                     <Setter Property="Foreground" Value="{DynamicResource WolvenKitLogText}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Level}" Value="{x:Static core:Logtype.Error}">
-                                            <Setter Property="Foreground" Value="{DynamicResource WolvenKitRed}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource WolvenKitLogError}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Level}" Value="{x:Static core:Logtype.Warning}">
                                             <Setter Property="Foreground" Value="{DynamicResource WolvenKitYellow}" />

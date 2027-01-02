@@ -67,6 +67,7 @@
   "BackgroundColor_Button_Inactive": "Background of inactive buttons",
   "BackgroundColor_Button_Active": "Background of active buttons in WolvenKit dialogs",
   "WolvenKitRedPaleColor": "Validation error text",
+  "WolvenKitLogError": "Error messages in the log. Follows the red palette color when set.",
   "WolvenKitRedColor": "Delete / stop / remove icons, errors, hovered tabs in graph editors",
   "WolvenKitGreenColor": "Play / run / add icons, success messages, connections in quest and scene graphs",
   "WolvenKitGreenShadowColor": "Darker green (not used by WolvenKit views at the moment)",

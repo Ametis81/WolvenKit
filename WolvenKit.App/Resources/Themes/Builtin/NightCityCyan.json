@@ -21,6 +21,9 @@
     "BackgroundColor_Button_Active": "#1E2D36",
     "WolvenKitProjectSource": "#FF2E88",
     "WolvenKitProjectSourceShadow": "#8F1A4E",
-    "WolvenKitProjectResources": "#B98CFF"
+    "WolvenKitProjectResources": "#B98CFF",
+    "WolvenKitAccentShadowForeground": "#000000",
+    "WolvenKitListSelection": "#2D404C",
+    "ForegroundColor_Grey_Dark": "#A6ACB0"
   }
 }

@@ -600,6 +600,7 @@ public sealed partial class ThemeService
         ("WolvenKitButtonBorder", "WolvenKitControlBorder", c => c),
         ("WolvenKitButtonBackground", "ContentBackgroundAlt3", c => c),
         ("WolvenKitListSelection", "ContentBackgroundAlt5", c => c),
+        ("WolvenKitLogError", "WolvenKitRedColor", c => c),
         ("WolvenKitActionText", "WolvenKitYellowColor", c => c),
         ("WolvenKitFolderColor", "WolvenKitTanColor", c => c),
         ("WolvenKitProjectIconYellow", "WolvenKitYellowColor", c => c),
