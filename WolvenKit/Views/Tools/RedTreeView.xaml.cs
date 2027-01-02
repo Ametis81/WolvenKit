@@ -142,6 +142,12 @@ namespace WolvenKit.Views.Tools
 
             TreeView.ApplyTemplate();
             TreeView.Loaded += (_, _) => RefreshTreeSurface();
+            // Cached document tabs can become visible again without another Loaded.
+            TreeView.IsVisibleChanged += (_, args) =>
+            {
+                if (args.NewValue is true && TreeView.IsLoaded)
+                    WolvenKit.Helpers.LiveGridParts.QueueRefresh(this);
+            };
             Locator.Current.GetService<WolvenKit.App.Services.Themes.IThemeService>()?.Register(this);
 
             Loaded += RedTreeView_Loaded;

@@ -122,6 +122,11 @@ internal static class LiveGridParts
 
     private static void RefreshParts(DependencyObject node, bool filter, ref int bars, ref int boxes, bool scrollOnly)
     {
+        // Tab activation may recreate the row template after the item's Loaded event.
+        // Revisit realized rows in the same deferred pass as their scrollbars.
+        if (scrollOnly && node is TreeItem item && HasParent<RedTreeView>(item))
+            RedTreeView.LiveTreeItem(item);
+
         if (scrollOnly && node is not ScrollBar)
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)

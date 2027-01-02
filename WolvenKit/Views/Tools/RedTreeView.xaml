@@ -2044,7 +2044,7 @@
                                 Path=SelectedItems,
                                 Mode=TwoWay}"
         SelectionChanged="OnSelectionChanged"
-        SelectionBackgroundColor="{DynamicResource BackgroundColor_Control}"
+        SelectionBackgroundColor="{DynamicResource WolvenKitListSelection}"
         SelectionForegroundColor="{DynamicResource ContentForeground}"
         FocusBorderColor="{DynamicResource WolvenKitRedShadow}"
         FocusBorderThickness="1"

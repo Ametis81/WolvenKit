@@ -244,11 +244,13 @@
                         <StackPanel Orientation="Horizontal">
                             <iconPacks:PackIconMaterial
                                 Kind="{Binding Icon}"
+                                Foreground="{Binding Foreground, ElementName=TabCaption}"
                                 Width="{DynamicResource WolvenKitIconTiny}"
                                 Height="{DynamicResource WolvenKitIconTiny}"
                                 Margin="{DynamicResource WolvenKitMarginSmallRight}"
                                 VerticalAlignment="Center" />
                             <TextBlock
+                                x:Name="TabCaption"
                                 VerticalAlignment="Center"
                                 Text="{Binding Header}" />
                         </StackPanel>

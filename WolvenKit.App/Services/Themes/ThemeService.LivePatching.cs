@@ -1153,8 +1153,8 @@ public sealed partial class ThemeService
     private static readonly HashSet<string> s_compositeKeys = new(StringComparer.Ordinal)
     {
         "WolvenKitDocumentAreaBrush",
-        "EditorGridBrush",       // GraphEditorView: minor grid lines
-        "EditorGridMajorBrush",  // GraphEditorView: major grid lines
+        // Graph pens already use DynamicResource for their minor and major strokes.
+        // Recoloring a snapshot here would remap them against the window surface.
     };
 
     /// <summary>
