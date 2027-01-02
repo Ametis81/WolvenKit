@@ -42,6 +42,9 @@ namespace WolvenKit.Views.Shell
 
             ViewModel = viewModel ?? Locator.Current.GetService<AppViewModel>();
             DataContext = ViewModel;
+#if DEBUG
+            PreviewKeyDown += OnThemeProbeKey;
+#endif
 
             this.WhenActivated(disposables =>
             {
