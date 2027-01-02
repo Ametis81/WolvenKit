@@ -335,41 +335,51 @@
                         x:Name="AppearancesTextBox"
                         Grid.Row="15"
                         Grid.Column="1"
-                        Padding="{DynamicResource WolvenKitMarginTinyVertical}"
-                        VerticalContentAlignment="Top"
-                        Background="{DynamicResource ContentBackgroundAlt2}"
+                        Grid.ColumnSpan="2"
+                        MinHeight="28"
+                        Padding="7,3"
+                        VerticalContentAlignment="Center"
+                        Background="{DynamicResource ContentBackground}"
                         BorderBrush="{DynamicResource BorderAlt}"
                         BorderThickness="1"
-                        FontSize="{DynamicResource WolvenKitFontSubTitle}"
+                        Foreground="{DynamicResource ContentForeground}"
+                        CaretBrush="{DynamicResource ContentForeground}"
                         helpers:TextBoxBehavior.TripleClickSelectAll="True"
                         TextWrapping="Wrap"
                         KeyboardNavigation.TabIndex="-1"
                         Watermark="black, white, red"
                         ConvertNewlineToComma="True"
-                        WatermarkTemplate="{StaticResource PlaceholderTemplate}"
-                        Foreground="{DynamicResource ContentForeground}"
                         LostFocus="Appearances_FocusLost">
-                        <controls:TextboxExtWithPasteHandler.Style>
-                            <Style TargetType="controls:TextboxExtWithPasteHandler"
-                                   BasedOn="{StaticResource {x:Type syncfusion:SfTextBoxExt}}">
-                                <Style.Triggers>
-                                    <Trigger Property="IsEnabled" Value="False">
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="controls:TextboxExtWithPasteHandler">
-                                                    <Border Background="{DynamicResource ContentBackgroundAlt3}"
-                                                            BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1"
-                                                            Padding="{TemplateBinding Padding}" MinHeight="26">
-                                                        <TextBlock Text="{TemplateBinding Text}" TextWrapping="Wrap"
-                                                                   Foreground="{DynamicResource ContentForeground}" Opacity="0.75" />
-                                                    </Border>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
+                        <controls:TextboxExtWithPasteHandler.Template>
+                            <ControlTemplate TargetType="controls:TextboxExtWithPasteHandler">
+                                <Border x:Name="Frame" CornerRadius="4" BorderThickness="{TemplateBinding BorderThickness}"
+                                        Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                                    <Grid>
+                                        <ScrollViewer x:Name="PART_ContentHost" />
+                                        <TextBlock x:Name="Hint" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                                   Text="{TemplateBinding Watermark}" IsHitTestVisible="False" Visibility="Collapsed"
+                                                   Foreground="{DynamicResource WolvenKitPlaceholderForeground}" />
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
                                     </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </controls:TextboxExtWithPasteHandler.Style>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+                                        <Setter TargetName="PART_ContentHost" Property="Opacity" Value="0.75" />
+                                        <Setter TargetName="Hint" Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </controls:TextboxExtWithPasteHandler.Template>
                     </controls:TextboxExtWithPasteHandler>
 
                     <TextBlock
