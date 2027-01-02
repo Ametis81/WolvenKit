@@ -26,6 +26,11 @@
             <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
             <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
         </Style>
+        <!-- Keep the inner viewport transparent even when the skin was loaded under another theme. -->
+        <Style x:Key="PoseTextHost" TargetType="ScrollViewer">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
         <Style x:Key="PoseInput" TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
             <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
@@ -39,7 +44,7 @@
                     <ControlTemplate TargetType="TextBox">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                 CornerRadius="4" BorderThickness="1">
-                            <ScrollViewer x:Name="PART_ContentHost" />
+                            <ScrollViewer x:Name="PART_ContentHost" Style="{StaticResource PoseTextHost}" />
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
@@ -50,7 +55,7 @@
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
-                    <Setter Property="Opacity" Value="0.75" />
+                    <Setter Property="Foreground" Value="{DynamicResource WolvenKitDisabledForeground}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -89,7 +94,7 @@
                                 <TextBox.Template>
                                     <ControlTemplate TargetType="TextBox">
                                         <Border Background="Transparent">
-                                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                                            <ScrollViewer x:Name="PART_ContentHost" Style="{StaticResource PoseTextHost}" VerticalAlignment="Center" />
                                         </Border>
                                     </ControlTemplate>
                                 </TextBox.Template>
@@ -100,7 +105,7 @@
                                         MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="2"
                                         Background="{DynamicResource ContentBackgroundAlt2}"
                                         BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1">
-                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                    <ScrollViewer Background="Transparent" CanContentScroll="True" VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled">
                                         <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
                                     </ScrollViewer>
@@ -162,6 +167,29 @@
                 <TextBox x:Name="Filter" TextChanged="FilterChanged" ToolTip="Filter .anims files by path" />
             </DockPanel>
             <ListBox x:Name="Files" SelectionChanged="SelectSet" Height="88" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border Background="{TemplateBinding Background}" Padding="4,2" MinHeight="22">
+                                        <ContentPresenter VerticalAlignment="Center" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource WolvenKitListSelection}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal">
