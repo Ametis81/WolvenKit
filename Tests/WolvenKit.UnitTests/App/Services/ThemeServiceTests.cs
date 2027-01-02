@@ -793,6 +793,33 @@ public class ThemeServiceTests
     }
 
     [Fact]
+    public void EditorContrast_FollowsBaseAndCompositesTranslucentTextWithoutChangingTheDraft()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.White);
+        f.Service.SetDefaultColor("ContentForeground", Colors.Black);
+        f.SaveNew("Paper", null, ("ContentBackground", "#FFFFFF"), ("ContentForeground", "#000000"));
+        f.SaveNew("Ink", null, ("ContentBackground", "#000000"), ("ContentForeground", "#FFFFFF"));
+        var editor = new ThemeEditorViewModel(f.Service, f.SaveNew("Draft", "Paper"));
+        ThemeEditorViewModel.ContrastCheck MainText() =>
+            editor.ContrastChecks.Single(c => c.Keys == "ContentForeground / ContentBackground");
+
+        Assert.Equal(21.0, MainText().Ratio, 2);
+        editor.BasedOn = "Ink";
+        Assert.Equal(Colors.Black, MainText().Surface);
+        var text = editor.Entries.Single(e => e.Key == "ContentForeground");
+        text.Color = Color.FromArgb(64, 255, 255, 255);
+        Assert.Equal(Color.FromRgb(64, 64, 64), MainText().TextColor);
+        Assert.True(MainText().IsLow);
+        Assert.True(editor.ContrastChecks.First().IsLow);
+        Assert.NotNull(editor.ContrastWarning);
+        Assert.Equal(text.Color, ThemeService.TryParseColor(editor.BuildDefinition().Colors[text.Key]));
+        text.ResetCommand.Execute(null);
+        Assert.False(MainText().IsLow);
+        Assert.DoesNotContain(text.Key, editor.BuildDefinition().Colors.Keys);
+    }
+
+    [Fact]
     public void ContrastRatio_FollowsWcag()
     {
         Assert.Equal(21.0, ThemeEditorViewModel.ContrastRatio(Colors.Black, Colors.White), 1);

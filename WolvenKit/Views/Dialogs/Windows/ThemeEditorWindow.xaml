@@ -479,6 +479,39 @@
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
+                        <TabItem Header="Contrast">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="10" TextElement.Foreground="{DynamicResource ContentForeground}">
+                                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Text="Low contrast appears first. Aim for 4.5:1 for text and 3:1 on the accent. These checks do not block saving." />
+                                    <ItemsControl ItemsSource="{Binding ContrastChecks}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource BorderAlt}" BorderThickness="0,0,0,1" Padding="0,6">
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <Border DockPanel.Dock="Left" Width="42" Padding="3">
+                                                                <Border.Background>
+                                                                    <SolidColorBrush Color="{Binding Surface}" />
+                                                                </Border.Background>
+                                                                <TextBlock HorizontalAlignment="Center" Text="Aa">
+                                                                    <TextBlock.Foreground>
+                                                                        <SolidColorBrush Color="{Binding TextColor}" />
+                                                                    </TextBlock.Foreground>
+                                                                </TextBlock>
+                                                            </Border>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Result}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap" />
+                                                        </DockPanel>
+                                                        <TextBlock Margin="0,4,0,0" Text="{Binding Keys}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
                     </TabControl>
                 </DockPanel>
             </Border>

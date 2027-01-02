@@ -306,49 +306,57 @@ public partial class ThemeEditorViewModel : ObservableObject
         ("text on controls", "ForegroundColor", "BackgroundColor_Control", 4.5),
         ("text on hovered tabs", "WolvenKitAccentShadowForeground", "WolvenKitAccentShadow", 4.5),
         ("active panel title", "WolvenKitPanelHeaderSelectedForeground", "WolvenKitPanelHeaderSelected", 4.5),
+        ("unchanged property", "ForegroundColor_Grey_Dark", "ContentBackground", 4.5),
+        ("selected property", "ForegroundColor_Grey_Dark", "WolvenKitListSelection", 4.5),
+        ("type name", "WolvenKitTanColor", "ContentBackground", 4.5),
+        ("selected type name", "WolvenKitTanColor", "WolvenKitListSelection", 4.5),
+        ("log message", "WolvenKitLogText", "WolvenKitPanelLogBackground", 4.5),
+        ("log debug", "WolvenKitPurpleColor", "WolvenKitPanelLogBackground", 4.5),
+        ("log warning", "WolvenKitYellowColor", "WolvenKitPanelLogBackground", 4.5),
+        ("log error", "WolvenKitRedColor", "WolvenKitPanelLogBackground", 4.5),
+        ("log success", "WolvenKitGreenColor", "WolvenKitPanelLogBackground", 4.5),
+        ("text on accent", "WolvenKitAccentForeground", "WolvenKitAccent", 3),
     ];
+
+    public sealed record ContrastCheck(string Label, string Keys, Color TextColor, Color Surface, double Ratio, double Minimum)
+    {
+        public bool IsLow => Ratio < Minimum;
+        public string Result => $"{(IsLow ? "Low" : "OK")}  {Ratio:0.00}:1";
+    }
+
+    [ObservableProperty]
+    private IReadOnlyList<ContrastCheck> _contrastChecks = [];
 
     private void UpdateContrastWarning()
     {
         var colors = Entries.ToDictionary(e => e.Key, e => e.Color, StringComparer.Ordinal);
-        var problems = new List<string>();
-
+        colors["WolvenKitAccent"] = Accent;
+        colors["WolvenKitAccentForeground"] = AccentForeground;
+        var canvas = colors.GetValueOrDefault("ContentBackground", Colors.Black);
+        var checks = new List<ContrastCheck>();
         foreach (var (label, foreground, background, minimum) in s_contrastPairs)
         {
-            if (colors.TryGetValue(foreground, out var fg) && colors.TryGetValue(background, out var bg)
-                && ContrastRatio(fg, bg) is var ratio && ratio < minimum)
-            {
-                problems.Add($"{label} {ratio:0.0}:1");
-            }
+            if (!colors.TryGetValue(foreground, out var fg) || !colors.TryGetValue(background, out var bg))
+                continue;
+
+            var surface = Over(bg, canvas);
+            var text = Over(fg, surface);
+            checks.Add(new(label, $"{foreground} / {background}", text, surface, ContrastRatio(text, surface), minimum));
         }
 
-        var accentRatio = ContrastRatio(AccentForeground, Accent);
-        if (accentRatio < 3.0)
-        {
-            problems.Add($"text on accent {accentRatio:0.0}:1");
-        }
-
-        ContrastWarning = problems.Count == 0
-            ? null
-            : $"Low contrast: {string.Join(", ", problems)} (recommended: 4.5:1 for text, 3:1 on accent).";
+        ContrastChecks = checks.OrderByDescending(c => c.IsLow).ThenBy(c => c.Ratio).ToList();
+        var low = checks.Count(c => c.IsLow);
+        ContrastWarning = low == 0 ? null : $"Low contrast in {low} of {checks.Count} pairs. See Preview → Contrast.";
     }
 
-    /// <summary>WCAG 2 contrast ratio of two opaque colors (1 … 21).</summary>
-    public static double ContrastRatio(Color a, Color b)
+    // Composite translucent colors before computing relative luminance.
+    private static Color Over(Color top, Color bottom)
     {
-        var la = RelativeLuminance(a);
-        var lb = RelativeLuminance(b);
-        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
-
-        static double RelativeLuminance(Color c) =>
-            (0.2126 * Channel(c.R)) + (0.7152 * Channel(c.G)) + (0.0722 * Channel(c.B));
-
-        static double Channel(byte value)
-        {
-            var v = value / 255.0;
-            return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
-        }
+        byte Mix(byte a, byte b) => (byte)((a * top.A + b * (255 - top.A) + 127) / 255);
+        return Color.FromRgb(Mix(top.R, bottom.R), Mix(top.G, bottom.G), Mix(top.B, bottom.B));
     }
+
+    public static double ContrastRatio(Color a, Color b) => ThemeService.ContrastRatio(a, b);
 
     public string? ValidationError
     {
