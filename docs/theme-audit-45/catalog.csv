@@ -1,0 +1,223 @@
+key,group,kind,themes,xaml_direct,xaml_alias,cs_strings,aliases
+WolvenKitAccent,Accent,Brush,0,36,0,5,
+WolvenKitAccentShadow,Accent,Brush,5,10,0,7,
+WolvenKitAccentForeground,Accent,Brush,0,7,0,4,
+WolvenKitAccentShadowForeground,Accent,Brush,5,2,0,4,
+WolvenKitStatusBarReady,Accent,Brush,8,0,0,4,
+WolvenKitStatusBarBusy,Accent,Brush,2,0,0,2,
+ContentBackground,Surfaces,Brush,19,69,0,16,
+ContentBackgroundAlt,Surfaces,Brush,19,37,0,3,
+ContentBackgroundAlt2,Surfaces,Brush,19,65,0,13,
+ContentBackgroundAlt3,Surfaces,Brush,19,43,0,6,
+ContentBackgroundAlt4,Surfaces,Brush,19,15,0,9,
+ContentBackgroundAlt5,Surfaces,Brush,19,11,0,3,
+ContentForeground,Surfaces,Brush,17,199,0,28,
+ContentForegroundAlt1,Surfaces,Brush,0,0,0,0,
+BorderAlt,Surfaces,Brush,19,170,0,17,
+WolvenKitPanelHeaderSelected,Panels,Brush,9,3,0,4,
+WolvenKitPanelHeaderSelectedForeground,Panels,Brush,4,3,0,3,
+WolvenKitPanelTabSelected,Panels,Brush,6,1,0,2,
+WolvenKitPanelLogBackground,Panels,Brush,2,1,0,2,
+WolvenKitPanelCardHover,Panels,Brush,0,3,0,2,
+WolvenKitPanelProgressTrack,Panels,Brush,1,1,0,2,
+WolvenKitGray12Color,Grays,Color,0,0,0,0,
+WolvenKitGray12,Grays,Brush,0,1,0,1,
+WolvenKitGray1E,Grays,Brush,0,2,0,0,
+WolvenKitGray25,Grays,Brush,0,32,0,0,
+WolvenKitGray31,Grays,Brush,0,2,0,0,
+WolvenKitGray37,Grays,Brush,0,9,0,1,
+WolvenKitGray40,Grays,Brush,0,9,0,0,
+WolvenKitGray7F,Grays,Brush,0,3,0,0,
+WolvenKitGray99,Grays,Brush,4,4,0,0,
+WolvenKitGray66,Grays,Brush,4,5,0,0,
+WolvenKitGray33,Grays,Brush,0,0,0,0,
+WolvenKitGrayCC,Grays,Brush,0,2,0,0,
+WolvenKitGray2D,Grays,Brush,0,1,0,0,
+WolvenKitGray88,Grays,Brush,4,2,0,0,
+WolvenKitGray77,Grays,Brush,4,2,0,0,
+WolvenKitProjectSource,Project Explorer,Brush,17,3,0,2,
+WolvenKitProjectSourceShadow,Project Explorer,Brush,16,4,0,1,
+WolvenKitProjectResources,Project Explorer,Brush,17,1,0,2,
+WolvenKitProjectResourcesShadow,Project Explorer,Brush,15,2,0,1,
+WolvenKitProjectIconYellow,Project Explorer,Brush,4,2,0,1,
+WolvenKitProjectIconCyan,Project Explorer,Brush,4,1,0,1,
+WolvenKitProjectIconRed,Project Explorer,Brush,4,2,0,1,
+WolvenKitProjectIconPurple,Project Explorer,Brush,4,1,0,1,
+WolvenKitProjectIconTan,Project Explorer,Brush,4,1,0,1,
+PrimaryColor,HandyControl,Color,0,0,4,2,PrimaryBrush
+DarkPrimaryColor,HandyControl,Color,0,0,0,2,DarkPrimaryBrush
+RegionColor,HandyControl,Color,0,0,5,0,RegionBrush
+SecondaryRegionColor,HandyControl,Color,0,0,2,0,SecondaryRegionBrush
+ThirdlyRegionColor,HandyControl,Color,0,0,0,0,ThirdlyRegionBrush
+BackgroundColor,HandyControl,Color,0,0,0,0,BackgroundBrush
+DefaultColor,HandyControl,Color,0,0,0,0,DefaultBrush
+DarkDefaultColor,HandyControl,Color,0,0,0,0,DarkDefaultBrush
+BorderColor,HandyControl,Color,0,0,10,0,BorderBrush
+SecondaryBorderColor,HandyControl,Color,0,0,1,0,SecondaryBorderBrush
+PrimaryTextColor,HandyControl,Color,0,0,9,0,PrimaryTextBrush
+SecondaryTextColor,HandyControl,Color,4,0,0,0,SecondaryTextBrush
+ThirdlyTextColor,HandyControl,Color,4,0,0,0,ThirdlyTextBrush
+TitleColor,HandyControl,Color,0,0,0,0,TitleBrush
+SecondaryTitleColor,HandyControl,Color,0,0,0,0,SecondaryTitleBrush
+ForegroundColor,Text,Brush,19,16,0,3,
+ForegroundColor_Grey_Light,Text,Brush,1,8,0,0,
+ForegroundColor_Grey1,Text,Brush,9,11,0,1,
+ForegroundColor_Grey_Dark,Text,Brush,5,30,0,1,
+ForegroundColor_Grey_Inactive,Text,Brush,1,6,0,1,
+ForegroundColor_Control_Secondary,Text,Brush,0,2,0,0,
+BackgroundColor_InputField_Readonly,Backgrounds,Color,0,1,1,0,BackgroundBrush_InputField_Readonly
+BackgroundColor_Control,Backgrounds,Brush,19,24,0,3,
+BackgroundColor_Frame_Active,Backgrounds,Brush,18,5,0,1,
+BackgroundColor_Frame_Background,Backgrounds,Brush,18,9,0,1,
+BackgroundColor_Button_Inactive,Backgrounds,Brush,0,0,0,0,
+BackgroundColor_Button_Active,Backgrounds,Brush,1,2,0,0,
+WolvenKitRedPaleColor,Palette,Color,0,1,0,0,
+WolvenKitRedColor,Palette,Color,7,3,76,3,"WolvenKitRedPale,WolvenKitRed,ForegroundColor_Red"
+WolvenKitGreenColor,Palette,Color,7,1,24,2,WolvenKitGreen
+WolvenKitGreenShadowColor,Palette,Color,0,1,0,1,WolvenKitGreenShadow
+WolvenKitCyanColor,Palette,Color,8,5,45,3,"WolvenKitCyan,ForegroundColor_Cyan"
+WolvenKitCyanShadowColor,Palette,Color,0,1,1,3,WolvenKitCyanShadow
+WolvenKitYellowColor,Palette,Color,6,3,68,4,"WolvenKitYellow,ForegroundColor_Yellow"
+WolvenKitYellowShadowColor,Palette,Color,0,1,1,3,WolvenKitYellowShadow
+WolvenKitPurpleColor,Palette,Color,2,1,28,1,WolvenKitPurple
+WolvenKitTanColor,Palette,Color,5,1,23,3,WolvenKitTan
+WolvenKitOrangeColor,Palette,Color,2,1,3,1,WolvenKitOrange
+WolvenKitOrangeShadowColor,Palette,Color,0,1,1,1,WolvenKitOrangeShadow
+WolvenKitCyanShadow50Color,Palette,Color,4,2,0,1,"WolvenKitCyanShadow50,BackgroundColor_Cyan"
+WolvenKitCyanShadow25Color,Palette,Color,0,1,0,1,WolvenKitCyanShadow25
+WolvenKitRedShadowColor,Palette,Color,1,1,14,3,WolvenKitRedShadow
+WolvenKitRedShadow50Color,Palette,Color,0,2,2,1,"WolvenKitRedShadow50,BackgroundColor_Red"
+WolvenKitRedShadow25Color,Palette,Color,0,2,3,1,"WolvenKitRedShadow25,BackgroundColor_Red_Dark"
+WolvenKitYellowShadow50Color,Palette,Color,0,2,4,1,"WolvenKitYellowShadow50,BackgroundColor_Yellow"
+WolvenKitYellowShadow25Color,Palette,Color,0,1,3,1,BackgroundColor_Yellow_Dark
+WolvenKitViewportBackgroundColor,Palette,Color,4,1,0,0,
+WolvenKitFolderColor,Palette,Color,4,1,5,1,WolvenKitFolder
+WolvenKitToggleOffColor,Palette,Color,0,1,0,0,WolvenKitToggleOff
+WolvenKitLabelColor,Palette,Color,0,1,2,0,WolvenKitLabelBrush
+WolvenKitFrameColor,Palette,Color,1,2,0,0,WolvenKitFrameBrush
+WolvenKitBorderColor,Palette,Color,1,1,0,0,WolvenKitBorderBrush
+WolvenKitCyan50,Palette,Brush,0,2,0,1,
+WolvenKitTan50,Palette,Brush,4,3,0,1,
+WolvenKitSeparator,Palette,Brush,4,1,0,1,
+WolvenKitButtonBackground,Palette,Brush,0,1,0,1,
+WolvenKitButtonBorder,Palette,Brush,0,1,0,1,
+WolvenKitCheckBoxBorder,Palette,Brush,0,2,0,1,
+WolvenKitCheckBoxHoverBorder,Palette,Brush,0,1,0,1,
+WolvenKitScrollThumb,Palette,Brush,0,6,0,2,
+WolvenKitScrollThumbHover,Palette,Brush,0,4,0,1,
+WolvenKitPlaceholderForeground,Palette,Brush,0,1,0,2,
+WolvenKitDisabledForeground,Palette,Brush,0,3,0,1,
+WolvenKitControlBorder,Palette,Brush,0,1,0,3,
+WolvenKitControlHoverBorder,Palette,Brush,0,3,0,1,
+WolvenKitSearchBorder,Palette,Brush,4,4,0,1,
+WolvenKitListSelection,Palette,Brush,0,16,0,3,
+WolvenKitGridLine,Palette,Brush,0,13,0,1,
+WolvenKitActionText,Palette,Brush,0,0,0,1,
+WolvenKitLogText,Palette,Brush,4,2,0,0,
+WolvenKitGraphGridColor,Graph,Color,0,1,1,0,WolvenKitGraphGrid
+WolvenKitGraphAxisColor,Graph,Color,0,1,0,0,WolvenKitGraphAxis
+WolvenKitGraphLabelColor,Graph,Color,0,1,1,0,WolvenKitGraphLabel
+WolvenKitGraphCurveColor,Graph,Color,0,1,3,0,WolvenKitGraphCurve
+QuestStartNodeHeaderColor,Quest nodes,Color,0,1,1,0,QuestStartNodeHeader
+QuestEndNodeHeaderColor,Quest nodes,Color,0,1,1,0,QuestEndNodeHeader
+QuestInputNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestInputNodeHeader
+QuestOutputNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestOutputNodeHeader
+QuestConditionNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestConditionNodeHeader
+QuestPhaseNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestPhaseNodeHeader
+QuestSceneNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestSceneNodeHeader
+QuestRandomizerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestRandomizerNodeHeader
+QuestFlowControlNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestFlowControlNodeHeader
+QuestSwitchNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestSwitchNodeHeader
+QuestLogicalAndNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestLogicalAndNodeHeader
+QuestLogicalXorNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestLogicalXorNodeHeader
+QuestLogicalHubNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestLogicalHubNodeHeader
+QuestFactsDBManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestFactsDBManagerNodeHeader
+QuestItemManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestItemManagerNodeHeader
+QuestCharacterManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestCharacterManagerNodeHeader
+QuestUIManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestUIManagerNodeHeader
+QuestAudioNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestAudioNodeHeader
+QuestJournalNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestJournalNodeHeader
+QuestPauseConditionNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestPauseConditionNodeHeader
+QuestSceneManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestSceneManagerNodeHeader
+QuestRenderFxManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestRenderFxManagerNodeHeader
+QuestSpawnManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestSpawnManagerNodeHeader
+QuestTriggerManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestTriggerManagerNodeHeader
+QuestEntityManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestEntityManagerNodeHeader
+QuestEnvironmentManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestEnvironmentManagerNodeHeader
+QuestEventManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestEventManagerNodeHeader
+QuestMappinManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestMappinManagerNodeHeader
+QuestRewardManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestRewardManagerNodeHeader
+QuestTimeManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestTimeManagerNodeHeader
+QuestVisionModesManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestVisionModesManagerNodeHeader
+QuestVoicesetManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestVoicesetManagerNodeHeader
+QuestFXManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestFXManagerNodeHeader
+QuestPuppetAIManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestPuppetAIManagerNodeHeader
+QuestCrowdManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestCrowdManagerNodeHeader
+QuestInteractiveObjectManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestInteractiveObjectManagerNodeHeader
+QuestPhoneManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestPhoneManagerNodeHeader
+QuestUseWorkspotNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestUseWorkspotNodeHeader
+QuestWorldDataManagerNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestWorldDataManagerNodeHeader
+QuestDefaultNodeHeaderColor,Quest nodes,Color,0,1,0,0,QuestDefaultNodeHeader
+QuestStartNodeContentColor,Quest nodes,Color,0,1,1,0,QuestStartNodeContent
+QuestEndNodeContentColor,Quest nodes,Color,0,1,1,0,QuestEndNodeContent
+QuestInputNodeContentColor,Quest nodes,Color,0,1,0,0,QuestInputNodeContent
+QuestOutputNodeContentColor,Quest nodes,Color,0,1,0,0,QuestOutputNodeContent
+QuestConditionNodeContentColor,Quest nodes,Color,0,1,0,0,QuestConditionNodeContent
+QuestPhaseNodeContentColor,Quest nodes,Color,0,1,0,0,QuestPhaseNodeContent
+QuestSceneNodeContentColor,Quest nodes,Color,0,1,0,0,QuestSceneNodeContent
+QuestRandomizerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestRandomizerNodeContent
+QuestFlowControlNodeContentColor,Quest nodes,Color,0,1,0,0,QuestFlowControlNodeContent
+QuestSwitchNodeContentColor,Quest nodes,Color,0,1,0,0,QuestSwitchNodeContent
+QuestLogicalAndNodeContentColor,Quest nodes,Color,0,1,0,0,QuestLogicalAndNodeContent
+QuestLogicalXorNodeContentColor,Quest nodes,Color,0,1,0,0,QuestLogicalXorNodeContent
+QuestLogicalHubNodeContentColor,Quest nodes,Color,0,1,0,0,QuestLogicalHubNodeContent
+QuestFactsDBManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestFactsDBManagerNodeContent
+QuestItemManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestItemManagerNodeContent
+QuestCharacterManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestCharacterManagerNodeContent
+QuestUIManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestUIManagerNodeContent
+QuestAudioNodeContentColor,Quest nodes,Color,0,1,0,0,QuestAudioNodeContent
+QuestJournalNodeContentColor,Quest nodes,Color,0,1,0,0,QuestJournalNodeContent
+QuestPauseConditionNodeContentColor,Quest nodes,Color,0,1,0,0,QuestPauseConditionNodeContent
+QuestSceneManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestSceneManagerNodeContent
+QuestRenderFxManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestRenderFxManagerNodeContent
+QuestSpawnManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestSpawnManagerNodeContent
+QuestTriggerManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestTriggerManagerNodeContent
+QuestEntityManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestEntityManagerNodeContent
+QuestEnvironmentManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestEnvironmentManagerNodeContent
+QuestEventManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestEventManagerNodeContent
+QuestMappinManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestMappinManagerNodeContent
+QuestRewardManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestRewardManagerNodeContent
+QuestTimeManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestTimeManagerNodeContent
+QuestVisionModesManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestVisionModesManagerNodeContent
+QuestVoicesetManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestVoicesetManagerNodeContent
+QuestFXManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestFXManagerNodeContent
+QuestPuppetAIManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestPuppetAIManagerNodeContent
+QuestCrowdManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestCrowdManagerNodeContent
+QuestInteractiveObjectManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestInteractiveObjectManagerNodeContent
+QuestPhoneManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestPhoneManagerNodeContent
+QuestUseWorkspotNodeContentColor,Quest nodes,Color,0,1,0,0,QuestUseWorkspotNodeContent
+QuestWorldDataManagerNodeContentColor,Quest nodes,Color,0,1,0,0,QuestWorldDataManagerNodeContent
+QuestDefaultNodeContentColor,Quest nodes,Color,0,1,0,0,QuestDefaultNodeContent
+SceneStartNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneStartNodeHeader
+SceneEndNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneEndNodeHeader
+SceneChoiceNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneChoiceNodeHeader
+SceneQuestNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneQuestNodeHeader
+SceneSectionNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneSectionNodeHeader
+SceneRandomizerNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneRandomizerNodeHeader
+SceneHubNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneHubNodeHeader
+SceneAndNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneAndNodeHeader
+SceneXorNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneXorNodeHeader
+SceneDefaultNodeHeaderColor,Scene nodes,Color,0,1,0,0,SceneDefaultNodeHeader
+SceneStartNodeContentColor,Scene nodes,Color,0,1,0,0,SceneStartNodeContent
+SceneEndNodeContentColor,Scene nodes,Color,0,1,0,0,SceneEndNodeContent
+SceneChoiceNodeContentColor,Scene nodes,Color,0,1,0,0,SceneChoiceNodeContent
+SceneQuestNodeContentColor,Scene nodes,Color,0,1,0,0,SceneQuestNodeContent
+SceneSectionNodeContentColor,Scene nodes,Color,0,1,0,0,SceneSectionNodeContent
+SceneRandomizerNodeContentColor,Scene nodes,Color,0,1,0,0,SceneRandomizerNodeContent
+SceneHubNodeContentColor,Scene nodes,Color,0,1,0,0,SceneHubNodeContent
+SceneAndNodeContentColor,Scene nodes,Color,0,1,0,0,SceneAndNodeContent
+SceneXorNodeContentColor,Scene nodes,Color,0,1,0,0,SceneXorNodeContent
+SceneDefaultNodeContentColor,Scene nodes,Color,0,1,0,0,SceneDefaultNodeContent
+CustomSliderForegroundBrush,Misc,Brush,1,8,0,0,
+CustomSliderBackgroundBrush,Misc,Brush,0,4,0,0,
+CustomSliderHighlightBrush,Misc,Brush,0,6,0,0,
