@@ -41,7 +41,7 @@ public sealed class ArchiveManagerLoader: IArchiveManagerLoader
     }
 
     /// <summary>
-    /// Loads the basegame + EP1 archives on a background thread.
+    /// Loads the basegame + EP1 and mod archives on a background thread.
     /// While loading, a 100ms repeating timer forces the global ProgressService
     /// into Running/Indeterminate state. This mitigates the problem that there is
     /// only a single global "Ready/Running" state — other code can (and does)
@@ -53,6 +53,13 @@ public sealed class ArchiveManagerLoader: IArchiveManagerLoader
         // Fast path checks — do NOT start the loading indicator if there's nothing to do.
         if (_archiveManager.IsManagerLoaded)
         {
+            return;
+        }
+
+        // Prevent overlapping archive loads.
+        if (_archiveManager.IsManagerLoading)
+        {
+            _loggerService.Debug("The Archive Manager is already loading. Skipping a second load.");
             return;
         }
 
@@ -72,7 +79,7 @@ public sealed class ArchiveManagerLoader: IArchiveManagerLoader
             {
                 _loggerService.Info("Loading Archive Manager ... ");
 
-                _archiveManager.LoadGameArchives(new FileInfo(executablePath));
+                _archiveManager.Initialize(new FileInfo(executablePath));
 
                 // Custom hash population needs the archives to be loaded, so do it here on the same thread.
                 LoadCustomHashes();

@@ -141,6 +141,10 @@ public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>, ITheme
                     view => view.ToolbarProjectDeleteEmptyMeshesButton)
                 .DisposeWith(disposables);
             this.BindCommand(ViewModel,
+                    viewModel => viewModel.MainViewModel.DeleteUnusedVoiceMapEntriesCommand,
+                    view => view.ToolbarProjectDeleteUnusedVoiceMapEntriesButton)
+                .DisposeWith(disposables);
+            this.BindCommand(ViewModel,
                     viewModel => viewModel.MainViewModel.RunFileValidationOnProjectCommand,
                     view => view.ToolbarProjectRunFileValidationButton)
                 .DisposeWith(disposables);

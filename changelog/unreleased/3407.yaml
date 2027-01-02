@@ -1,0 +1,6 @@
+changes:
+    - type: "fixed"
+      packages: ["App"]
+      pr-number: 3407
+      author: "notaspirit"
+      description: "Archive Manager Loader now initializes the archive manager instead of only loading archives without setting the flag"

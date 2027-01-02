@@ -6,9 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -619,71 +617,11 @@ public partial class AppViewModel : ObservableObject/*, IAppViewModel*/
     [RelayCommand]
     private async Task CheckForScriptUpdates()
     {
-        // check remote version (no github API call)
-        HttpClient client = new();
-        var hashUrl = $@"https://wolvenkit.github.io/Wolvenkit-Resources/hash.txt";
-        var response = await client.GetAsync(new Uri(hashUrl));
-
-        try
+        var result = await SystemResourceUpdater.Scripts.UpdateAsync(templates: false, _loggerService.Warning);
+        if (result == ResourceUpdateResult.Updated)
         {
-            response.EnsureSuccessStatusCode();
+            _scriptService.RefreshUIScripts();
         }
-        catch (HttpRequestException ex)
-        {
-            _loggerService.Error($"Failed to respond to url: {hashUrl}");
-            _loggerService.Error(ex);
-            return;
-        }
-
-        var localHash = "";
-        var resourceDir = new DirectoryInfo(Path.Combine("Resources", "Scripts"));
-        FileInfo hashPath = new(Path.Combine("Resources", "scripthash.txt"));
-        if (hashPath.Exists)
-        {
-            localHash = await File.ReadAllTextAsync(hashPath.FullName);
-        }
-
-        // check hash
-        using var ms = new MemoryStream();
-        await response.Content.CopyToAsync(ms);
-        ms.Seek(0, SeekOrigin.Begin);
-        using var reader = new StreamReader(ms, Encoding.UTF8);
-        var remoteHash = await reader.ReadToEndAsync();
-        remoteHash = remoteHash.TrimEnd('\r', '\n');
-        if (localHash == remoteHash)
-        {
-            // early out
-            return;
-        }
-
-        // clean
-        if (resourceDir.Exists)
-        {
-            resourceDir.Delete(true);
-        }
-        Directory.CreateDirectory(resourceDir.FullName);
-
-        // download zip file
-        var contentUrl = $@"https://wolvenkit.github.io/Wolvenkit-Resources/scripts.zip";
-        response = await client.GetAsync(new Uri(contentUrl));
-        try
-        {
-            response.EnsureSuccessStatusCode();
-        }
-        catch (HttpRequestException ex)
-        {
-            _loggerService.Warning($"Failed update scripts from {contentUrl}");
-            _loggerService.Warning($"\t{ex.Message}");
-            return;
-        }
-
-        var zip = await response.Content.ReadAsStreamAsync();
-        zip.Seek(0, SeekOrigin.Begin);
-        ZipArchive zipArchive = new(zip);
-        zipArchive.ExtractToDirectory(resourceDir.FullName, true);
-
-        await File.WriteAllTextAsync(hashPath.FullName, remoteHash);
-        _scriptService.RefreshUIScripts();
     }
 
     [RelayCommand]
@@ -1247,6 +1185,76 @@ public partial class AppViewModel : ObservableObject/*, IAppViewModel*/
 
         _loggerService.Success("Cleaned up references to your meshes in the following files:\n\t" +
                                string.Join("\n\t", changedFilePaths));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanShowProjectActions))]
+    private async Task DeleteUnusedVoiceMapEntries()
+    {
+        if (_projectManager.ActiveProject is not Cp77Project activeProject)
+        {
+            return;
+        }
+
+        if (!_archiveManager.IsInitialized)
+        {
+            _loggerService.Error(
+                "The game archives are not loaded, so voiceover entries for game files cannot be told apart.");
+            return;
+        }
+
+        _progressService.IsIndeterminate = true;
+        DialogueLineCleanupHelper.Plan plan;
+        try
+        {
+            plan = await Task.Run(() => DialogueLineCleanupHelper.Analyze(_cr2WTools, activeProject,
+                path => _archiveManager.Lookup(path, ArchiveManagerScope.Basegame).HasValue));
+        }
+        finally
+        {
+            _progressService.IsIndeterminate = false;
+        }
+
+        if (plan.SceneCount == 0)
+        {
+            _loggerService.Info(
+                "The project has no scenes, so there is no way to tell which voiceover lines are used.");
+            return;
+        }
+
+        if (plan.UnreadableScenes.Count > 0)
+        {
+            _loggerService.Error("Could not read these scenes, so no voiceover map entries were removed:");
+            plan.UnreadableScenes.ForEach(scene => _loggerService.Error($"  {scene}"));
+            return;
+        }
+
+        if (plan.IsEmpty)
+        {
+            _notificationService.ShowNotification("No unused voiceover map entries in project",
+                ENotificationType.Success, ENotificationCategory.App);
+            return;
+        }
+
+        var voiceMapSummary = plan.VoiceMaps.Select(m => $"  {m.FilePath}: {m.UnusedEntries.Count} entries");
+        var message = $"Remove {plan.UnusedEntryCount} voiceover map entries that no scene line plays, " +
+                      $"from {plan.VoiceMaps.Count} voiceover maps?\n\n" +
+                      string.Join('\n', voiceMapSummary) +
+                      "\n\nScenes are not changed. This rewrites the maps on disk.";
+
+        if (!Interactions.ShowQuestionYesNo((message, "Remove unused voiceover map entries?")))
+        {
+            return;
+        }
+
+        _progressService.IsIndeterminate = true;
+        var savedFilePaths = await Task.Run(() => DialogueLineCleanupHelper.Apply(_cr2WTools, activeProject, plan));
+        _progressService.IsIndeterminate = false;
+
+        _notificationService.Success(
+            $"Removed unused entries from {savedFilePaths.Count} voiceover maps. ");
+        _loggerService.Success(
+            $"Removed unused entries from {savedFilePaths.Count} voiceover maps. " +
+            "Run \"Scan for unused files\" to find the audio files that nothing uses now.");
     }
 
     [RelayCommand(CanExecute = nameof(CanShowProjectActions))]

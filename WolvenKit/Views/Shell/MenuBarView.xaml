@@ -229,11 +229,11 @@
                     <MenuItem
                         x:Name="ToolbarImportEntitySpawnerButton"
                         Margin="{DynamicResource WolvenKitMenuBarItemMarginHorizontal}"
-                        Header="Import object spawner .json">
+                        Header="Import WorldBuilder .json">
                         <MenuItem.Icon>
                             <local:IconBox
                                 IconPack="Material"
-                                Kind="TextBoxPlusOutline"
+                                Kind="EarthPlus"
                                 Size="{DynamicResource WolvenKitIconTiny}"
                                 Foreground="{DynamicResource WolvenKitCyan}" />
                         </MenuItem.Icon>
@@ -385,6 +385,20 @@
                         </MenuItem.Icon>
                     </MenuItem>
 
+                    <MenuItem
+                        x:Name="ToolbarProjectDeleteUnusedVoiceMapEntriesButton"
+                        Margin="{DynamicResource WolvenKitMenuBarItemMarginHorizontal}"
+                        Header="Remove unused voiceover map entries"
+                        ToolTip="Removes voiceover map entries that no dialog event in the project's scenes plays. Scenes are not changed.">
+                        <MenuItem.Icon>
+                            <local:IconBox
+                                IconPack="Material"
+                                Kind="DeleteSweep"
+                                Size="{DynamicResource WolvenKitIconTiny}"
+                                Foreground="{StaticResource WolvenKitRed}" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+
                 </MenuItem>
 
                 <!-- Project: utilities -->
@@ -404,7 +418,7 @@
                         <MenuItem.Icon>
                             <local:IconBox
                                 IconPack="Material"
-                                Kind="FormatList"
+                                Kind="CodeBraces"
                                 Size="{DynamicResource WolvenKitIconTiny}" />
                         </MenuItem.Icon>
                     </MenuItem>
@@ -416,7 +430,7 @@
                         <MenuItem.Icon>
                             <local:IconBox
                                 IconPack="Material"
-                                Kind="FormatList"
+                                Kind="StorePlus"
                                 Size="{DynamicResource WolvenKitIconTiny}" />
                         </MenuItem.Icon>
                     </MenuItem>
@@ -910,7 +924,8 @@
                     Header="Launch Game with Steam">
                     <MenuItem.Icon>
                         <local:IconBox
-                            IconPack="Empty"
+                            IconPack="ForkAwesome"
+                            Kind="Steam"
                             Size="{DynamicResource WolvenKitIconTiny}" />
                     </MenuItem.Icon>
                 </MenuItem>
@@ -969,7 +984,6 @@
                     Header="Cyberpunk Blender Add-on"
                     Command="{Binding MainViewModel.OpenExternalLinkCommand}"
                     CommandParameter="{Binding WikiLinks.CyberpunkBlenderAddon}">
-                    >
                     <MenuItem.Icon>
                         <local:IconBox
                             IconPack="Codicons"
