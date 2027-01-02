@@ -101,6 +101,8 @@ public sealed partial class ThemeService : IThemeService
         lock (_listeners)
         {
             _listeners.RemoveAll(r => !r.TryGetTarget(out _));
+            if (_listeners.Any(r => r.TryGetTarget(out var target) && ReferenceEquals(target, listener)))
+                return;
             _listeners.Add(new WeakReference<IThemeAware>(listener));
         }
     }
@@ -487,12 +489,12 @@ public sealed partial class ThemeService : IThemeService
 
     #region resources
 
-    public ResourceDictionary CreateResourceDictionary(ThemeDto theme, bool complete = false)
+    public ResourceDictionary CreateResourceDictionary(ThemeDto theme, bool complete = false) =>
+        CreateResourceDictionary(theme, complete, BuildColorMap(theme));
+
+    private ResourceDictionary CreateResourceDictionary(ThemeDto theme, bool complete, Dictionary<string, Color> overrides)
     {
         var dictionary = new ResourceDictionary();
-
-        // includes derived, linked (HandyControl) and accent-derived keys
-        var overrides = BuildColorMap(theme);
         var neutral = complete ? BuildNeutralMapper(theme) : null;
         IEnumerable<KeyValuePair<string, Color>> palette = complete
             ? Catalog.Entries
@@ -579,10 +581,11 @@ public sealed partial class ThemeService : IThemeService
 
         // 1) replace the values in the dictionaries that define them (reaches StaticResource lookups made later)
         ScanAll();
-        PatchSources(theme);
+        var palette = BuildColorMap(theme);
+        PatchSources(theme, palette);
 
         // 2) dictionary on top for keys that were not found in any scanned dictionary
-        var dictionary = CreateResourceDictionary(theme);
+        var dictionary = CreateResourceDictionary(theme, false, palette);
         var merged = app.Resources.MergedDictionaries;
 
         if (_appliedDictionary is not null)

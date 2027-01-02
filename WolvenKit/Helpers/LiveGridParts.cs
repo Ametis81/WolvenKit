@@ -101,11 +101,21 @@ internal static class LiveGridParts
         }
     }
 
+    // Loaded, visibility and palette events can all request the same post-layout pass.
+    // Keep the flag on the view so the queue needs no static collection of views.
+    private static readonly DependencyProperty RefreshPendingProperty = DependencyProperty.RegisterAttached(
+        "RefreshPending", typeof(bool), typeof(LiveGridParts), new PropertyMetadata(false));
+
     internal static void QueueRefresh(FrameworkElement root)
     {
+        if ((bool)root.GetValue(RefreshPendingProperty))
+            return;
+        root.SetCurrentValue(RefreshPendingProperty, true);
+
         // Syncfusion can replace local templates after Loaded and after a palette change.
         root.Dispatcher.InvokeAsync(() =>
         {
+            root.ClearValue(RefreshPendingProperty);
             if (!root.IsLoaded)
                 return;
 

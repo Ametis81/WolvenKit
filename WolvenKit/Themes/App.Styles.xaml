@@ -404,7 +404,8 @@
         x:Key="WolvenkitTooltipStyle"
         BasedOn="{StaticResource {x:Type ToolTip}}"
         TargetType="ToolTip">
-        <Setter Property="Background" Value="Black" />
+        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
+        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
         <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
 

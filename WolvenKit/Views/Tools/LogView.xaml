@@ -408,11 +408,11 @@
                     <Style
                         BasedOn="{StaticResource MahApps.Styles.Button.Chromeless}"
                         TargetType="{x:Type ToggleButton}">
-                        <Setter Property="Foreground" Value="Red" />
+                        <Setter Property="Foreground" Value="{DynamicResource WolvenKitRed}" />
                         <Setter Property="ToolTip" Value="Disable autoscroll" />
                         <Style.Triggers>
                             <Trigger Property="IsChecked" Value="False">
-                                <Setter Property="Foreground" Value="Gray" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundColor_Grey_Dark}" />
                                 <Setter Property="ToolTip" Value="Enable autoscroll" />
                             </Trigger>
                         </Style.Triggers>

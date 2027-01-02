@@ -305,6 +305,17 @@ public class ThemeServiceTests
     }
 
     [Fact]
+    public void Register_IsIdempotentAcrossRepeatedLoads()
+    {
+        using var f = new Fixture();
+        var listener = new Listener();
+        f.Service.Register(listener);
+        f.Service.Register(listener);
+        f.Service.ApplyResources(f.Get(NightCity));
+        Assert.Equal(1, listener.Calls);
+    }
+
+    [Fact]
     public void RegisteredListeners_AreNotified_EvenIfOneThrows()
     {
         using var f = new Fixture();
@@ -593,6 +604,30 @@ public class ThemeServiceTests
         var row = editor.Entries.Single(e => e.Key == "ContentBackground");
         Assert.Equal("#808080", row.EffectiveHex);
         Assert.Equal("#80FFFFFF", editor.BuildDefinition().Colors[row.Key]);
+    }
+
+    [Fact]
+    public void Editor_ResetAllPublishesOneCompletePaletteAndKeepsUnknownKeys()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.Black);
+        f.Service.SetDefaultColor("BorderAlt", Colors.Gray);
+        f.SaveNew("Parent", null, ("ContentBackground", "#123456"), ("WolvenKitAccent", "#FFFFFF"));
+        var child = f.SaveNew("Child", "Parent", ("ContentBackground", "#445566"),
+            ("BorderAlt", "#808080"), ("WolvenKitAccent", "#000000"), ("FutureBrush", "#112233"));
+        var editor = new ThemeEditorViewModel(f.Service, child);
+        var updates = 0;
+        editor.PaletteChanged += (_, _) => updates++;
+        editor.ResetAllCommand.Execute(null);
+        Assert.Equal(1, updates);
+        Assert.Equal(0, editor.OverriddenCount);
+        Assert.Equal(Colors.White, editor.Accent);
+        Assert.Equal(Colors.Black, editor.AccentForeground);
+        Assert.Equal(Hex("#123456"), editor.Entries.Single(e => e.Key == "ContentBackground").Color);
+        var draft = editor.BuildDefinition();
+        Assert.Null(draft.Accent);
+        Assert.Null(draft.AccentForeground);
+        Assert.Equal("#112233", Assert.Single(draft.Colors).Value);
     }
 
     [Fact]

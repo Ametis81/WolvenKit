@@ -672,7 +672,6 @@
             x:Name="LoadingBorder"
             Grid.RowSpan="3"
             Background="{DynamicResource ContentBackgroundAlt3}"
-            BorderBrush="Black"
             BorderThickness="0"
             Visibility="{Binding Path=LoadVisibility,
                                  Mode=OneWay,

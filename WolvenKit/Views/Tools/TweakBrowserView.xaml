@@ -191,7 +191,6 @@
             x:Name="LoadingBorder"
             Grid.Row="1"
             Background="{DynamicResource ContentBackgroundAlt3}"
-            BorderBrush="Black"
             BorderThickness="0"
             Visibility="{Binding Path=IsLoading,
                                  Converter={StaticResource BooleanVisibilityConverter}}">

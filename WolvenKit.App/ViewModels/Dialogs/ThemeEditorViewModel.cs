@@ -175,7 +175,7 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     private readonly IThemeService _themeService;
 
-    private readonly bool _isInitializing;
+    private bool _deferPaletteUpdates;
 
     /// <summary>Name of the stored theme this editor overwrites; null for a new theme.</summary>
     private string? _storedName;
@@ -192,7 +192,7 @@ public partial class ThemeEditorViewModel : ObservableObject
     public ThemeEditorViewModel(IThemeService themeService, ThemeDto source)
     {
         _themeService = themeService;
-        _isInitializing = true;
+        _deferPaletteUpdates = true;
         _deriveNeutralColors = source.IsBuiltIn ? null : source.DeriveNeutralColors;
 
         IsNewTheme = source.IsBuiltIn;
@@ -243,10 +243,10 @@ public partial class ThemeEditorViewModel : ObservableObject
                 continue; // resource does not exist in this build
             }
 
-            var inherited = baseTheme is null ? defaultColor : themeService.ResolveColor(baseTheme, entry.Key) ?? defaultColor;
+            // RefreshInheritedColors resolves the entire draft once after all rows exist.
             var own = !source.IsBuiltIn && source.Colors.TryGetValue(entry.Key, out var hex) ? ThemeService.TryParseColor(hex) : null;
 
-            var vm = new ThemeColorEntryViewModel(entry, inherited, own ?? inherited,
+            var vm = new ThemeColorEntryViewModel(entry, defaultColor, own ?? defaultColor,
                 basicOrder.TryGetValue(entry.Key, out var basic) ? basic.Name : null);
             vm.HasStoredValue = own.HasValue;
             _unlistedColors.Remove(entry.Key);
@@ -262,7 +262,7 @@ public partial class ThemeEditorViewModel : ObservableObject
 
         RefreshInheritedColors();
 
-        _isInitializing = false;
+        _deferPaletteUpdates = false;
         UpdateContrastWarning();
     }
 
@@ -496,12 +496,25 @@ public partial class ThemeEditorViewModel : ObservableObject
     [RelayCommand]
     private void ResetAll()
     {
-        foreach (var entry in Entries)
+        // A reset is one edit, even when hundreds of colors were pinned.
+        _deferPaletteUpdates = true;
+        try
         {
-            entry.Reset();
+            foreach (var entry in Entries)
+                entry.Reset();
+            _storedAccent = _storedAccentForeground = false;
+            Accent = _inheritedAccent;
+            _inheritedAccentForeground = InheritedAccentForegroundFor(GetBaseTheme(), Accent);
+            AccentForeground = _inheritedAccentForeground;
+            OnPropertyChanged(nameof(IsAccentOverridden));
+            OnPropertyChanged(nameof(IsAccentForegroundOverridden));
         }
-        ResetAccent();
-        ResetAccentForeground();
+        finally
+        {
+            _deferPaletteUpdates = false;
+        }
+        RefreshInheritedColors();
+        RaisePaletteChanged();
     }
 
     [RelayCommand]
@@ -534,7 +547,7 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     partial void OnBasedOnChanged(string value)
     {
-        if (_isInitializing)
+        if (_deferPaletteUpdates)
         {
             return;
         }
@@ -572,7 +585,8 @@ public partial class ThemeEditorViewModel : ObservableObject
     private void RefreshInheritedColors()
     {
         var baseTheme = GetBaseTheme();
-        var baseColors = baseTheme is null ? null : _themeService.ResolveEffectiveColors(baseTheme);
+        var baseColors = baseTheme is null || !Entries.Any(e => e.IsOverridden)
+            ? null : _themeService.ResolveEffectiveColors(baseTheme);
         var currentColors = _themeService.ResolveEditorColors(BuildDefinition());
         OnPropertyChanged(nameof(AccentAction));
         OnPropertyChanged(nameof(AccentForegroundAction));
@@ -611,7 +625,7 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     partial void OnAccentChanged(Color value)
     {
-        if (!_isInitializing)
+        if (!_deferPaletteUpdates)
         {
             // A text color this theme does not set follows the accent, as when the theme is applied:
             // white, or black on a light accent.
@@ -636,7 +650,7 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     partial void OnAccentForegroundChanged(Color value)
     {
-        if (!_isInitializing)
+        if (!_deferPaletteUpdates)
             RefreshInheritedColors();
         RaisePaletteChanged();
     }
@@ -659,7 +673,7 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     private void MarkDirty()
     {
-        if (!_isInitializing)
+        if (!_deferPaletteUpdates)
         {
             IsDirty = true;
         }
@@ -669,7 +683,7 @@ public partial class ThemeEditorViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(ThemeColorEntryViewModel.Color) && !_isRefreshing)
         {
-            if (!_isInitializing)
+            if (!_deferPaletteUpdates)
             {
                 RefreshInheritedColors();
             }
@@ -679,7 +693,7 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     private void RaisePaletteChanged()
     {
-        if (_isInitializing)
+        if (_deferPaletteUpdates)
         {
             return;
         }

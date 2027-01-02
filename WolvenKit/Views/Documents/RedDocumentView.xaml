@@ -142,7 +142,7 @@
                                     MinHeight="{DynamicResource WolvenKitIconSmall}"
                                     Margin="{DynamicResource WolvenKitMarginTinyVertical}"
                                     Background="Transparent"
-                                    Foreground="Gray"
+                                    Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                     Visibility="{Binding Path=PlacementTarget.Tag.IsEmbeddedFile,
                                                          RelativeSource={RelativeSource AncestorType=ContextMenu},
                                                          Converter={StaticResource BooleanToVisibilityConverter}}"

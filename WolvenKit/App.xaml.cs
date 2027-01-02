@@ -437,8 +437,9 @@ namespace WolvenKit
             {
                 _gridRefreshQueued = false;
                 // Property grids resolve static brushes when their styles are created.
+                var start = Stopwatch.GetTimestamp();
                 WolvenKit.Helpers.SyncfusionFreshStyles.RefreshPropertyGrids(_loggerService);
-                _loggerService.Debug($"Themes: palette refresh done in {s_themeSwitchWatch.ElapsedMilliseconds} ms without reinstalling the skin.");
+                _loggerService.Debug($"Themes: property grids refreshed in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F1} ms.");
             }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 

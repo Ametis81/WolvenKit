@@ -818,11 +818,12 @@ public sealed partial class ThemeService
     /// Writes the theme color (or the original value) into every dictionary that defines a key.
     /// Read-only dictionaries get a writable shadow dictionary merged right after them.
     /// </summary>
-    private void PatchSources(ThemeDto theme)
+    private void PatchSources(ThemeDto theme) => PatchSources(theme, BuildColorMap(theme));
+
+    private void PatchSources(ThemeDto theme, Dictionary<string, Color> map)
     {
         _patchedTheme = theme;
         ApplyWindowBorders();
-        var map = BuildColorMap(theme);
         var neutralMapper = BuildNeutralMapper(theme);
 
         // root (null = write directly) → pending operations

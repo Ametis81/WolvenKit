@@ -636,7 +636,7 @@
                                         <TextBlock
                                             Width="{DynamicResource WolvenKitWelcomeButtonWidth}"
                                             HorizontalAlignment="Center"
-                                            Foreground="Gray"
+                                            Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                             FontSize="{DynamicResource WolvenKitFontSubTitle}"
                                             Text="Get started with WolvenKit by creating a new mod project"
                                             TextWrapping="Wrap" />
@@ -672,7 +672,7 @@
                                         <TextBlock
                                             Width="{DynamicResource WolvenKitWelcomeButtonWidth}"
                                             HorizontalAlignment="Center"
-                                            Foreground="Gray"
+                                            Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                             FontSize="{DynamicResource WolvenKitFontSubTitle}"
                                             Text="Open an existing .modproj file"
                                             TextWrapping="Wrap" />
@@ -708,7 +708,7 @@
                                         <TextBlock
                                             Width="{DynamicResource WolvenKitWelcomeButtonWidth}"
                                             HorizontalAlignment="Center"
-                                            Foreground="Gray"
+                                            Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                             FontSize="{DynamicResource WolvenKitFontSubTitle}"
                                             Text="Access the WolvenKit Editor"
                                             TextWrapping="Wrap" />
