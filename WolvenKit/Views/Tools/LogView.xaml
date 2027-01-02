@@ -44,16 +44,17 @@
 
             <Style
                 x:Key="LogLevelButtonStyle"
-                BasedOn="{StaticResource WPFButtonStyle}"
+                BasedOn="{StaticResource WKButtonStyle}"
                 TargetType="{x:Type Button}">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="2" />
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Margin" Value="{DynamicResource WolvenKitMarginTinyRight}" />
 
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#10FFFFFF" />
+                        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
                     </Trigger>
                 </Style.Triggers>
             </Style>

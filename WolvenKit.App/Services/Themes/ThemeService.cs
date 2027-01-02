@@ -527,6 +527,21 @@ public sealed partial class ThemeService : IThemeService
             }
         }
 
+        // Graph nodes have dark bodies and translucent header tints even in light themes.
+        // Scope the contrasting colors to the canvas, leaving its property tree and menus alone.
+        Color Read(string key, Color fallback) =>
+            overrides.TryGetValue(key, out var value) ? value : GetDefaultColor(key) ?? fallback;
+        var surface = Read("ContentBackground", Colors.Black);
+        var light = ContrastRatio(Colors.Black, surface) > ContrastRatio(Colors.White, surface);
+        dictionary["GraphCanvasBackground"] = CreateFrozenBrush(light ? Color.FromRgb(26, 26, 26) : surface);
+        dictionary["GraphNodeText"] = CreateFrozenBrush(light ? Colors.White : Read("ContentForeground", Colors.White));
+        dictionary["GraphNodeDetail"] = CreateFrozenBrush(light ? Colors.LightGray : Read("WolvenKitGray99", Colors.LightGray));
+        dictionary["GraphSocketDetail"] = CreateFrozenBrush(light ? Colors.Silver : Read("WolvenKitGray77", Colors.Silver));
+        dictionary["GraphNodeId"] = CreateFrozenBrush(light ? Colors.LightGray : Read("WolvenKitGray88", Colors.LightGray));
+        dictionary["GraphHighlight"] = CreateFrozenBrush(light ? Color.FromRgb(255, 218, 64) : Read("WolvenKitYellowColor", Colors.Yellow));
+        dictionary["GraphSelection"] = CreateFrozenBrush(light ? Colors.SpringGreen : Read("WolvenKitGreenColor", Colors.Lime));
+        dictionary["GraphWire"] = CreateFrozenBrush(light ? Colors.DarkGray : Read("WolvenKitGray7F", Colors.Gray));
+
         return dictionary;
     }
 

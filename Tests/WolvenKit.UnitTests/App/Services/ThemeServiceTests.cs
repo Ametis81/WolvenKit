@@ -648,6 +648,37 @@ public class ThemeServiceTests
     #region neutral colors, contrast, parsing
 
     [Theory]
+    [InlineData("Militech Field")]
+    [InlineData("Arasaka White")]
+    [InlineData("Trauma Team Clinical")]
+    [InlineData("Netrunner Daylight")]
+    public void LightThemes_KeepPropertyAndLogTextReadable(string name)
+    {
+        using var f = new Fixture();
+        var theme = f.Get(name);
+        var colors = f.Service.ResolveEffectiveColors(theme);
+        void Check(string key, string background) =>
+            Assert.True(ThemeService.ContrastRatio(colors[key], colors[background]) >= 4.5,
+                $"{name}: {key} on {background}");
+
+        foreach (var key in new[] { "ForegroundColor_Grey_Dark", "WolvenKitTanColor" })
+        {
+            Check(key, "ContentBackground");
+            Check(key, "ContentBackgroundAlt5");
+        }
+        foreach (var key in new[] { "WolvenKitPurpleColor", "WolvenKitYellowColor", "WolvenKitRedColor", "WolvenKitGreenColor" })
+        {
+            Check(key, "ContentBackground");
+            Check(key, "ContentBackgroundAlt2");
+        }
+
+        var resources = f.Service.CreateResourceDictionary(theme);
+        Color BrushColor(string key) => Assert.IsType<SolidColorBrush>(resources[key]).Color;
+        Assert.True(ThemeService.ContrastRatio(BrushColor("GraphNodeId"), BrushColor("GraphCanvasBackground")) >= 4.5);
+        Assert.True(ThemeService.ContrastRatio(BrushColor("GraphWire"), BrushColor("GraphCanvasBackground")) >= 3);
+    }
+
+    [Theory]
     [InlineData("#0B1513", "#D6F5EA", "#2EF2C2")]
     [InlineData("#F4F1E8", "#1A1810", "#E6B800")]
     public void ControlColors_FollowSurfaceAndRespectOverrides(string background, string foreground, string accent)

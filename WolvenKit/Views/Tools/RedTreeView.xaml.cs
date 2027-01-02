@@ -64,6 +64,7 @@ namespace WolvenKit.Views.Tools
                     BindSurface(part);
             }
             BindTreeSurface(TreeView);
+            WolvenKit.Helpers.LiveGridParts.QueueRefresh(this);
         }
 
         private void BindSurface(FrameworkElement part)

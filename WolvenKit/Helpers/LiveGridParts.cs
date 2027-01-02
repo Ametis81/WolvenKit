@@ -114,7 +114,7 @@ internal static class LiveGridParts
             bool filter = root is CheckboxFilterControl or TreeGridCheckBoxFilterControl;
             if (filter)
                 root.SetResourceReference(Control.ForegroundProperty, "ContentForeground");
-            RefreshParts(root, filter, ref bars, ref boxes, root is NewFileView);
+            RefreshParts(root, filter, ref bars, ref boxes, root is NewFileView or RedTreeView);
             Locator.Current.GetService<ILoggerService>()?.Debug(
                 $"Themes: {root.GetType().Name} found {bars} scrollbars, {boxes} checkboxes after layout.");
         }, DispatcherPriority.ContextIdle);
