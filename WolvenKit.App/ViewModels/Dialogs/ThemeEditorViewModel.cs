@@ -374,7 +374,7 @@ public partial class ThemeEditorViewModel : ObservableObject
         ("log message", "WolvenKitLogText", "WolvenKitPanelLogBackground", 4.5),
         ("log debug", "WolvenKitPurpleColor", "WolvenKitPanelLogBackground", 4.5),
         ("log warning", "WolvenKitYellowColor", "WolvenKitPanelLogBackground", 4.5),
-        ("log error", "WolvenKitRedColor", "WolvenKitPanelLogBackground", 4.5),
+        ("log error", "WolvenKitLogError", "WolvenKitPanelLogBackground", 4.5),
         ("log success", "WolvenKitGreenColor", "WolvenKitPanelLogBackground", 4.5),
         ("text on accent", "WolvenKitAccentForeground", "WolvenKitAccent", 3),
     ];

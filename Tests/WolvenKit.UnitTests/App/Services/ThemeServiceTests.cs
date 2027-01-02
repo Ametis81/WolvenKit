@@ -832,6 +832,41 @@ public class ThemeServiceTests
     }
 
     [Fact]
+    public void BuiltInThemes_AllEditorContrastPairsMeetTheirThresholds()
+    {
+        using var f = new Fixture();
+        var path = FindRepositoryFile(Path.Combine("WolvenKit", "Themes", "App.Styles.xaml"));
+        Assert.NotNull(path);
+
+        // The headless fixture has no Application.Resources. Use the actual stock
+        // palette and the MaterialDark surfaces required by the editor checks.
+        f.Service.SetDefaultColor("ContentBackground", Hex("#121212"));
+        f.Service.SetDefaultColor("ContentBackgroundAlt2", Hex("#242424"));
+        f.Service.SetDefaultColor("ContentForeground", Hex("#DDFFFFFF"));
+        var styles = System.Xml.Linq.XDocument.Load(path);
+        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        foreach (var element in styles.Root!.Elements())
+        {
+            if (element.Attribute(x + "Key")?.Value is not { } key || f.Service.Catalog.Find(key) is null)
+                continue;
+
+            var value = element.Name.LocalName == "Color" ? element.Value : element.Attribute("Color")?.Value;
+            if (value is not null && !value.StartsWith('{') && ThemeService.TryParseColor(value) is { } color)
+                f.Service.SetDefaultColor(key, color);
+        }
+
+        var themes = f.Service.Themes.Where(t => t.IsBuiltIn).ToArray();
+        Assert.True(themes.Length >= 20);
+        foreach (var theme in themes)
+        {
+            var editor = new ThemeEditorViewModel(f.Service, theme);
+            Assert.Equal(15, editor.ContrastChecks.Count);
+            foreach (var check in editor.ContrastChecks)
+                Assert.False(check.IsLow, $"{theme.Name} / {check.Label}: {check.Result}, minimum {check.Minimum}");
+        }
+    }
+
+    [Fact]
     public void EditorContrast_FollowsBaseAndCompositesTranslucentTextWithoutChangingTheDraft()
     {
         using var f = new Fixture();
