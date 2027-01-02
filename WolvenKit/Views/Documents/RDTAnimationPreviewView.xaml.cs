@@ -27,9 +27,20 @@ namespace WolvenKit.Views.Documents
     {
         private RDTAnimationPreviewViewModel _viewModel;
 
+        private void OnBodyPresetOpened(object sender, EventArgs e)
+        {
+            BodyPresetBox.DropDownOpened -= OnBodyPresetOpened;
+            var template = BodyPresetBox.Template;
+            var active = ReferenceEquals(template, Resources["PreviewComboTemplate"]);
+            var popup = template?.FindName("PopupSurface", BodyPresetBox) as Border;
+            Locator.Current.GetService<WolvenKit.Core.Interfaces.ILoggerService>()?.Debug(
+                $"Themes: Animation Preview Body template={active}, field={BodyPresetBox.Background}, popup={popup?.Background}, assembly={typeof(RDTAnimationPreviewView).Assembly.Location}");
+        }
+
         public RDTAnimationPreviewView()
         {
             InitializeComponent();
+            BodyPresetBox.DropDownOpened += OnBodyPresetOpened;
             gizmoToggle.IsVisibleChanged += (_, _) => TrackGizmo();
             gizmoToggle.Checked += (_, _) => TrackGizmo();
             gizmoToggle.Unchecked += (_, _) => TrackGizmo();

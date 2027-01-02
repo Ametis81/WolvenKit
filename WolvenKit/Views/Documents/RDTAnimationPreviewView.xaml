@@ -15,77 +15,73 @@
         <Style TargetType="Button" BasedOn="{StaticResource WKButtonStyle}" />
         <Style TargetType="CheckBox" BasedOn="{StaticResource WolvenKitLiveCheckBox}" />
         <Style TargetType="TextBox" BasedOn="{StaticResource WolvenkitTextBoxStyle}" />
-        <Style TargetType="ComboBox">
+        <ControlTemplate x:Key="PreviewComboTemplate" TargetType="ComboBox">
+            <Grid>
+                <Border x:Name="Frame" CornerRadius="3" BorderThickness="1"
+                        Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" />
+                <ToggleButton Focusable="False" ClickMode="Press"
+                              IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border Background="Transparent">
+                                <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0"
+                                      Stroke="{DynamicResource ContentForeground}" Data="M0,0 L4,4 8,0" />
+                            </Border>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+                <ContentPresenter x:Name="Selection" IsHitTestVisible="False"
+                                  Margin="6,2,23,2" VerticalAlignment="Center"
+                                  Content="{TemplateBinding SelectionBoxItem}"
+                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                  ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
+                <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="5,1,22,1"
+                         Foreground="{TemplateBinding Foreground}" CaretBrush="{TemplateBinding Foreground}"
+                         Background="Transparent" BorderThickness="0" IsReadOnly="{TemplateBinding IsReadOnly}">
+                    <TextBox.Template>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border Background="Transparent">
+                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </TextBox.Template>
+                </TextBox>
+                <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                       IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                    <Border x:Name="PopupSurface" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                            MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="2"
+                            Background="{DynamicResource ContentBackgroundAlt2}"
+                            BorderBrush="{DynamicResource WolvenKitControlBorder}" BorderThickness="1">
+                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                        </ScrollViewer>
+                    </Border>
+                </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsEditable" Value="True">
+                    <Setter TargetName="Selection" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
+                </Trigger>
+                <Trigger Property="IsDropDownOpen" Value="True">
+                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource WolvenKitDisabledForeground}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <Style x:Key="PreviewComboStyle" TargetType="ComboBox">
             <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
             <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
             <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlBorder}" />
             <Setter Property="ItemContainerStyle" Value="{StaticResource WKChoiceComboItem}" />
             <Setter Property="MinHeight" Value="23" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <Border x:Name="Frame" CornerRadius="3" BorderThickness="1"
-                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" />
-                            <ToggleButton Focusable="False" ClickMode="Press"
-                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border Background="Transparent">
-                                            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0"
-                                                  Stroke="{DynamicResource ContentForeground}" Data="M0,0 L4,4 8,0" />
-                                        </Border>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-                            <ContentPresenter x:Name="Selection" IsHitTestVisible="False"
-                                              Margin="6,2,23,2" VerticalAlignment="Center"
-                                              Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
-                            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="5,1,22,1"
-                                     Foreground="{TemplateBinding Foreground}" CaretBrush="{TemplateBinding Foreground}"
-                                     Background="Transparent" BorderThickness="0" IsReadOnly="{TemplateBinding IsReadOnly}">
-                                <TextBox.Template>
-                                    <ControlTemplate TargetType="TextBox">
-                                        <Border Background="Transparent">
-                                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
-                                        </Border>
-                                    </ControlTemplate>
-                                </TextBox.Template>
-                            </TextBox>
-                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
-                                   IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
-                                <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                                        MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="2"
-                                        Background="{DynamicResource ContentBackgroundAlt2}"
-                                        BorderBrush="{DynamicResource WolvenKitControlBorder}" BorderThickness="1">
-                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
-                                                  HorizontalScrollBarVisibility="Disabled">
-                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsEditable" Value="True">
-                                <Setter TargetName="Selection" Property="Visibility" Value="Collapsed" />
-                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
-                            </Trigger>
-                            <Trigger Property="IsDropDownOpen" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="{DynamicResource WolvenKitDisabledForeground}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitControlHoverBorder}" />
@@ -244,7 +240,7 @@
                                 Margin="0,0,6,0"
                                 VerticalAlignment="Center"
                                 Text="Base" />
-                            <ComboBox
+                            <ComboBox Style="{StaticResource PreviewComboStyle}" Template="{StaticResource PreviewComboTemplate}"
                                 ItemsSource="{Binding BaseChoices}"
                                 SelectedItem="{Binding SelectedBase}"
                                 DisplayMemberPath="Name"
@@ -271,7 +267,8 @@
                             Margin="0,0,6,0"
                             VerticalAlignment="Center"
                             Text="{Binding BodyLabel}" />
-                        <ComboBox
+                        <ComboBox Style="{StaticResource PreviewComboStyle}" Template="{StaticResource PreviewComboTemplate}"
+                            x:Name="BodyPresetBox"
                             ItemsSource="{Binding BodyPresets}"
                             SelectedItem="{Binding SelectedBodyPreset}"
                             DisplayMemberPath="Name"
@@ -325,7 +322,7 @@
                                         <Button Content="Clear item" Padding="8,4" Margin="0,2,0,2"
                                                 Command="{Binding ClearCaptureItemCommand}" />
                                     </WrapPanel>
-                                    <ComboBox ItemsSource="{Binding CaptureOptions}" DisplayMemberPath="Label"
+                                    <ComboBox Style="{StaticResource PreviewComboStyle}" Template="{StaticResource PreviewComboTemplate}" ItemsSource="{Binding CaptureOptions}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding CaptureSelection, Mode=TwoWay}"
                                               ToolTip="Optional Photo Mode item for the next pose" />
                                     <TextBlock Text="{Binding CaptureSource}" TextWrapping="Wrap" />
@@ -356,7 +353,7 @@
                                     </WrapPanel>
                                     <TextBlock Text="{Binding SourceRigLabel}" Margin="0,5,0,2" />
                                     <TextBlock Text="Target rig for all captured poses" />
-                                    <ComboBox ItemsSource="{Binding TargetRigs}" SelectedIndex="{Binding TargetRigIndex, Mode=TwoWay}"
+                                    <ComboBox Style="{StaticResource PreviewComboStyle}" Template="{StaticResource PreviewComboTemplate}" ItemsSource="{Binding TargetRigs}" SelectedIndex="{Binding TargetRigIndex, Mode=TwoWay}"
                                               IsEnabled="{Binding CanRetarget}" />
                                     <WrapPanel Visibility="{Binding IsRetargeting, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <CheckBox Content="Preserve target bone lengths" IsChecked="{Binding PreserveLengths}" Margin="0,3,10,2"
@@ -391,9 +388,9 @@
                                     <CheckBox Content="Photo Mode props" IsChecked="{Binding UsePhotoMode}"
                                               ToolTip="Replace automatic scene and workspot props. Explicit mesh entries still take priority." />
                                     <StackPanel Visibility="{Binding UsePhotoMode, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                        <ComboBox Margin="0,5,0,0" ItemsSource="{Binding PhotoOptions}"
+                                        <ComboBox Style="{StaticResource PreviewComboStyle}" Template="{StaticResource PreviewComboTemplate}" Margin="0,5,0,0" ItemsSource="{Binding PhotoOptions}"
                                                   SelectedItem="{Binding PhotoChoice, Mode=TwoWay}" />
-                                        <ComboBox Margin="0,5,0,0" IsEditable="True" MaxDropDownHeight="240"
+                                        <ComboBox Style="{StaticResource PreviewComboStyle}" Template="{StaticResource PreviewComboTemplate}" Margin="0,5,0,0" IsEditable="True" MaxDropDownHeight="240"
                                                   ItemsSource="{Binding PhotoItems}" Text="{Binding PhotoItem, UpdateSourceTrigger=PropertyChanged}"
                                                   ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
                                                   ToolTip="Choose Automatic or enter an Items.* record, then click Preview.">
@@ -778,7 +775,7 @@
                             Margin="12,0,4,0"
                             VerticalAlignment="Center"
                             Text="Speed" />
-                        <ComboBox
+                        <ComboBox Style="{StaticResource PreviewComboStyle}" Template="{StaticResource PreviewComboTemplate}"
                             MinWidth="60"
                             ItemsSource="{Binding Speeds}"
                             SelectedItem="{Binding Speed}"
