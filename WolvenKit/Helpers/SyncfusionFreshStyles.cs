@@ -22,6 +22,24 @@ namespace WolvenKit.Helpers
         public const string DockingManagerStyles = ThemeAssembly + "DockingManager/DockingManager.xaml";
         public const string PropertyGridStyles = ThemeAssembly + "PropertyGrid/PropertyGrid.xaml";
 
+        // Refresh only the implicit styles used by this view. Merging the whole
+        // dictionary would also shadow the application's live brush resources.
+        public static void RefreshControlStyles(FrameworkElement scope, string control, params Type[] types)
+        {
+            var logger = Locator.Current.GetService<ILoggerService>();
+            if (Load(ThemeAssembly + $"MSControl/{control}.xaml", logger) is not { } fresh)
+                return;
+
+            Locator.Current.GetService<IThemeService>()?.Patch(fresh);
+            foreach (var type in types)
+            {
+                if (fresh[type] is Style style)
+                    scope.Resources[type] = style;
+                else
+                    logger?.Debug($"Themes: no implicit {type.Name} style in {control}.xaml.");
+            }
+        }
+
         /// <summary>A new instance of the Syncfusion style dictionary at <paramref name="uri"/>, or null.</summary>
         public static ResourceDictionary Load(string uri, ILoggerService logger)
         {
@@ -82,6 +100,14 @@ namespace WolvenKit.Helpers
                     if (fresh[typeof(PropertyGrid)] is Style style)
                     {
                         grid.Style = style;
+                        grid.ApplyTemplate();
+                        // MaterialDark's header has its own static fill, independent of ViewBackgroundColor.
+                        if (grid.Template?.FindName("InnerGrid", grid) is System.Windows.Controls.Grid header)
+                            header.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ContentBackgroundAlt2");
+                        if (grid.Template?.FindName("GridSplitter", grid) is System.Windows.Controls.Control splitter)
+                            splitter.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "BorderAlt");
+                        if (grid.Template?.FindName("DescriptionPanelBorder", grid) is System.Windows.Controls.Border border)
+                            border.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "BorderAlt");
                     }
                 }
                 catch (Exception e)
@@ -95,6 +121,11 @@ namespace WolvenKit.Helpers
 
         private static void Collect(DependencyObject element, List<PropertyGrid> grids)
         {
+            if (element is WolvenKit.Views.Tools.AssetBrowserView or WolvenKit.Views.Tools.ProjectExplorerView or
+                WolvenKit.Views.Dialogs.NewFileView or
+                Syncfusion.UI.Xaml.Grid.CheckboxFilterControl or Syncfusion.UI.Xaml.TreeGrid.Filtering.TreeGridCheckBoxFilterControl)
+                LiveGridParts.QueueRefresh((FrameworkElement)element);
+
             if (element is PropertyGrid grid)
             {
                 // nested grids (editors inside a grid) follow their parent's resources

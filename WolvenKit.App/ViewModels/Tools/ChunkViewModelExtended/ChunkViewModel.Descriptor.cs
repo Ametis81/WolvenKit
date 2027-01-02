@@ -9,6 +9,7 @@ using WolvenKit.RED4.Archive.Buffer;
 using WolvenKit.RED4.Types;
 using WolvenKit.RED4.Types.Pools;
 using static WolvenKit.RED4.Types.RedReflection;
+using V2310 =  WolvenKit.RED4.Types.Legacy.V2310;
 
 // ReSharper disable once CheckNamespace
 namespace WolvenKit.App.ViewModels.Shell;
@@ -190,8 +191,24 @@ public partial class ChunkViewModel
             case worldStreamingSectorDescriptor:
                 // handled by default name resolution below
                 break;
-            case worldCompiledNodeInstanceSetupInfo sst when Parent?.Parent?.ResolvedData is worldStreamingSector wss && (int)(ulong)sst.NodeIdx < wss.Nodes.Count:
-                Descriptor = $"[{(int)(ulong)sst.NodeIdx}] {StringHelper.Stringify(wss.Nodes[(int)(ulong)sst.NodeIdx].Chunk)}";
+            case ICompiledNodeInstanceSetupInfo cnisi when Parent?.Parent?.ResolvedData is worldStreamingSector wss &&
+                (int)(ulong)cnisi.NodeIdx < wss.Nodes.Count:
+
+                Descriptor = $"[{(int)(ulong)cnisi.NodeIdx}]";
+
+                // since game 2.5 (sector version 68) a node with several instances (a cooked mesh node's inner nodes,
+                // an instanced mesh node) has one entry per instance, which looked like the same entry repeated;
+                // -1: not an instance
+                if (cnisi is worldCompiledNodeInstanceSetupInfo { InstanceIndex: var instanceIndex } &&
+                    (uint)instanceIndex != uint.MaxValue)
+                {
+                    Descriptor = $"{Descriptor} · instance {(uint)instanceIndex}";
+                }
+
+                if (StringHelper.Stringify(wss.Nodes[(int)(ulong)cnisi.NodeIdx].Chunk) is { Length: > 0 } nodeText)
+                {
+                    Descriptor = $"{Descriptor} {nodeText}";
+                }
                 return;
             case worldNode worldNode when StringHelper.Stringify(worldNode) is string s && s != string.Empty:
                 Descriptor = s;

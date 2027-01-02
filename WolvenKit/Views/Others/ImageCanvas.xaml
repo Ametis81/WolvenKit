@@ -24,16 +24,18 @@
                     <TranslateTransform x:Name="TranslateTransformItem" />
                 </TransformGroup>
             </Canvas.RenderTransform>
-            <Image
-                x:Name="ActualImage"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Stretch"
-                ClipToBounds="False"
-                Opacity="1"
-                RenderOptions.BitmapScalingMode="NearestNeighbor"
-                RenderTransformOrigin="0.5,0.5"
-                Source="{Binding ElementName=uc,
-                                 Path=Source}" />
+            <Border Background="{StaticResource TexturePreviewMatte}">
+                <Image
+                    x:Name="ActualImage"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    ClipToBounds="False"
+                    Opacity="1"
+                    RenderOptions.BitmapScalingMode="NearestNeighbor"
+                    RenderTransformOrigin="0.5,0.5"
+                    Source="{Binding ElementName=uc,
+                                     Path=Source}" />
+            </Border>
             <ContentControl Content="{Binding ElementName=uc, Path=Overlay}" />
         </Canvas>
     </Border>

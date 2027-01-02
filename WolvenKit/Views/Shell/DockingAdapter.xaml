@@ -16,6 +16,29 @@
     Loaded="DockingAdapterOnLoaded">
     <Grid>
         <Grid.Resources>
+            <ControlTemplate x:Key="WolvenKitDockResizePreview">
+                <Border Background="{DynamicResource WolvenKitAccent}" MinHeight="4" MinWidth="4" />
+            </ControlTemplate>
+            <Style x:Key="WolvenKitDockSplitter" TargetType="{x:Type tools_controls:Splitter}" BasedOn="{StaticResource SyncfusionSplitterStyle}">
+                <!-- The inherited MaterialDark hover trigger holds a static Border brush.
+                     Paint the surface directly so a local Splitter.Background cannot mask hover. -->
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type tools_controls:Splitter}">
+                            <Border x:Name="splitterBorder"
+                                    MinWidth="{TemplateBinding MinWidth}"
+                                    MinHeight="{TemplateBinding MinHeight}"
+                                    Background="{DynamicResource ContentBackgroundAlt2}" />
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="splitterBorder" Property="Background" Value="{DynamicResource WolvenKitAccent}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="AdornerTemplate" Value="{StaticResource WolvenKitDockResizePreview}" />
+            </Style>
             <ControlTemplate
                 x:Key="WolvenKitButtonsTemplate"
                 TargetType="{x:Type ToggleButton}">
@@ -146,6 +169,14 @@
                     <Setter Property="SideItemsBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
                     <Setter Property="SideItemsBorderBrush" Value="{DynamicResource BorderAlt}" />
                     <Setter Property="CloseButtonTemplate" Value="{StaticResource WolvenKitButtonsTemplate}" />
+                    <Setter Property="FloatWindowBorderBrush" Value="{DynamicResource BorderAlt}" />
+                    <Setter Property="FloatWindowHeaderBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
+                    <Setter Property="FloatWindowHeaderForeground" Value="{DynamicResource ContentForeground}" />
+                    <Setter Property="FloatWindowMouseOverHeaderBackground" Value="{DynamicResource ContentBackgroundAlt3}" />
+                    <Setter Property="FloatWindowMouseOverHeaderForeground" Value="{DynamicResource ContentForeground}" />
+                    <Setter Property="FloatWindowSelectedHeaderBackground" Value="{DynamicResource WolvenKitPanelHeaderSelected}" />
+                    <Setter Property="FloatWindowSelectedHeaderForeground" Value="{DynamicResource WolvenKitPanelHeaderSelectedForeground}" />
+                    <Setter Property="PreviewPanelBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
                     <Setter Property="ElementBorderThickness" Value="1" />
                     <Setter Property="EnableMouseHoverBackground" Value="False" />
                     <Setter Property="HeaderBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
@@ -191,11 +222,8 @@
                     <Setter Property="TabItemHoverBackground" Value="{DynamicResource ContentBackgroundAlt3}" />
                     <Setter Property="TabItemHoverBorderBrush" Value="{DynamicResource ContentBackgroundAlt3}" />
                     <Setter Property="TabItemHoverForeground" Value="{DynamicResource ContentForeground}" />
-                    <Setter Property="TabItemSelectedBackground" Value="{DynamicResource ContentBackgroundAlt2}" />
-                    <!-- Setter Property="Margin" Value="-1" / -->
-
-                    <Setter Property="TabItemSelectedBackground" Value="{DynamicResource WolvenKitGray31}" />
-                    <Setter Property="TabItemSelectedBorderBrush" Value="{DynamicResource BorderAlt}" />
+                    <Setter Property="TabItemSelectedBackground" Value="{DynamicResource WolvenKitAccent}" />
+                    <Setter Property="TabItemSelectedBorderBrush" Value="{DynamicResource WolvenKitAccentShadow}" />
                     <!--  the active document tab is drawn in the accent color  -->
                     <Setter Property="TabItemSelectedForeground" Value="{DynamicResource WolvenKitAccentForeground}" />
                     <Setter Property="TabPanelBackground" Value="{DynamicResource ContentBackground}" />

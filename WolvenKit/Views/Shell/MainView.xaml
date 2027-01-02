@@ -27,6 +27,11 @@
     RightHeaderItemsSource="{DynamicResource rightHeaderItems}"
     ShowIcon="True"
     SizeToContent="Manual"
+    BorderBrush="{DynamicResource BorderAlt}"
+    ResizeBorderBrush="{DynamicResource BorderAlt}"
+    WindowContentAreaBorderBrush="{DynamicResource BorderAlt}"
+    TitleBarBackground="{DynamicResource ContentBackgroundAlt2}"
+    TitleBarForeground="{DynamicResource ContentForeground}"
     TitleTextAlignment="Right"
     UseLayoutRounding="True"
     UseNativeChrome="True">
@@ -36,6 +41,64 @@
             <shell:MenuBarView />
         </shell:MyObservableCollection>
     </syncfusion:ChromelessWindow.Resources>
+
+    <syncfusion:ChromelessWindow.MinimizeButtonTemplate>
+        <ControlTemplate TargetType="Button">
+            <Border x:Name="Surface" Background="Transparent">
+                <TextBlock x:Name="Glyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE921;"
+                           Foreground="{DynamicResource ContentForeground}" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ContentBackgroundAlt5}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </syncfusion:ChromelessWindow.MinimizeButtonTemplate>
+    <syncfusion:ChromelessWindow.MaximizeButtonTemplate>
+        <ControlTemplate TargetType="Button">
+            <Border x:Name="Surface" Background="Transparent">
+                <TextBlock x:Name="Glyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE922;"
+                           Foreground="{DynamicResource ContentForeground}" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ContentBackgroundAlt5}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </syncfusion:ChromelessWindow.MaximizeButtonTemplate>
+    <syncfusion:ChromelessWindow.RestoreButtonTemplate>
+        <ControlTemplate TargetType="Button">
+            <Border x:Name="Surface" Background="Transparent">
+                <TextBlock x:Name="Glyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE923;"
+                           Foreground="{DynamicResource ContentForeground}" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ContentBackgroundAlt5}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </syncfusion:ChromelessWindow.RestoreButtonTemplate>
+    <syncfusion:ChromelessWindow.CloseButtonTemplate>
+        <ControlTemplate TargetType="Button">
+            <Border x:Name="Surface" Background="Transparent">
+                <TextBlock x:Name="Glyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE8BB;"
+                           Foreground="{DynamicResource ContentForeground}" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Surface" Property="Background" Value="#C42B1C" />
+                    <Setter TargetName="Glyph" Property="Foreground" Value="White" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </syncfusion:ChromelessWindow.CloseButtonTemplate>
 
     <syncfusion:ChromelessWindow.InputBindings>
         <KeyBinding Key="N" Command="{Binding NewFileCommand}" Modifiers="Control" />

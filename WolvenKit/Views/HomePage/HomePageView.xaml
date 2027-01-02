@@ -31,12 +31,10 @@
             </ResourceDictionary>
         </Grid.Resources>
 
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="HomePageSideBar" Width="{DynamicResource WolvenKitHomeSideBarLength}" />
-                <ColumnDefinition x:Name="HomePageContent" Width="5*" />
-            </Grid.ColumnDefinitions>
-        </Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{DynamicResource WolvenKitHomeSideBarLength}" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
         <!-- Bottom Left Sidebar Grid -->
         <Grid
@@ -60,12 +58,11 @@
                 BorderThickness="0">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition />
-                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock
-                        Width="{DynamicResource WolvenKitHomeButtonWidth}"
                         Padding="{DynamicResource WolvenKitMarginLeft}"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -75,6 +72,7 @@
 
                     <iconPacks:PackIconCodicons
                         Grid.Column="1"
+                        Margin="8,0,0,0"
                         Kind="ArrowRight"
                         Width="{DynamicResource WolvenKitIconBig}"
                         Height="{DynamicResource WolvenKitIconBig}"
@@ -191,13 +189,13 @@
                     </Setter>
 
                     <Style.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitRed}" />
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource WolvenKitPanelCardHover}" />
                         </Trigger>
 
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource WolvenKitListSelection}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
                         </Trigger>
                     </Style.Triggers>
                 </Style>
@@ -212,11 +210,6 @@
                         <Setter.Value>
                             <ControlTemplate TargetType="{x:Type TabControl}">
                                 <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="{Binding Width, ElementName=HomePageSideBar}" />
-                                        <ColumnDefinition Width="{Binding Width, ElementName=HomePageContent}" />
-                                    </Grid.ColumnDefinitions>
-
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="1*" />
                                         <RowDefinition Height="3*" />
@@ -275,18 +268,6 @@
                                         </Grid>
                                     </Border>
 
-                                    <Border
-                                        x:Name="Border"
-                                        Grid.Row="0"
-                                        Grid.RowSpan="2"
-                                        Grid.Column="1"
-                                        BorderThickness="0">
-                                        <ContentPresenter
-                                            x:Name="PART_SelectedContentHost"
-                                            Margin="0"
-                                            ContentSource="SelectedContent" />
-                                    </Border>
-
                                     <Grid
                                         Grid.Row="1"
                                         Grid.Column="0">
@@ -321,10 +302,6 @@
                             Text="Welcome" />
                     </StackPanel>
                 </TabItem.Header>
-
-                <TabItem.Content>
-                    <pages:WelcomePageView x:Name="WlcmPage" />
-                </TabItem.Content>
             </TabItem>
 
             <TabItem Name="PluginsPageTab">
@@ -344,10 +321,6 @@
                             Text="Plugins" />
                     </StackPanel>
                 </TabItem.Header>
-
-                <TabItem.Content>
-                    <pages:PluginsToolView />
-                </TabItem.Content>
             </TabItem>
 
             <TabItem Name="SettingsPageTab">
@@ -367,11 +340,18 @@
                             Text="Settings" />
                     </StackPanel>
                 </TabItem.Header>
-
-                <TabItem.Content>
-                    <pages:SettingsPageView />
-                </TabItem.Content>
             </TabItem>
         </TabControl>
+
+        <!-- Keep page instances attached when the skin replaces the navigation template. -->
+        <pages:WelcomePageView x:Name="WelcomePage"
+            Grid.Column="1"
+            Visibility="{Binding IsSelected, ElementName=WelcomePageTab, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <pages:PluginsToolView x:Name="PluginsTool"
+            Grid.Column="1"
+            Visibility="{Binding IsSelected, ElementName=PluginsPageTab, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <pages:SettingsPageView x:Name="SettingsPage"
+            Grid.Column="1"
+            Visibility="{Binding IsSelected, ElementName=SettingsPageTab, Converter={StaticResource BooleanToVisibilityConverter}}" />
     </Grid>
 </reactiveUi:ReactiveUserControl>

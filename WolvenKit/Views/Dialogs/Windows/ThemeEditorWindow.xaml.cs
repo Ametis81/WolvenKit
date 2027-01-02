@@ -1,6 +1,9 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -21,6 +24,7 @@ namespace WolvenKit.Views.Dialogs.Windows
         private readonly DispatcherTimer _previewTimer;
 
         private bool _appPreviewActive;
+        private bool _localPreviewPending;
 
         public ThemeEditorWindow(IThemeService themeService, ThemeDto theme)
         {
@@ -29,20 +33,39 @@ namespace WolvenKit.Views.Dialogs.Windows
 
             InitializeComponent();
             DataContext = _viewModel;
+            InitializeSamples();
 
             _entriesView = (CollectionViewSource)Resources["EntriesView"];
             _entriesView.SetCurrentValue(CollectionViewSource.SourceProperty, _viewModel.Entries);
             _entriesView.Filter += (_, e) => e.Accepted = e.Item is ThemeColorEntryViewModel entry && _viewModel.Matches(entry);
 
-            // Rebuilding the preview dictionary for every color-picker tick is wasteful; debounce it.
-            _previewTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
+            // Coalesce picker movement before touching the entire application.
+            _previewTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
             _previewTimer.Tick += (_, _) =>
             {
                 _previewTimer.Stop();
-                UpdatePreview();
+                ApplyAppPreview();
             };
-
-            _viewModel.PaletteChanged += (_, _) => _previewTimer.Start();
+            _viewModel.PaletteChanged += (_, _) =>
+            {
+                // A reset or a change of base can raise multiple notifications in one turn.
+                if (!_localPreviewPending)
+                {
+                    _localPreviewPending = true;
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        _localPreviewPending = false;
+                        if (IsLoaded)
+                            UpdatePreview();
+                    }, DispatcherPriority.Render);
+                }
+                if (_viewModel.PreviewInApp)
+                {
+                    _previewTimer.Stop();
+                    _previewTimer.Start();
+                }
+            };
+            _themeService.CurrentThemeChanged += OnActiveThemeChanged;
             _viewModel.PropertyChanged += ViewModel_OnPropertyChanged;
 
             UpdatePreview();
@@ -61,27 +84,71 @@ namespace WolvenKit.Views.Dialogs.Windows
                     _entriesView.View?.Refresh();
                     break;
                 case nameof(ThemeEditorViewModel.PreviewInApp):
-                    UpdatePreview();
+                    _previewTimer.Stop();
+                    if (_viewModel.PreviewInApp)
+                        ApplyAppPreview();
+                    else
+                        RevertAppPreview();
                     break;
                 default:
                     break;
             }
         }
 
-        private void UpdatePreview()
-        {
-            var definition = _viewModel.BuildDefinition();
-            PreviewHost.Resources = _themeService.CreateResourceDictionary(definition, complete: true);
+        private sealed record SampleFile(string Name, string Kind);
 
-            if (_viewModel.PreviewInApp)
-            {
-                _themeService.ApplyResources(definition);
-                _appPreviewActive = true;
-            }
-            else
-            {
-                RevertAppPreview();
-            }
+        private void InitializeSamples()
+        {
+            SampleFile[] files =
+            [
+                new("jacket.mesh", "Mesh"), new("idle.anims", "Animation"), new("neon.xbm", "Texture"),
+                new("street.mesh", "Mesh"), new("walk.anims", "Animation"), new("asphalt.xbm", "Texture"),
+                new("visor.mesh", "Mesh"), new("run.anims", "Animation"), new("glass.xbm", "Texture"),
+                new("bike.mesh", "Mesh"), new("jump.anims", "Animation"), new("leather.xbm", "Texture")
+            ];
+            var view = new ListCollectionView(files);
+            SampleKind.SetCurrentValue(ItemsControl.ItemsSourceProperty, files.Select(f => f.Kind).Distinct().Prepend("All types").ToArray());
+            SampleKind.SetCurrentValue(Selector.SelectedIndexProperty, 0);
+            SampleFiles.SetCurrentValue(ItemsControl.ItemsSourceProperty, view);
+            view.Filter = item => item is SampleFile file &&
+                (SampleKind.SelectedIndex == 0 || file.Kind == (string)SampleKind.SelectedItem) &&
+                file.Name.Contains(SampleSearch.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            SampleFiles.SetCurrentValue(Selector.SelectedIndexProperty, 0);
+            SampleSearch.TextChanged += (_, _) => view.Refresh();
+            SampleKind.SelectionChanged += (_, _) => view.Refresh();
+        }
+
+        private void NextSample(object sender, RoutedEventArgs e)
+        {
+            if (!SampleFiles.HasItems)
+                return;
+
+            SampleFiles.SetCurrentValue(Selector.SelectedIndexProperty, (SampleFiles.SelectedIndex + 1) % SampleFiles.Items.Count);
+            SampleFiles.ScrollIntoView(SampleFiles.SelectedItem);
+        }
+
+        private void ResetSamples(object sender, RoutedEventArgs e)
+        {
+            SampleSearch.Clear();
+            SampleKind.SetCurrentValue(Selector.SelectedIndexProperty, 0);
+            SampleFiles.SetCurrentValue(Selector.SelectedIndexProperty, 0);
+        }
+
+        private void OnActiveThemeChanged(object sender, EventArgs e)
+        {
+            // Saving an active theme or its parent can complete after a newer edit.
+            _appPreviewActive = false;
+            if (_viewModel.PreviewInApp && (_viewModel.IsDirty || SavedTheme?.Name != _themeService.Current.Name))
+                _previewTimer.Start();
+        }
+
+        private void UpdatePreview() =>
+            PreviewHost.Resources = _themeService.CreateResourceDictionary(_viewModel.BuildDefinition(), complete: true);
+
+        private void ApplyAppPreview()
+        {
+            _appPreviewActive = true;
+            _themeService.ApplyResources(_viewModel.BuildDefinition());
         }
 
         private void RevertAppPreview()
@@ -166,6 +233,7 @@ namespace WolvenKit.Views.Dialogs.Windows
                 }
             }
 
+            _themeService.CurrentThemeChanged -= OnActiveThemeChanged;
             _previewTimer.Stop();
             RevertAppPreview();
             base.OnClosing(e);

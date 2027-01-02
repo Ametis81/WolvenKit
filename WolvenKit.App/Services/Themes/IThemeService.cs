@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Windows;
 using System.Windows.Media;
 
@@ -10,8 +9,8 @@ namespace WolvenKit.App.Services.Themes;
 /// Lists, applies and persists WolvenKit themes.
 /// <para>
 /// Theme colors are written into the resource dictionaries that define them (see ThemeService.LivePatching).
-/// WolvenKit's XAML references them with DynamicResource, so it follows a switch immediately; Syncfusion
-/// controls are re-styled by re-applying the SfSkinManager theme (App.ApplyThemeLive).
+/// Dynamic resources follow the palette immediately. The UI publishes skin-specific
+/// resources through <see cref="ResourcesApplied"/> without reinstalling the skin.
 /// </para>
 /// </summary>
 public interface IThemeService
@@ -20,15 +19,11 @@ public interface IThemeService
 
     public static readonly Color DefaultAccent = Color.FromRgb(0xDF, 0x29, 0x35);
 
-    public static string GetUserThemesDir()
-    {
-        var dir = Path.Combine(ISettingsManager.GetAppData(), "Themes");
-        if (!Directory.Exists(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-        return dir;
-    }
+    IReadOnlyList<(string Group, IReadOnlyList<ThemeDto> Themes)> GetThemeGroups();
+
+    (Color Background, Color Accent) GetSwatchColors(ThemeDto theme);
+    (Brush Background, Brush Accent) GetSwatchBrushes(ThemeDto theme);
+    FrameworkElement CreateSwatch(ThemeDto theme);
 
     ThemeKeyCatalog Catalog { get; }
 
@@ -49,6 +44,10 @@ public interface IThemeService
 
     /// <summary>Raised after <see cref="Current"/> changed and its resources were applied.</summary>
     event EventHandler? CurrentThemeChanged;
+
+    /// <summary>Raised after an app-wide palette is installed, including unsaved previews and reversions.
+    /// The supplied theme can differ from <see cref="Current"/>.</summary>
+    event Action<ThemeDto>? ResourcesApplied;
 
     /// <summary>
     /// Calls <see cref="IThemeAware.OnThemeChanged"/> on <paramref name="listener"/> after every theme change.
@@ -117,6 +116,9 @@ public interface IThemeService
     /// Keys missing from the result keep their default.
     /// </summary>
     IReadOnlyDictionary<string, Color> ResolveEffectiveColors(ThemeDto theme);
+
+    /// <summary>Effective colors and their origins for the editor, including mapped neutral shades.</summary>
+    IReadOnlyDictionary<string, (Color Color, string Source)> ResolveEditorColors(ThemeDto theme);
 
     Color ResolveAccent(ThemeDto theme);
 

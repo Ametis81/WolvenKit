@@ -1,12 +1,8 @@
 using System.Reactive.Disposables;
 using System.Windows;
-using System.Windows.Controls;
 using ReactiveUI;
 using Splat;
-using WolvenKit.App.Extensions;
-using WolvenKit.App.Services;
 using WolvenKit.App.ViewModels.HomePage;
-using WolvenKit.App.ViewModels.HomePage.Pages;
 using WolvenKit.App.ViewModels.Shell;
 using WolvenKit.Views.Shell;
 
@@ -57,13 +53,5 @@ namespace WolvenKit.Views.HomePage
                 mainWindow?.DragMove();
             }
         }
-
-        //private void PluginsPageTab_Selected(object sender, RoutedEventArgs e)
-        //{
-        //    if (sender is TabItem tab && tab.Content is Pages.PluginsToolView view && view.DataContext is PluginsToolViewModel vm)
-        //    {
-        //        //vm.ReloadCommand.SafeExecute();
-        //    }
-        //}
     }
 }

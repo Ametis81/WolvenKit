@@ -142,7 +142,7 @@
                                     MinHeight="{DynamicResource WolvenKitIconSmall}"
                                     Margin="{DynamicResource WolvenKitMarginTinyVertical}"
                                     Background="Transparent"
-                                    Foreground="Gray"
+                                    Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                     Visibility="{Binding Path=PlacementTarget.Tag.IsEmbeddedFile,
                                                          RelativeSource={RelativeSource AncestorType=ContextMenu},
                                                          Converter={StaticResource BooleanToVisibilityConverter}}"
@@ -196,14 +196,28 @@
                             </ContextMenu>
                         </Grid.ContextMenu>
 
-                        <!--  Style x:Null: inherit the tab's foreground (readable on the accent-colored selected tab)  -->
                         <TextBlock
                             Padding="{DynamicResource WolvenKitMarginTiny}"
-                            Style="{x:Null}"
                             FontSize="{DynamicResource WolvenKitFontSubTitle}"
                             Mouse.MouseDown="OnToggleNoobFilter"
                             Text="{Binding Header}"
-                            ToolTip="{Binding FilePath}" />
+                            ToolTip="{Binding FilePath}">
+                            <!-- The idle Syncfusion header can retain the startup brush. Let the
+                                 selected and hovered headers inherit their accent text as usual. -->
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=syncfusion:TabItemExt}}" Value="False" />
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=syncfusion:TabItemExt}}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </Grid>
                 </DataTemplate>
             </syncfusion:TabControlExt.ItemTemplate>

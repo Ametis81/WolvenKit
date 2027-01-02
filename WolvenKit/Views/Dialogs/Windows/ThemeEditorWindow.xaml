@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:hc="https://handyorg.github.io/handycontrol"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:syncfusion="http://schemas.syncfusion.com/wpf"
     xmlns:vm="clr-namespace:WolvenKit.App.ViewModels.Dialogs;assembly=WolvenKit.App"
@@ -13,6 +14,9 @@
     MinHeight="520"
     d:DataContext="{d:DesignInstance Type=vm:ThemeEditorViewModel}"
     Background="{DynamicResource ContentBackground}"
+    SnapsToDevicePixels="True"
+    TextOptions.TextFormattingMode="Display"
+    UseLayoutRounding="True"
     WindowStartupLocation="CenterOwner"
     mc:Ignorable="d">
 
@@ -66,6 +70,7 @@
 
             <TextBlock Style="{StaticResource LabelText}" Text="Name" />
             <TextBox
+                Style="{StaticResource WolvenkitTextBoxStyle}"
                 Grid.Column="1"
                 Margin="0,2,16,2"
                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
@@ -75,6 +80,7 @@
                 Style="{StaticResource LabelText}"
                 Text="Based on" />
             <ComboBox
+                Style="{StaticResource WKChoiceCombo}"
                 Grid.Column="3"
                 Margin="0,2"
                 ItemsSource="{Binding BaseThemeNames}"
@@ -85,6 +91,7 @@
                 Style="{StaticResource LabelText}"
                 Text="Author" />
             <TextBox
+                Style="{StaticResource WolvenkitTextBoxStyle}"
                 Grid.Row="1"
                 Grid.Column="1"
                 Margin="0,2,16,2"
@@ -96,6 +103,7 @@
                 Style="{StaticResource LabelText}"
                 Text="Description" />
             <TextBox
+                Style="{StaticResource WolvenkitTextBoxStyle}"
                 Grid.Row="1"
                 Grid.Column="3"
                 Margin="0,2"
@@ -114,11 +122,12 @@
                     Height="24"
                     Color="{Binding Accent, Mode=TwoWay}" />
                 <Button
+                    Style="{StaticResource WKButtonStyle}"
                     Margin="4,0,24,0"
                     Padding="6,0"
-                    Command="{Binding ResetAccentCommand}"
-                    Content="Reset"
-                    ToolTip="Use the value of the base theme" />
+                    Command="{Binding ToggleAccentCommand}"
+                    Content="{Binding AccentAction}"
+                    ToolTip="Pin keeps this value. Auto removes the override." />
 
                 <TextBlock Style="{StaticResource LabelText}" Text="Text on accent" />
                 <Ellipse Style="{StaticResource OverriddenDot}" Visibility="{Binding IsAccentForegroundOverridden, Converter={StaticResource BoolToVisibility}}" />
@@ -127,13 +136,15 @@
                     Height="24"
                     Color="{Binding AccentForeground, Mode=TwoWay}" />
                 <Button
+                    Style="{StaticResource WKButtonStyle}"
                     Margin="4,0,24,0"
                     Padding="6,0"
-                    Command="{Binding ResetAccentForegroundCommand}"
-                    Content="Reset"
-                    ToolTip="Use the value of the base theme" />
+                    Command="{Binding ToggleAccentForegroundCommand}"
+                    Content="{Binding AccentForegroundAction}"
+                    ToolTip="Pin keeps this value. Auto removes the override." />
 
                 <CheckBox
+                    Style="{StaticResource WolvenKitLiveCheckBox}"
                     VerticalAlignment="Center"
                     Content="Preview in the whole app"
                     IsChecked="{Binding PreviewInApp}"
@@ -152,10 +163,14 @@
             CornerRadius="{DynamicResource WolvenKitSmallRadius}">
             <StackPanel>
             <TextBlock TextWrapping="Wrap">
-                <Run Text="Unchanged colors follow the base theme. &quot;Preview in the whole app&quot; recolors the running app while you edit; Syncfusion controls (docking, grids, menus) update when you save." />
+                <Run Text="Unchanged colors follow the base theme. The preview uses sample files. Turn off whole-app preview to restore the active theme." />
                 <Run Text=" " />
                 <Run Foreground="{DynamicResource WolvenKitYellow}" Text="{Binding OverriddenCount, Mode=OneWay, StringFormat='{}{0} color(s) changed.'}" />
             </TextBlock>
+            <WrapPanel Margin="0,3,0,0" TextElement.Foreground="{DynamicResource ContentForeground}">
+                <TextBlock Margin="0,0,16,0"><Run Text="Accent  " /><Run Text="{Binding AccentInfo, Mode=OneWay}" /></TextBlock>
+                <TextBlock><Run Text="Text on accent  " /><Run Text="{Binding AccentForegroundInfo, Mode=OneWay}" /></TextBlock>
+            </WrapPanel>
             <!-- shown only when some text/background pair is hard to read -->
             <TextBlock
                 Margin="0,4,0,0"
@@ -186,12 +201,14 @@
             <DockPanel>
                 <DockPanel Margin="0,0,0,6" DockPanel.Dock="Top">
                     <CheckBox
+                        Style="{StaticResource WolvenKitLiveCheckBox}"
                         Margin="8,0,0,0"
                         VerticalAlignment="Center"
                         Content="Only changed"
                         DockPanel.Dock="Right"
                         IsChecked="{Binding ShowOnlyOverridden}" />
                     <ComboBox
+                        Style="{StaticResource WKChoiceCombo}"
                         Width="100"
                         Margin="8,0,0,0"
                         VerticalAlignment="Center"
@@ -200,12 +217,14 @@
                         SelectedItem="{Binding Level}"
                         ToolTip="Simple: the main colors, everything else follows them. Advanced: all WolvenKit colors. All: also graph node colors, gray shades and Syncfusion / HandyControl keys. Searching always looks through all colors." />
                     <Button
+                        Style="{StaticResource WKButtonStyle}"
                         Margin="8,0,0,0"
                         Padding="8,0"
                         Command="{Binding ResetAllCommand}"
                         Content="Reset all"
                         DockPanel.Dock="Right" />
                     <TextBox
+                        Style="{StaticResource WolvenkitTextBoxStyle}"
                         x:Name="FilterBox"
                         Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
                         ToolTip="Filter by name, resource key, group or hex value" />
@@ -213,6 +232,9 @@
 
                 <ListBox
                     x:Name="EntriesList"
+                    Background="{DynamicResource ContentBackground}"
+                    Foreground="{DynamicResource ContentForeground}"
+                    ItemContainerStyle="{StaticResource WKChoiceItem}"
                     HorizontalContentAlignment="Stretch"
                     BorderBrush="{DynamicResource BorderAlt}"
                     ItemsSource="{Binding Source={StaticResource EntriesView}}"
@@ -221,6 +243,11 @@
                     VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                     VirtualizingPanel.ScrollUnit="Pixel"
                     VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBox.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+                            <Setter Property="Template" Value="{StaticResource WolvenKitBrowserScrollTemplate}" />
+                        </Style>
+                    </ListBox.Resources>
                     <ListBox.GroupStyle>
                         <GroupStyle>
                             <GroupStyle.HeaderTemplate>
@@ -250,6 +277,9 @@
                                     VerticalAlignment="Center"
                                     ToolTip="{Binding ToolTip}">
                                     <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Origin}">
+                                        <Run Text="{Binding EffectiveHex, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Origin, Mode=OneWay}" />
+                                    </TextBlock>
                                     <!--  Where the color is used  -->
                                     <TextBlock
                                         FontSize="11"
@@ -265,18 +295,21 @@
                                     Margin="6,0"
                                     Color="{Binding Color, Mode=TwoWay}" />
                                 <TextBox
+                                    Style="{StaticResource WolvenkitTextBoxStyle}"
                                     Grid.Column="3"
                                     VerticalContentAlignment="Center"
+                                    Padding="3,0"
                                     FontFamily="Consolas"
                                     Text="{Binding Hex, UpdateSourceTrigger=LostFocus}" />
                                 <Button
+                                    Style="{StaticResource WKButtonStyle}"
                                     Grid.Column="4"
                                     Margin="4,0,0,0"
                                     Padding="6,0"
-                                    Command="{Binding ResetCommand}"
-                                    Content="↺"
-                                    IsEnabled="{Binding IsOverridden}"
-                                    ToolTip="Reset to the base theme" />
+                                    Width="48"
+                                    Command="{Binding ToggleModeCommand}"
+                                    Content="{Binding ModeAction}"
+                                    ToolTip="{Binding ModeHint}" />
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -302,83 +335,199 @@
                             Text="Preview" />
                     </Border>
 
-                    <StackPanel Margin="10">
-                        <!-- Property rows -->
-                        <Border
-                            Padding="8"
-                            Background="{DynamicResource ContentBackgroundAlt}"
-                            BorderBrush="{DynamicResource BorderAlt}"
-                            BorderThickness="1"
-                            CornerRadius="{DynamicResource WolvenKitSmallRadius}">
-                            <StackPanel>
-                                <TextBlock Foreground="{DynamicResource ForegroundColor}" Text="appearanceName" />
-                                <TextBlock Foreground="{DynamicResource ForegroundColor_Grey_Light}" Text="  CName · default" />
-                                <TextBlock Foreground="{DynamicResource ForegroundColor_Grey_Dark}" Text="  ResourcePath · base\characters\..." />
-                                <TextBlock Foreground="{DynamicResource ForegroundColor_Grey_Inactive}" Text="  (inactive)" />
-                            </StackPanel>
-                        </Border>
+                    <TabControl Background="{DynamicResource ContentBackground}" BorderThickness="0" Padding="0"
+                                ItemContainerStyle="{StaticResource WolvenKitBrowserTab}">
+                        <TabControl.Resources>
+                            <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
+                                <Setter Property="Template" Value="{StaticResource WolvenKitBrowserScrollTemplate}" />
+                            </Style>
+                        </TabControl.Resources>
+                        <TabItem Header="Controls">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="10">
+                                    <hc:SearchBar x:Name="SampleSearch" Style="{StaticResource SearchBarExtendBaseStyle}"
+                                                  hc:InfoElement.Placeholder="Search sample files" hc:InfoElement.ShowClearButton="True"
+                                                  Background="Transparent" Foreground="{DynamicResource ContentForeground}"
+                                                  BorderBrush="{DynamicResource WolvenKitSearchBorder}" BorderThickness="1" />
+                                    <ComboBox x:Name="SampleKind" Margin="0,6,0,0" Style="{StaticResource WKChoiceCombo}" />
+                                    <!-- Draw separators on the cells so translucent lines blend with the
+                                         draft surface, including while the application keeps its own theme. -->
+                                    <DataGrid x:Name="SampleFiles" Margin="0,8" Height="154" RowHeight="25" ColumnHeaderHeight="26"
+                                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              HeadersVisibility="Column" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                              Background="{DynamicResource ContentBackground}" Foreground="{DynamicResource ContentForeground}"
+                                              BorderBrush="{DynamicResource WolvenKitGridLine}" BorderThickness="1"
+                                              RowBackground="{DynamicResource ContentBackground}"
+                                              AlternatingRowBackground="{DynamicResource ContentBackground}"
+                                              GridLinesVisibility="None">
+                                        <DataGrid.ColumnHeaderStyle>
+                                            <Style TargetType="DataGridColumnHeader">
+                                                <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                                                <Setter Property="BorderThickness" Value="0,0,1,1" />
+                                                <Setter Property="Padding" Value="6,2" />
+                                            </Style>
+                                        </DataGrid.ColumnHeaderStyle>
+                                        <DataGrid.CellStyle>
+                                            <Style TargetType="DataGridCell">
+                                                <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitGridLine}" />
+                                                <Setter Property="BorderThickness" Value="0,0,1,1" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="DataGridCell">
+                                                            <Border Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                                                <ContentPresenter Margin="5,0" VerticalAlignment="Center" />
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt4}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource WolvenKitListSelection}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                        <Setter Property="BorderThickness" Value="1" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGrid.CellStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="File name" Binding="{Binding Name}" Width="*" />
+                                            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="90" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel>
+                                        <Button Content="Next file" Style="{StaticResource WKButtonPrimaryStyle}" Padding="10,4"
+                                                IsEnabled="{Binding HasItems, ElementName=SampleFiles}" Click="NextSample" />
+                                        <Button Content="Reset filters" Style="{StaticResource WKButtonStyle}" Padding="10,4"
+                                                Margin="6,0,0,0" Click="ResetSamples" />
+                                    </WrapPanel>
+                                    <TextBlock Margin="0,12,0,4" Text="Project name" Foreground="{DynamicResource ContentForeground}" />
+                                    <TextBox Text="Night City" Style="{StaticResource WolvenkitTextBoxStyle}" />
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <WrapPanel.Resources>
+                                            <Style TargetType="CheckBox" BasedOn="{StaticResource WolvenKitLiveCheckBox}">
+                                                <Setter Property="Margin" Value="0,0,12,8" />
+                                            </Style>
+                                        </WrapPanel.Resources>
+                                        <CheckBox Content="Textures" IsChecked="True" />
+                                        <CheckBox Content="Meshes" />
+                                        <CheckBox Content="Animations" IsThreeState="True" IsChecked="{x:Null}" />
+                                        <CheckBox Content="Disabled" IsEnabled="False" />
+                                        <CheckBox Content="Read-only" IsEnabled="False" IsChecked="True" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Palette and nodes">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="10">
+                                    <!-- Property rows -->
+                                    <Border
+                                        Padding="8"
+                                        Background="{DynamicResource ContentBackgroundAlt}"
+                                        BorderBrush="{DynamicResource BorderAlt}"
+                                        BorderThickness="1"
+                                        CornerRadius="{DynamicResource WolvenKitSmallRadius}">
+                                        <StackPanel>
+                                            <TextBlock Foreground="{DynamicResource ForegroundColor}" Text="appearanceName" />
+                                            <TextBlock Foreground="{DynamicResource ForegroundColor_Grey_Light}" Text="  CName · default" />
+                                            <TextBlock Foreground="{DynamicResource ForegroundColor_Grey_Dark}" Text="  ResourcePath · base\characters\..." />
+                                            <TextBlock Foreground="{DynamicResource ForegroundColor_Grey_Inactive}" Text="  (inactive)" />
+                                        </StackPanel>
+                                    </Border>
 
-                        <!-- Palette chips -->
-                        <WrapPanel Margin="0,10,0,0">
-                            <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitRed}" ToolTip="Red" />
-                            <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitCyan}" ToolTip="Cyan" />
-                            <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitYellow}" ToolTip="Yellow" />
-                            <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitGreen}" ToolTip="Green" />
-                            <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitOrange}" ToolTip="Orange" />
-                            <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitPurple}" ToolTip="Purple" />
-                            <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitTan}" ToolTip="Tan" />
-                        </WrapPanel>
+                                    <!-- Palette chips -->
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitRed}" ToolTip="Red" />
+                                        <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitCyan}" ToolTip="Cyan" />
+                                        <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitYellow}" ToolTip="Yellow" />
+                                        <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitGreen}" ToolTip="Green" />
+                                        <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitOrange}" ToolTip="Orange" />
+                                        <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitPurple}" ToolTip="Purple" />
+                                        <Border Width="36" Height="20" Margin="0,0,4,4" CornerRadius="{DynamicResource WolvenKitTinyRadius}" Background="{DynamicResource WolvenKitTan}" ToolTip="Tan" />
+                                    </WrapPanel>
 
-                        <!-- Status texts -->
-                        <TextBlock Margin="0,6,0,0" Foreground="{DynamicResource ForegroundColor_Cyan}" Text="Info: archive loaded" />
-                        <TextBlock Foreground="{DynamicResource ForegroundColor_Yellow}" Text="Warning: missing material" />
-                        <TextBlock Foreground="{DynamicResource ForegroundColor_Red}" Text="Error: file not found" />
+                                    <!-- Status texts -->
+                                    <TextBlock Margin="0,6,0,0" Foreground="{DynamicResource ForegroundColor_Cyan}" Text="Info: archive loaded" />
+                                    <TextBlock Foreground="{DynamicResource ForegroundColor_Yellow}" Text="Warning: missing material" />
+                                    <TextBlock Foreground="{DynamicResource ForegroundColor_Red}" Text="Error: file not found" />
 
-                        <!-- Buttons -->
-                        <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
-                            <Border Padding="12,4" CornerRadius="{DynamicResource WolvenKitSmallRadius}">
-                                <Border.Background>
-                                    <SolidColorBrush Color="{Binding Accent}" />
-                                </Border.Background>
-                                <TextBlock Text="Accent button">
-                                    <TextBlock.Foreground>
-                                        <SolidColorBrush Color="{Binding AccentForeground}" />
-                                    </TextBlock.Foreground>
-                                </TextBlock>
-                            </Border>
-                            <Border
-                                Margin="8,0,0,0"
-                                Padding="12,4"
-                                Background="{DynamicResource BackgroundColor_Control}"
-                                BorderBrush="{DynamicResource BorderAlt}"
-                                BorderThickness="1"
-                                CornerRadius="{DynamicResource WolvenKitSmallRadius}">
-                                <TextBlock Foreground="{DynamicResource ForegroundColor}" Text="Button" />
-                            </Border>
-                        </StackPanel>
-
-                        <!-- Graph nodes -->
-                        <Border Margin="0,12,0,0" Background="{DynamicResource ContentBackgroundAlt3}" CornerRadius="{DynamicResource WolvenKitSmallRadius}">
-                            <StackPanel Margin="8" Orientation="Horizontal">
-                                <Border Width="110" BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
-                                    <StackPanel>
-                                        <Border Padding="6,3" Background="{DynamicResource QuestStartNodeHeader}">
-                                            <TextBlock Foreground="{DynamicResource ForegroundColor}" Text="Start" />
-                                        </Border>
-                                        <Border Height="34" Background="{DynamicResource QuestStartNodeContent}" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Width="110" Margin="10,0,0,0" BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
-                                    <StackPanel>
-                                        <Border Padding="6,3" Background="{DynamicResource QuestEndNodeHeader}">
-                                            <TextBlock Foreground="{DynamicResource ForegroundColor}" Text="End" />
-                                        </Border>
-                                        <Border Height="34" Background="{DynamicResource QuestEndNodeContent}" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                                    <!-- Graph nodes -->
+                                    <Border Margin="0,12,0,0" Background="{DynamicResource GraphCanvasBackground}" CornerRadius="{DynamicResource WolvenKitSmallRadius}">
+                                        <StackPanel Margin="8" Orientation="Horizontal">
+                                            <Border Width="100" BorderBrush="{DynamicResource GraphHighlight}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
+                                                <StackPanel>
+                                                    <Border Padding="6,3" Background="{DynamicResource QuestStartNodeHeader}">
+                                                        <TextBlock Foreground="{DynamicResource GraphNodeText}"><Run Text="[1] " Foreground="{DynamicResource GraphNodeId}" /><Run Text="Start" /></TextBlock>
+                                                    </Border>
+                                                    <Border Height="34" Background="{DynamicResource QuestStartNodeContent}">
+                                                        <TextBlock Margin="6,0" VerticalAlignment="Center" Foreground="{DynamicResource GraphNodeDetail}" Text="Output" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center" Width="44">
+                                                <Border Height="2" Background="{DynamicResource GraphWire}" ToolTip="Connection" />
+                                                <Border Height="2" Margin="0,8,0,0" Background="{DynamicResource GraphSelection}" ToolTip="Selected connection" />
+                                            </StackPanel>
+                                            <Border Width="100" BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
+                                                <StackPanel>
+                                                    <Border Padding="6,3" Background="{DynamicResource QuestEndNodeHeader}">
+                                                        <TextBlock Foreground="{DynamicResource GraphNodeText}"><Run Text="[2] " Foreground="{DynamicResource GraphNodeId}" /><Run Text="End" /></TextBlock>
+                                                    </Border>
+                                                    <Border Height="34" Background="{DynamicResource QuestEndNodeContent}">
+                                                        <TextBlock Margin="6,0" VerticalAlignment="Center" Foreground="{DynamicResource GraphSocketDetail}" Text="Input (0)" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Contrast">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="10" TextElement.Foreground="{DynamicResource ContentForeground}">
+                                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Text="Low contrast appears first. Aim for 4.5:1 for text and 3:1 on the accent. These checks do not block saving." />
+                                    <ItemsControl ItemsSource="{Binding ContrastChecks}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource BorderAlt}" BorderThickness="0,0,0,1" Padding="0,6">
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <Border DockPanel.Dock="Left" Width="42" Padding="3">
+                                                                <Border.Background>
+                                                                    <SolidColorBrush Color="{Binding Surface}" />
+                                                                </Border.Background>
+                                                                <TextBlock HorizontalAlignment="Center" Text="Aa">
+                                                                    <TextBlock.Foreground>
+                                                                        <SolidColorBrush Color="{Binding TextColor}" />
+                                                                    </TextBlock.Foreground>
+                                                                </TextBlock>
+                                                            </Border>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Result}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap" />
+                                                        </DockPanel>
+                                                        <TextBlock Margin="0,4,0,0" Text="{Binding Keys}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
                 </DockPanel>
             </Border>
         </Grid>
@@ -387,6 +536,7 @@
         <DockPanel Grid.Row="3" Margin="0,10,0,0">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                 <Button
+                    Style="{StaticResource WKButtonStyle}"
                     x:Name="ExportButton"
                     Padding="10,4"
                     Click="ExportButton_OnClick"
@@ -401,17 +551,20 @@
                     Foreground="{DynamicResource ForegroundColor_Red}"
                     Text="{Binding ValidationError}" />
                 <Button
+                    Style="{StaticResource WKButtonStyle}"
                     x:Name="SaveButton"
                     Padding="12,4"
                     Click="SaveButton_OnClick"
                     Content="Save" />
                 <Button
+                    Style="{StaticResource WKButtonStyle}"
                     x:Name="SaveApplyButton"
                     Margin="8,0,0,0"
                     Padding="12,4"
                     Click="SaveApplyButton_OnClick"
                     Content="Save and use" />
                 <Button
+                    Style="{StaticResource WKButtonStyle}"
                     Margin="8,0,0,0"
                     Padding="12,4"
                     Click="CloseButton_OnClick"

@@ -33,7 +33,7 @@ namespace WolvenKit.Views.Tools
     /// <summary>
     /// Interaction logic for RedTreeView.xaml
     /// </summary>
-    public partial class RedTreeView : UserControl
+    public partial class RedTreeView : UserControl, WolvenKit.App.Services.Themes.IThemeAware
     {
         private readonly IModifierViewStateService _modifierViewStateSvc;
         private readonly ILoggerService _loggerService;
@@ -44,6 +44,88 @@ namespace WolvenKit.Views.Tools
         private readonly CvmMaterialTools _cvmMaterialTools;
         private readonly RedTypeTemplateService _redTypeTemplateService;
 
+
+        void WolvenKit.App.Services.Themes.IThemeAware.OnThemeChanged()
+        {
+            if (IsLoaded)
+                Dispatcher.BeginInvoke(RefreshTreeSurface, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private void RefreshTreeSurface()
+        {
+            if (!TreeView.IsLoaded || TreeView.Template is not { } template)
+                return;
+
+            // MaterialDark gives the root, empty area and node host independent fills.
+            foreach (var name in new[] { "treeViewGrid", "PART_TreeViewBorder", "PART_ScrollViewer",
+                                         "PART_TreeNodeContainer", "PART_EmptyContent" })
+            {
+                if (template.FindName(name, TreeView) is FrameworkElement part)
+                    BindSurface(part);
+            }
+            BindTreeSurface(TreeView);
+            WolvenKit.Helpers.LiveGridParts.QueueRefresh(this);
+        }
+
+        private void BindSurface(FrameworkElement part)
+        {
+            // The nested Syncfusion templates can shadow application brush keys.
+            // Use the outer tree's resolved brush, which also follows later switches.
+            var property = part switch
+            {
+                Control => Control.BackgroundProperty,
+                Panel => Panel.BackgroundProperty,
+                Border => Border.BackgroundProperty,
+                System.Windows.Shapes.Rectangle => System.Windows.Shapes.Shape.FillProperty,
+                _ => null
+            };
+            if (property != null)
+                part.SetBinding(property, new Binding(nameof(Background)) { Source = TreeView, Mode = BindingMode.OneWay });
+        }
+
+        private void BindTreeSurface(DependencyObject parent)
+        {
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                if (System.Windows.Media.VisualTreeHelper.GetChild(parent, i) is not FrameworkElement part ||
+                    part is System.Windows.Controls.Primitives.ScrollBar or System.Windows.Controls.Primitives.ButtonBase)
+                    continue;
+
+                if (part is Syncfusion.UI.Xaml.TreeView.TreeViewItem item)
+                {
+                    LiveTreeItem(item);
+                    continue;
+                }
+
+                if (part is Border or Panel or ScrollViewer or ItemsControl)
+                    BindSurface(part);
+                if (part is not Panel { IsItemsHost: true })
+                    BindTreeSurface(part);
+            }
+        }
+
+        internal static void LiveTreeItem(Syncfusion.UI.Xaml.TreeView.TreeViewItem item)
+        {
+            item.SetBinding(Control.ForegroundProperty, new Binding(nameof(Foreground))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(SfTreeView), 1)
+            });
+            item.SetBinding(Control.BackgroundProperty, new Binding(nameof(Background))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(SfTreeView), 1)
+            });
+            // MaterialDark paints BorderContent over ROOT. Bind the base value so the
+            // DropAsChild storyboard can still temporarily override the row color.
+            if (item.Template?.FindName("BorderContent", item) is Border content)
+                content.SetBinding(Border.BackgroundProperty, new Binding(nameof(Background)) { Source = item });
+            if (item.Template?.FindName("PART_ContentView", item) is Control view)
+                view.SetBinding(Control.ForegroundProperty, new Binding(nameof(Foreground)) { Source = item });
+            if (item.Template?.FindName("PART_HoverBorder", item) is Border hover)
+            {
+                hover.SetResourceReference(Border.BackgroundProperty, "ContentBackgroundAlt4");
+                hover.SetResourceReference(Border.BorderBrushProperty, "BorderAlt");
+            }
+        }
 
         public RedTreeView()
         {
@@ -59,6 +141,14 @@ namespace WolvenKit.Views.Tools
             InitializeComponent();
 
             TreeView.ApplyTemplate();
+            TreeView.Loaded += (_, _) => RefreshTreeSurface();
+            // Cached document tabs can become visible again without another Loaded.
+            TreeView.IsVisibleChanged += (_, args) =>
+            {
+                if (args.NewValue is true && TreeView.IsLoaded)
+                    WolvenKit.Helpers.LiveGridParts.QueueRefresh(this);
+            };
+            Locator.Current.GetService<WolvenKit.App.Services.Themes.IThemeService>()?.Register(this);
 
             Loaded += RedTreeView_Loaded;
             Unloaded += RedTreeView_Unloaded;

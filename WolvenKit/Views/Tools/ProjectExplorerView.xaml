@@ -147,6 +147,7 @@
 
             <ContextMenu
                 x:Key="TreeGridContextMenu"
+                Template="{DynamicResource BrowserContextMenuTemplate}"
                 FontSize="{DynamicResource WolvenKitFontSubTitle}"
                 Style="{DynamicResource WPFContextMenuStyle}"
                 ContextMenuOpening="OnContextMenuOpen"
@@ -1185,7 +1186,9 @@
             AutoGenerateColumns="False"
             ChildPropertyName="Children"
             ContextMenu="{StaticResource TreeGridContextMenu}"
-            CurrentCellBorderBrush="White"
+            SelectionBackground="{DynamicResource ContentBackgroundAlt5}"
+            SelectionForeground="{DynamicResource ContentForeground}"
+            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
             CurrentCellBorderThickness="0"
             FilterLevel="Extended"
             NodeExpanded="TreeGrid_OnNodeExpanded"
@@ -1256,7 +1259,10 @@
             AutoGenerateColumns="False"
             ContextMenu="{StaticResource TreeGridContextMenu}"
             ContextMenuOpening="OnContextMenuOpen"
-            CurrentCellBorderBrush="White"
+            RowSelectionBrush="{DynamicResource ContentBackgroundAlt5}"
+            RowHoverHighlightingBrush="{DynamicResource ContentBackgroundAlt3}"
+            SelectionForegroundBrush="{DynamicResource ContentForeground}"
+            CurrentCellBorderBrush="{DynamicResource WolvenKitAccent}"
             CurrentCellBorderThickness="0"
             IsReadOnly="True"
             SelectedItem="{Binding SelectedItem}"
@@ -1278,10 +1284,11 @@
                 <Style TargetType="syncfusion:GridHeaderCellControl">
                     <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt}" />
                     <Setter Property="Foreground" Value="{DynamicResource WolvenKitGrayCC}" />
-                    <Setter Property="FontSize" Value="{DynamicResource WolvenKitFontSubTitle}" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
                     <Setter Property="BorderBrush" Value="Transparent" />
                     <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="FontSize" Value="{DynamicResource WolvenKitFontSubTitle}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="Foreground" Value="#CCCCCC" />
                     <Setter Property="Padding" Value="6,3" />
                 </Style>
 
@@ -1349,7 +1356,6 @@
         <TextBlock
             x:Name="LoadingText"
             Grid.Row="2"
-            Grid.RowSpan="2"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Background="Transparent"

@@ -281,6 +281,41 @@ public class ThemeServiceTests
     }
 
     [Fact]
+    public void PreviewAndRevert_NotifyViewsWithoutChangingTheActiveTheme()
+    {
+        using var f = new Fixture();
+        var original = f.Service.Current;
+        var setting = f.ActiveTheme;
+        var listener = new Listener();
+        f.Service.Register(listener);
+        var activeChanges = 0;
+        f.Service.CurrentThemeChanged += (_, _) => activeChanges++;
+
+        f.Service.ApplyResources(f.Get(NightCity));
+        Assert.Equal(1, listener.Calls);
+        Assert.Equal(original.Name, f.Service.Current.Name);
+        Assert.Equal(setting, f.ActiveTheme);
+        f.Service.ApplyResources(f.Service.Current);
+        Assert.Equal(2, listener.Calls);
+        Assert.Equal(0, activeChanges);
+
+        f.Service.SetActive(NightCity);
+        Assert.Equal(3, listener.Calls);
+        Assert.Equal(1, activeChanges);
+    }
+
+    [Fact]
+    public void Register_IsIdempotentAcrossRepeatedLoads()
+    {
+        using var f = new Fixture();
+        var listener = new Listener();
+        f.Service.Register(listener);
+        f.Service.Register(listener);
+        f.Service.ApplyResources(f.Get(NightCity));
+        Assert.Equal(1, listener.Calls);
+    }
+
+    [Fact]
     public void RegisteredListeners_AreNotified_EvenIfOneThrows()
     {
         using var f = new Fixture();
@@ -297,7 +332,51 @@ public class ThemeServiceTests
 
     #endregion
 
+    [Fact]
+    public void SwatchBrushesAreFrozenAndMatchResolvedColors()
+    {
+        using var f = new Fixture();
+        var theme = f.Get(NightCity);
+        var colors = f.Service.GetSwatchColors(theme);
+        var (background, accent) = f.Service.GetSwatchBrushes(theme);
+        Assert.True(background.IsFrozen);
+        Assert.True(accent.IsFrozen);
+        Assert.Equal(colors.Background, Assert.IsType<SolidColorBrush>(background).Color);
+        Assert.Equal(colors.Accent, Assert.IsType<SolidColorBrush>(accent).Color);
+    }
+
     #region repository
+
+    [Theory]
+    [InlineData("a/b", "a_b.json")]
+    [InlineData("a:b", "a_b.json")]
+    [InlineData("a?b", "a_b.json")]
+    [InlineData("CON", "_CON.json")]
+    [InlineData("com1.test", "_com1.test.json")]
+    public void Repository_UsesSafeWindowsNames(string name, string expected)
+    {
+        using var f = new Fixture();
+        var repository = new ThemeRepository(new Mock<ILoggerService>().Object, f.Directory);
+        Assert.Equal(Path.Combine(f.Directory, expected), repository.Save(new ThemeDto { Name = name }));
+    }
+
+    [Fact]
+    public void Repository_AllowsMissingOptionalFields()
+    {
+        using var f = new Fixture();
+        var repository = new ThemeRepository(new Mock<ILoggerService>().Object, f.Directory);
+        var path = Path.Combine(f.Directory, "Minimal.json");
+        File.WriteAllText(path, """{"name":"Minimal"}""");
+        var theme = repository.Read(path);
+        Assert.Null(theme.Author);
+        Assert.Null(theme.Description);
+        Assert.Null(theme.BasedOn);
+        Assert.Null(theme.Accent);
+        Assert.Null(theme.AccentForeground);
+        repository.Write(theme, path);
+        using var saved = JsonDocument.Parse(File.ReadAllText(path));
+        Assert.False(saved.RootElement.TryGetProperty("accent", out _));
+    }
 
     [Fact]
     public void Repository_SaveThenRead_RoundTrips_AndSanitizesFileName()
@@ -489,6 +568,124 @@ public class ThemeServiceTests
     #region import / export
 
     [Fact]
+    public void Editor_TracksSourcesAndCanPinAndReleaseADerivedColor()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.Black);
+        f.Service.SetDefaultColor("WolvenKitGraphCanvasBackground", Colors.Black);
+        f.Service.SetDefaultColor("WolvenKitRedColor", Colors.Red);
+        f.SaveNew("Parent", null, ("ContentBackground", "#101010"));
+        f.SaveNew("Other", null, ("ContentBackground", "#303030"));
+        var editor = new ThemeEditorViewModel(f.Service, f.SaveNew("Child", "Parent"));
+        var canvas = editor.Entries.Single(e => e.Key == "WolvenKitGraphCanvasBackground");
+        Assert.Equal("Default", editor.Entries.Single(e => e.Key == "WolvenKitRedColor").Origin);
+        Assert.Equal("Inherited · Parent", editor.Entries.Single(e => e.Key == "ContentBackground").Origin);
+        Assert.Equal("Derived · ContentBackground", canvas.Origin);
+        Assert.Equal("#101010", canvas.EffectiveHex);
+        canvas.ToggleModeCommand.Execute(null);
+        editor.BasedOn = "Other";
+        Assert.Equal("Explicit", canvas.Origin);
+        Assert.Equal("#101010", editor.BuildDefinition().Colors[canvas.Key]);
+        var resources = f.Service.CreateResourceDictionary(editor.BuildDefinition());
+        Assert.Equal(canvas.Color, Assert.IsType<SolidColorBrush>(resources["GraphCanvasBackground"]).Color);
+        canvas.ToggleModeCommand.Execute(null);
+        Assert.Equal("Derived · ContentBackground", canvas.Origin);
+        Assert.Equal("#303030", canvas.EffectiveHex);
+        Assert.Empty(editor.BuildDefinition().Colors);
+    }
+
+    [Fact]
+    public void Editor_ShowsRenderedHexWhilePreservingStoredAlpha()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.Black);
+        var draft = f.SaveNew("Draft", null, ("ContentBackground", "#80FFFFFF"));
+        var editor = new ThemeEditorViewModel(f.Service, draft);
+        var row = editor.Entries.Single(e => e.Key == "ContentBackground");
+        Assert.Equal("#808080", row.EffectiveHex);
+        Assert.Equal("#80FFFFFF", editor.BuildDefinition().Colors[row.Key]);
+    }
+
+    [Fact]
+    public void Editor_ResetAllPublishesOneCompletePaletteAndKeepsUnknownKeys()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.Black);
+        f.Service.SetDefaultColor("BorderAlt", Colors.Gray);
+        f.SaveNew("Parent", null, ("ContentBackground", "#123456"), ("WolvenKitAccent", "#FFFFFF"));
+        var child = f.SaveNew("Child", "Parent", ("ContentBackground", "#445566"),
+            ("BorderAlt", "#808080"), ("WolvenKitAccent", "#000000"), ("FutureBrush", "#112233"));
+        var editor = new ThemeEditorViewModel(f.Service, child);
+        var updates = 0;
+        editor.PaletteChanged += (_, _) => updates++;
+        editor.ResetAllCommand.Execute(null);
+        Assert.Equal(1, updates);
+        Assert.Equal(0, editor.OverriddenCount);
+        Assert.Equal(Colors.White, editor.Accent);
+        Assert.Equal(Colors.Black, editor.AccentForeground);
+        Assert.Equal(Hex("#123456"), editor.Entries.Single(e => e.Key == "ContentBackground").Color);
+        var draft = editor.BuildDefinition();
+        Assert.Null(draft.Accent);
+        Assert.Null(draft.AccentForeground);
+        Assert.Equal("#112233", Assert.Single(draft.Colors).Value);
+    }
+
+    [Fact]
+    public void Editor_PreservesUnknownAndExplicitEqualValues_UntilReset()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("BorderAlt", Colors.Black);
+        f.SaveNew("Parent", null, ("BorderAlt", "#123456"));
+        var child = f.SaveNew("Child", "Parent", ("BorderAlt", "#123456"), ("FutureBrush", "#112233"));
+        var editor = new ThemeEditorViewModel(f.Service, child);
+        var border = editor.Entries.Single(e => e.Key == "BorderAlt");
+        Assert.True(border.IsOverridden);
+        Assert.Equal(Hex("#123456"), f.Service.ResolveOverrides(editor.BuildDefinition())["BorderAlt"]);
+        Assert.Contains("BorderAlt", editor.BuildDefinition().Colors.Keys);
+        border.ResetCommand.Execute(null);
+        var result = editor.BuildDefinition();
+        Assert.DoesNotContain("BorderAlt", result.Colors.Keys);
+        Assert.Equal("#112233", result.Colors["FutureBrush"]);
+    }
+
+    [Fact]
+    public void Accent_ChildAliasWinsOverParent_DedicatedFieldWinsWithinChild()
+    {
+        using var f = new Fixture();
+        var child = new ThemeDto
+        {
+            Name = "Child", BasedOn = NightCity,
+            Colors = { ["WolvenKitAccent"] = "#112233", ["WolvenKitAccentForeground"] = "#ABCDEF" }
+        };
+        Assert.Equal(Hex("#112233"), f.Service.ResolveAccent(child));
+        child.Accent = "#334455";
+        var map = f.Service.ResolveEffectiveColors(child);
+        Assert.Equal(Hex("#334455"), map["WolvenKitAccent"]);
+        Assert.Equal(Hex("#ABCDEF"), map["WolvenKitAccentForeground"]);
+        var saved = new ThemeEditorViewModel(f.Service, child).BuildDefinition();
+        Assert.DoesNotContain("WolvenKitAccent", saved.Colors.Keys);
+        Assert.Equal(Hex("#334455"), f.Service.ResolveAccent(saved));
+        Assert.Equal(Hex("#ABCDEF"), f.Service.ResolveAccentForeground(saved));
+    }
+
+    [Fact]
+    public void Export_PreservesInheritedControlContrastAndNeutralMapping()
+    {
+        using var f = new Fixture();
+        f.Service.Save(new ThemeDto { Name = "Parent", BasedOn = "High Contrast", DeriveNeutralColors = false });
+        var child = f.SaveNew("Child", "Parent");
+        var path = Path.Combine(f.Directory, "flat.json");
+        f.Service.Export(child, path, flatten: true);
+        var flat = new ThemeRepository(new Mock<ILoggerService>().Object, f.Directory).Read(path);
+        Assert.Null(flat.BasedOn);
+        Assert.False(flat.DeriveNeutralColors);
+        Assert.Equal(f.Service.ResolveEffectiveColors(child).OrderBy(p => p.Key),
+            f.Service.ResolveEffectiveColors(flat).OrderBy(p => p.Key));
+        f.Service.Delete(f.Get("Parent"));
+        Assert.False(f.Get("Child").DeriveNeutralColors);
+    }
+
+    [Fact]
     public void Export_Flattened_ContainsInheritedColors_AndNoBase()
     {
         using var f = new Fixture();
@@ -523,6 +720,81 @@ public class ThemeServiceTests
     #endregion
 
     #region neutral colors, contrast, parsing
+
+    [Theory]
+    [InlineData("Militech Field")]
+    [InlineData("Arasaka White")]
+    [InlineData("Trauma Team Clinical")]
+    [InlineData("Netrunner Daylight")]
+    public void LightThemes_KeepPropertyAndLogTextReadable(string name)
+    {
+        using var f = new Fixture();
+        var theme = f.Get(name);
+        var colors = f.Service.ResolveEffectiveColors(theme);
+        void Check(string key, string background) =>
+            Assert.True(ThemeService.ContrastRatio(colors[key], colors[background]) >= 4.5,
+                $"{name}: {key} on {background}");
+
+        foreach (var key in new[] { "ForegroundColor_Grey_Dark", "WolvenKitTanColor" })
+        {
+            Check(key, "ContentBackground");
+            Check(key, "ContentBackgroundAlt5");
+        }
+        foreach (var key in new[] { "WolvenKitPurpleColor", "WolvenKitYellowColor", "WolvenKitRedColor", "WolvenKitGreenColor" })
+        {
+            Check(key, "ContentBackground");
+            Check(key, "ContentBackgroundAlt2");
+        }
+
+        var resources = f.Service.CreateResourceDictionary(theme);
+        Color BrushColor(string key) => Assert.IsType<SolidColorBrush>(resources[key]).Color;
+        Assert.True(ThemeService.ContrastRatio(BrushColor("GraphNodeId"), BrushColor("GraphCanvasBackground")) >= 4.5);
+        Assert.True(ThemeService.ContrastRatio(BrushColor("GraphWire"), BrushColor("GraphCanvasBackground")) >= 3);
+    }
+
+    [Theory]
+    [InlineData("#0B1513", "#D6F5EA", "#2EF2C2")]
+    [InlineData("#F4F1E8", "#1A1810", "#E6B800")]
+    public void ControlColors_FollowSurfaceAndRespectOverrides(string background, string foreground, string accent)
+    {
+        using var f = new Fixture();
+        var theme = new ThemeDto
+        {
+            Name = "Control colors",
+            Accent = accent,
+            Colors = { ["ContentBackground"] = background, ["ContentForeground"] = foreground }
+        };
+        var colors = f.Service.ResolveEffectiveColors(theme);
+        double Ratio(string key) => ThemeService.ContrastRatio(colors[key], Hex(background));
+        Assert.InRange(Ratio("WolvenKitCheckBoxBorder"), 4.2, 4.5);
+        Assert.True(Ratio("WolvenKitScrollThumb") >= 3);
+        Assert.True(Ratio("WolvenKitPlaceholderForeground") >= 4.5);
+        Assert.True(Ratio("WolvenKitControlHoverBorder") >= 3.5);
+
+        theme.Colors["WolvenKitCheckBoxBorder"] = "#123456";
+        theme.Colors["WolvenKitSearchBorder"] = "#ABCDEF";
+        colors = f.Service.ResolveEffectiveColors(theme);
+        Assert.Equal(Hex("#123456"), colors["WolvenKitCheckBoxBorder"]);
+        Assert.Equal(Hex("#ABCDEF"), colors["WolvenKitSearchBorder"]);
+    }
+
+    [Fact]
+    public void ControlColors_TintNeutralControlsFromTheThemeBorder()
+    {
+        using var f = new Fixture();
+        var theme = new ThemeDto
+        {
+            Name = "Tinted",
+            Colors = { ["ContentBackground"] = "#121212", ["ContentForeground"] = "#FFFFFF", ["BorderAlt"] = "#4A2443" }
+        };
+        var colors = f.Service.ResolveEffectiveColors(theme);
+        foreach (var key in new[] { "WolvenKitSearchBorder", "WolvenKitButtonBorder", "WolvenKitScrollThumb", "WolvenKitCheckBoxBorder" })
+        {
+            var color = colors[key];
+            Assert.True(color.R > color.G && color.B > color.G, key);
+        }
+        Assert.Equal(colors["WolvenKitSearchBorder"], colors["WolvenKitButtonBorder"]);
+    }
 
     [Fact]
     public void NeutralMapper_InterpolatesGrays_KeepsColorsAndAlpha()
@@ -592,6 +864,68 @@ public class ThemeServiceTests
 
         Assert.Null(f.Service.BuildNeutralMapper(oneAnchor));
         Assert.Null(f.Service.BuildNeutralMapper(disabled));
+    }
+
+    [Fact]
+    public void BuiltInThemes_AllEditorContrastPairsMeetTheirThresholds()
+    {
+        using var f = new Fixture();
+        var path = FindRepositoryFile(Path.Combine("WolvenKit", "Themes", "App.Styles.xaml"));
+        Assert.NotNull(path);
+
+        // The headless fixture has no Application.Resources. Use the actual stock
+        // palette and the MaterialDark surfaces required by the editor checks.
+        f.Service.SetDefaultColor("ContentBackground", Hex("#121212"));
+        f.Service.SetDefaultColor("ContentBackgroundAlt2", Hex("#242424"));
+        f.Service.SetDefaultColor("ContentForeground", Hex("#DDFFFFFF"));
+        var styles = System.Xml.Linq.XDocument.Load(path);
+        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        foreach (var element in styles.Root!.Elements())
+        {
+            if (element.Attribute(x + "Key")?.Value is not { } key || f.Service.Catalog.Find(key) is null)
+                continue;
+
+            var value = element.Name.LocalName == "Color" ? element.Value : element.Attribute("Color")?.Value;
+            if (value is not null && !value.StartsWith('{') && ThemeService.TryParseColor(value) is { } color)
+                f.Service.SetDefaultColor(key, color);
+        }
+
+        var themes = f.Service.Themes.Where(t => t.IsBuiltIn).ToArray();
+        Assert.True(themes.Length >= 20);
+        foreach (var theme in themes)
+        {
+            var editor = new ThemeEditorViewModel(f.Service, theme);
+            Assert.Equal(15, editor.ContrastChecks.Count);
+            foreach (var check in editor.ContrastChecks)
+                Assert.False(check.IsLow, $"{theme.Name} / {check.Label}: {check.Result}, minimum {check.Minimum}");
+        }
+    }
+
+    [Fact]
+    public void EditorContrast_FollowsBaseAndCompositesTranslucentTextWithoutChangingTheDraft()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.White);
+        f.Service.SetDefaultColor("ContentForeground", Colors.Black);
+        f.SaveNew("Paper", null, ("ContentBackground", "#FFFFFF"), ("ContentForeground", "#000000"));
+        f.SaveNew("Ink", null, ("ContentBackground", "#000000"), ("ContentForeground", "#FFFFFF"));
+        var editor = new ThemeEditorViewModel(f.Service, f.SaveNew("Draft", "Paper"));
+        ThemeEditorViewModel.ContrastCheck MainText() =>
+            editor.ContrastChecks.Single(c => c.Keys == "ContentForeground / ContentBackground");
+
+        Assert.Equal(21.0, MainText().Ratio, 2);
+        editor.BasedOn = "Ink";
+        Assert.Equal(Colors.Black, MainText().Surface);
+        var text = editor.Entries.Single(e => e.Key == "ContentForeground");
+        text.Color = Color.FromArgb(64, 255, 255, 255);
+        Assert.Equal(Color.FromRgb(64, 64, 64), MainText().TextColor);
+        Assert.True(MainText().IsLow);
+        Assert.True(editor.ContrastChecks.First().IsLow);
+        Assert.NotNull(editor.ContrastWarning);
+        Assert.Equal(text.Color, ThemeService.TryParseColor(editor.BuildDefinition().Colors[text.Key]));
+        text.ResetCommand.Execute(null);
+        Assert.False(MainText().IsLow);
+        Assert.DoesNotContain(text.Key, editor.BuildDefinition().Colors.Keys);
     }
 
     [Fact]

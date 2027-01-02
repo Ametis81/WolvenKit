@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using ReactiveUI;
 using Splat;
+using WolvenKit.App.Services.Themes;
 using WolvenKit.App.Interaction;
 using WolvenKit.App.Interaction.Options;
 using WolvenKit.App.Models.ProjectManagement.Project;
@@ -16,8 +17,11 @@ namespace WolvenKit.Views.Shell;
 /// <summary>
 /// Interaction logic for MenuBarView.xaml
 /// </summary>
-public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
+public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>, IThemeAware
 {
+    void IThemeAware.OnThemeChanged() =>
+        SyncfusionFreshStyles.RefreshControlStyles(this, "Menu", typeof(MenuItem), typeof(Separator));
+
     private AppViewModel _mainViewModel;
 
     //public static MaterialsRepositoryDialog MaterialsRepositoryDia { get; set; }
@@ -28,6 +32,7 @@ public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
         DataContext = ViewModel;
 
         InitializeComponent();
+        Locator.Current.GetService<IThemeService>()?.Register(this);
 
         this.WhenActivated(disposables =>
         {
@@ -134,6 +139,10 @@ public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
             this.BindCommand(ViewModel,
                     viewModel => viewModel.MainViewModel.DeleteEmptyMeshesCommand,
                     view => view.ToolbarProjectDeleteEmptyMeshesButton)
+                .DisposeWith(disposables);
+            this.BindCommand(ViewModel,
+                    viewModel => viewModel.MainViewModel.DeleteUnusedVoiceMapEntriesCommand,
+                    view => view.ToolbarProjectDeleteUnusedVoiceMapEntriesButton)
                 .DisposeWith(disposables);
             this.BindCommand(ViewModel,
                     viewModel => viewModel.MainViewModel.RunFileValidationOnProjectCommand,
@@ -335,7 +344,7 @@ public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
 
         // one submenu per group (dark / light built-in themes, the user's own), so the menu stays short
         // however many themes there are; each theme with a background + accent swatch
-        foreach (var (group, themes) in ThemeListHelper.Group(themeService))
+        foreach (var (group, themes) in themeService.GetThemeGroups())
         {
             var containsCurrent = themes.Contains(current);
             var groupItem = new MenuItem
@@ -350,7 +359,7 @@ public partial class MenuBarView : ReactiveUserControl<MenuBarViewModel>
                 var item = new MenuItem
                 {
                     Header = theme.DisplayName,
-                    Icon = ThemeListHelper.CreateSwatch(themeService, theme),
+                    Icon = themeService.CreateSwatch(theme),
                     FontWeight = ReferenceEquals(theme, current) ? FontWeights.SemiBold : FontWeights.Normal,
                     ToolTip = string.IsNullOrEmpty(theme.Description) ? null : theme.Description
                 };

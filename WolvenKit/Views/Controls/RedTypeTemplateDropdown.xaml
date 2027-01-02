@@ -14,6 +14,8 @@
     <StackPanel Orientation="Horizontal">
         <syncfusion:ComboBoxAdv
             x:Name="RedTemplateComboBox"
+            BorderBrush="{DynamicResource BorderAlt}"
+            Foreground="{DynamicResource ContentForeground}"
             Margin="{DynamicResource WolvenKitMarginSmallRight}"
             IsEditable="False"
             IsReadOnly="True"
@@ -41,7 +43,7 @@
                         <DataTemplate>
                             <Border
                                 Padding="15,0,0,7"
-                                BorderBrush="White"
+                                BorderBrush="{DynamicResource BorderAlt}"
                                 BorderThickness="0,0,0,1">
                                 <StackPanel Orientation="Vertical">
                                     <TextBlock
@@ -57,6 +59,7 @@
 
         <Button
             x:Name="RefreshButton"
+            Style="{StaticResource WKButtonStyle}"
             Height="Auto"
             Padding="0"
             HorizontalAlignment="Right"

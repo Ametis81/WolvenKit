@@ -748,6 +748,22 @@
                     </MenuItem.Icon>
                 </MenuItem>
 
+                <MenuItem
+                    Header="Jump to array index..."
+                    Visibility="{Binding Path=PlacementTarget.Tag.IsArray,
+                                         RelativeSource={RelativeSource AncestorType=ContextMenu},
+                                         Converter={StaticResource BooleanToVisibilityConverter}}"
+                    Command="{Binding Path=PlacementTarget.Tag.JumpToArrayIndexCommand,
+                                      RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                    <MenuItem.Icon>
+                        <templates:IconBox
+                            IconPack="Material"
+                            Kind="SelectColor"
+                            Margin="{DynamicResource WolvenKitMarginTiny}"
+                            Size="{DynamicResource WolvenKitIconMilli}" />
+                    </MenuItem.Icon>
+                </MenuItem>
+
                 <!-- Search & Replace -->
                 <MenuItem
                     Visibility="{Binding Path=HasSelection,
@@ -2019,6 +2035,9 @@
     <syncfusion:SfTreeView
         x:Name="TreeView"
         Margin="-1"
+        Foreground="{DynamicResource ContentForeground}"
+        BorderBrush="{DynamicResource BorderAlt}"
+        LineStroke="{DynamicResource BorderAlt}"
         Background="{DynamicResource ContentBackground}"
         BorderThickness="0"
         Visibility="Visible"
@@ -2041,7 +2060,7 @@
                                 Path=SelectedItems,
                                 Mode=TwoWay}"
         SelectionChanged="OnSelectionChanged"
-        SelectionBackgroundColor="{DynamicResource BackgroundColor_Control}"
+        SelectionBackgroundColor="{DynamicResource WolvenKitListSelection}"
         SelectionForegroundColor="{DynamicResource ContentForeground}"
         FocusBorderColor="{DynamicResource WolvenKitRedShadow}"
         FocusBorderThickness="1"

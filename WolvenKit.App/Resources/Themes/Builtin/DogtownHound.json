@@ -27,6 +27,8 @@
     "WolvenKitStatusBarBusy": "#5E6E2C",
     "WolvenKitPanelHeaderSelected": "#2E2618",
     "WolvenKitOrangeColor": "#DEA854",
-    "CustomSliderForegroundBrush": "#DEA854"
+    "CustomSliderForegroundBrush": "#DEA854",
+    "WolvenKitAccentShadowForeground": "#1A2108",
+    "ForegroundColor_Grey_Dark": "#9EA192"
   }
 }

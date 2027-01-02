@@ -208,21 +208,21 @@
       "group": "Grays",
       "displayName": "Gray99",
       "kind": "Brush",
-      "description": "Secondary text in graph views and on the welcome page; timeline ruler labels"
+      "description": "Secondary text in graph views and on the welcome page"
     },
     {
       "key": "WolvenKitGray66",
       "group": "Grays",
       "displayName": "Gray66",
       "kind": "Brush",
-      "description": "Placeholder / empty-value text in reference, CName, tweak and path fields; timeline ruler ticks"
+      "description": "Placeholder / empty-value text in reference, CName, tweak and path fields"
     },
     {
       "key": "WolvenKitGray33",
       "group": "Grays",
       "displayName": "Gray33",
       "kind": "Brush",
-      "description": "Section timeline: track borders"
+      "description": "Not used by WolvenKit views at the moment"
     },
     {
       "key": "WolvenKitGrayCC",
@@ -250,7 +250,7 @@
       "group": "Grays",
       "displayName": "Gray77",
       "kind": "Brush",
-      "description": "Dimmed node text in the graph editor; section end marker in the timeline"
+      "description": "Dimmed node text in the graph editor"
     },
     {
       "key": "WolvenKitProjectSource",
@@ -512,10 +512,10 @@
       "group": "Backgrounds",
       "displayName": "Background Color Input Field Readonly",
       "kind": "Color",
+      "description": "Background of read-only input fields",
       "derivedBrushes": [
         "BackgroundBrush_InputField_Readonly"
-      ],
-      "description": "Background of read-only input fields"
+      ]
     },
     {
       "key": "BackgroundColor_Control",
@@ -826,6 +826,69 @@
       "description": "Separator lines in menus and lists"
     },
     {
+      "key": "WolvenKitCheckBoxBorder",
+      "group": "Palette",
+      "displayName": "Check Box Border",
+      "kind": "Brush",
+      "description": "Outline of unchecked boxes"
+    },
+    {
+      "key": "WolvenKitCheckBoxHoverBorder",
+      "group": "Palette",
+      "displayName": "Check Box Hover Border",
+      "kind": "Brush",
+      "description": "Check box outline on hover"
+    },
+    {
+      "key": "WolvenKitScrollThumb",
+      "group": "Palette",
+      "displayName": "Scroll Thumb",
+      "kind": "Brush",
+      "description": "Scroll bar thumb at rest"
+    },
+    {
+      "key": "WolvenKitScrollThumbHover",
+      "group": "Palette",
+      "displayName": "Scroll Thumb Hover",
+      "kind": "Brush",
+      "description": "Scroll bar thumb on hover and while dragging"
+    },
+    {
+      "key": "WolvenKitPlaceholderForeground",
+      "group": "Palette",
+      "displayName": "Placeholder Foreground",
+      "kind": "Brush",
+      "description": "Placeholder text in empty fields and search bars"
+    },
+    {
+      "key": "WolvenKitDisabledForeground",
+      "group": "Palette",
+      "displayName": "Disabled Foreground",
+      "kind": "Brush",
+      "description": "Text and outlines of disabled controls"
+    },
+    {
+      "key": "WolvenKitControlBorder",
+      "group": "Palette",
+      "displayName": "Control Border",
+      "kind": "Brush",
+      "description": "Default outline of input fields and buttons"
+    },
+    {
+      "key": "WolvenKitControlHoverBorder",
+      "group": "Palette",
+      "displayName": "Control Hover Border",
+      "kind": "Brush",
+      "description": "Control outline on hover and keyboard focus"
+    },
+    {
+      "key": "WolvenKitSearchBorder",
+      "group": "Palette",
+      "displayName": "Search Border",
+      "kind": "Brush",
+      "description": "Border of the search fields in the Project Explorer and in documents"
+    },
+    {
       "key": "WolvenKitButtonBackground",
       "group": "Palette",
       "displayName": "Button Background",
@@ -838,13 +901,6 @@
       "displayName": "Button Border",
       "kind": "Brush",
       "description": "Regular buttons, e.g. the Project Explorer and Asset Browser toolbars: border"
-    },
-    {
-      "key": "WolvenKitSearchBorder",
-      "group": "Palette",
-      "displayName": "Search Border",
-      "kind": "Brush",
-      "description": "Border of the search fields in the Project Explorer and in documents"
     },
     {
       "key": "WolvenKitListSelection",
@@ -866,6 +922,13 @@
       "displayName": "Action Button Text",
       "kind": "Brush",
       "description": "Text of the main action buttons, e.g. Generate Materials in the mesh preview"
+    },
+    {
+      "key": "WolvenKitLogError",
+      "group": "Palette",
+      "displayName": "Log Error",
+      "kind": "Brush",
+      "description": "Error messages in the log. Follows the red palette color when set."
     },
     {
       "key": "WolvenKitLogText",
@@ -927,6 +990,62 @@
       "derivedBrushes": [
         "WolvenKitGraphCurve"
       ]
+    },
+    {
+      "key": "WolvenKitGraphCanvasBackground",
+      "group": "Graph",
+      "displayName": "Graph Canvas Background",
+      "kind": "Brush",
+      "description": "Graph canvas behind the grid"
+    },
+    {
+      "key": "WolvenKitGraphNodeText",
+      "group": "Graph",
+      "displayName": "Graph Node Text",
+      "kind": "Brush",
+      "description": "Node titles, values and socket labels"
+    },
+    {
+      "key": "WolvenKitGraphNodeDetail",
+      "group": "Graph",
+      "displayName": "Graph Node Detail",
+      "kind": "Brush",
+      "description": "Field names inside nodes"
+    },
+    {
+      "key": "WolvenKitGraphSocketDetail",
+      "group": "Graph",
+      "displayName": "Graph Socket Detail",
+      "kind": "Brush",
+      "description": "Socket indices"
+    },
+    {
+      "key": "WolvenKitGraphNodeId",
+      "group": "Graph",
+      "displayName": "Graph Node Id",
+      "kind": "Brush",
+      "description": "Identifiers above nodes"
+    },
+    {
+      "key": "WolvenKitGraphHighlight",
+      "group": "Graph",
+      "displayName": "Graph Highlight",
+      "kind": "Brush",
+      "description": "Hovered nodes and connections"
+    },
+    {
+      "key": "WolvenKitGraphSelection",
+      "group": "Graph",
+      "displayName": "Graph Selection",
+      "kind": "Brush",
+      "description": "Selected connections"
+    },
+    {
+      "key": "WolvenKitGraphWire",
+      "group": "Graph",
+      "displayName": "Graph Wire",
+      "kind": "Brush",
+      "description": "Connections between nodes"
     },
     {
       "key": "WolvenKitGraphEditorGridMinor",

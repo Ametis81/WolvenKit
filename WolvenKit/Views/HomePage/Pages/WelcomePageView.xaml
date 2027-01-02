@@ -6,8 +6,7 @@
     xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
     xmlns:reactiveUi="http://reactiveui.net"
     xmlns:shared="clr-namespace:WolvenKit.App.ViewModels.HomePage.Pages;assembly=WolvenKit.App"
-    xmlns:converters="clr-namespace:WolvenKit.Converters"
-    xmlns:syncfusion="http://schemas.syncfusion.com/wpf">
+    xmlns:converters="clr-namespace:WolvenKit.Converters">
     <Grid>
         <Grid.Resources>
             <ResourceDictionary>
@@ -57,230 +56,222 @@
                         </Style.Triggers>
                     </Style>
 
-                    <Style
-                        x:Key="CardViewItemStyle"
-                        TargetType="{x:Type syncfusion:CardViewItem}">
-                        <Setter Property="Margin" Value="0,0,0,10" />
+                    <ItemsPanelTemplate x:Key="ProjectPanel">
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                    <DataTemplate x:Key="ProjectCard">
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="300" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="{x:Type syncfusion:CardViewItem}">
-                                    <Grid Margin="{Binding ActualWidth, ElementName=PercentageThingHalf}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="300" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                            <!-- Header Alignment -->
+                            <Grid>
+                                <Grid.Resources>
+                                    <Style
+                                        x:Key="CardItemBorder"
+                                        TargetType="Border">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource WolvenKitPanelCardHover}" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Resources>
 
-                                        <!-- Header Alignment -->
-                                        <Grid>
+                                <Button
+                                    Height="Auto"
+                                    Padding="0"
+                                    HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Command="{Binding ElementName=topGrid,
+                                                      Path=DataContext.OpenProjectCommand}"
+                                    CommandParameter="{Binding ProjectPath}"
+                                    ToolTip="{Binding Path=ProjectPath}">
+                                    <!--Button.OpacityMask>
+                                    <VisualBrush Visual="{Binding ElementName=headerBackground}" />
+                                </Button.OpacityMask-->
+
+                                    <Border
+                                        x:Name="headerBackground"
+                                        CornerRadius="10"
+                                        Style="{StaticResource CardItemBorder}">
+                                        <Grid Width="300">
                                             <Grid.Resources>
                                                 <Style
-                                                    x:Key="CardItemBorder"
+                                                    x:Key="ProjectIconBackground"
                                                     TargetType="Border">
-                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconYellow}" />
                                                     <Style.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource WolvenKitPanelCardHover}" />
-                                                        </Trigger>
+                                                        <DataTrigger
+                                                            Binding="{Binding ProjectColor}"
+                                                            Value="1">
+                                                            <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconYellow}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger
+                                                            Binding="{Binding ProjectColor}"
+                                                            Value="2">
+                                                            <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconCyan}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger
+                                                            Binding="{Binding ProjectColor}"
+                                                            Value="3">
+                                                            <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconRed}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger
+                                                            Binding="{Binding ProjectColor}"
+                                                            Value="4">
+                                                            <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconRed}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger
+                                                            Binding="{Binding ProjectColor}"
+                                                            Value="5">
+                                                            <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconPurple}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger
+                                                            Binding="{Binding ProjectColor}"
+                                                            Value="6">
+                                                            <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconTan}" />
+                                                        </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </Grid.Resources>
 
-                                            <Button
-                                                Height="Auto"
-                                                Padding="0"
-                                                HorizontalContentAlignment="Stretch"
-                                                VerticalContentAlignment="Stretch"
-                                                Background="Transparent"
-                                                BorderThickness="0"
-                                                Command="{Binding ElementName=topGrid,
-                                                                  Path=DataContext.OpenProjectCommand}"
-                                                CommandParameter="{Binding ProjectPath}"
-                                                ToolTip="{Binding Path=ProjectPath}">
-                                                <!--Button.OpacityMask>
-                                                <VisualBrush Visual="{Binding ElementName=headerBackground}" />
-                                            </Button.OpacityMask-->
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="{DynamicResource WolvenKitWelcomeCardSammyWidth}" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
 
-                                                <Border
-                                                    x:Name="headerBackground"
-                                                    CornerRadius="10"
-                                                    Style="{StaticResource CardItemBorder}">
-                                                    <Grid Width="300">
-                                                        <Grid.Resources>
-                                                            <Style
-                                                                x:Key="ProjectIconBackground"
-                                                                TargetType="Border">
-                                                                <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconYellow}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger
-                                                                        Binding="{Binding ProjectColor}"
-                                                                        Value="1">
-                                                                        <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconYellow}" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger
-                                                                        Binding="{Binding ProjectColor}"
-                                                                        Value="2">
-                                                                        <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconCyan}" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger
-                                                                        Binding="{Binding ProjectColor}"
-                                                                        Value="3">
-                                                                        <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconRed}" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger
-                                                                        Binding="{Binding ProjectColor}"
-                                                                        Value="4">
-                                                                        <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconRed}" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger
-                                                                        Binding="{Binding ProjectColor}"
-                                                                        Value="5">
-                                                                        <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconPurple}" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger
-                                                                        Binding="{Binding ProjectColor}"
-                                                                        Value="6">
-                                                                        <Setter Property="Background" Value="{DynamicResource WolvenKitProjectIconTan}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Grid.Resources>
+                                            <Border
+                                                Height="{DynamicResource WolvenKitWelcomeCardSammyHeight}"
+                                                CornerRadius="3"
+                                                Style="{StaticResource ProjectIconBackground}">
+                                                <Image
+                                                    Width="{DynamicResource WolvenKitWelcomeCardSammyClipHeight}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    RenderOptions.BitmapScalingMode="HighQuality"
+                                                    Source="pack://application:,,,/Resources/Media/Images/Application/Sammy_Alpha_Mask.png" />
+                                            </Border>
 
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="{DynamicResource WolvenKitWelcomeCardSammyWidth}" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
+                                            <StackPanel
+                                                Grid.Column="1"
+                                                Margin="10,5,0,8"
+                                                VerticalAlignment="Center">
+                                                <TextBlock
+                                                    Foreground="{DynamicResource ContentForeground}"
+                                                    FontSize="{DynamicResource WolvenKitFontMedium}"
+                                                    FontWeight="Bold"
+                                                    Text="{Binding Path=SafeName}"
+                                                    TextTrimming="CharacterEllipsis" />
 
-                                                        <Border
-                                                            Height="{DynamicResource WolvenKitWelcomeCardSammyHeight}"
-                                                            CornerRadius="3"
-                                                            Style="{StaticResource ProjectIconBackground}">
-                                                            <Image
-                                                                Width="{DynamicResource WolvenKitWelcomeCardSammyClipHeight}"
-                                                                HorizontalAlignment="Center"
-                                                                VerticalAlignment="Center"
-                                                                RenderOptions.BitmapScalingMode="HighQuality"
-                                                                Source="pack://application:,,,/Resources/Media/Images/Application/Sammy_Alpha_Mask.png" />
-                                                        </Border>
+                                                <TextBlock
+                                                    Margin="0,1,0,2"
+                                                    HorizontalAlignment="Left"
+                                                    Foreground="{DynamicResource WolvenKitGray99}"
+                                                    FontSize="{DynamicResource WolvenKitFontSubTitle}"
+                                                    Text="{Binding Path=ProjectPath}"
+                                                    TextTrimming="CharacterEllipsis" />
 
-                                                        <StackPanel
-                                                            Grid.Column="1"
-                                                            Margin="10,5,0,8"
-                                                            VerticalAlignment="Center">
-                                                            <TextBlock
-                                                                Foreground="{DynamicResource ContentForeground}"
-                                                                FontSize="{DynamicResource WolvenKitFontMedium}"
-                                                                FontWeight="Bold"
-                                                                Text="{Binding Path=SafeName}"
-                                                                TextTrimming="CharacterEllipsis" />
-
-                                                            <TextBlock
-                                                                Margin="0,1,0,2"
-                                                                HorizontalAlignment="Left"
-                                                                Foreground="{DynamicResource WolvenKitGray99}"
-                                                                FontSize="{DynamicResource WolvenKitFontSubTitle}"
-                                                                Text="{Binding Path=ProjectPath}"
-                                                                TextTrimming="CharacterEllipsis" />
-
-                                                            <TextBlock
-                                                                FontSize="{DynamicResource WolvenKitFontAltTitle}"
-                                                                Text="{Binding CreationDate}" />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                            </Button>
+                                                <TextBlock
+                                                    FontSize="{DynamicResource WolvenKitFontAltTitle}"
+                                                    Text="{Binding CreationDate}" />
+                                            </StackPanel>
                                         </Grid>
+                                    </Border>
+                                </Button>
+                            </Grid>
 
-                                        <StackPanel
-                                            Grid.Column="1"
-                                            Margin="0,0,10,0"
-                                            VerticalAlignment="Center"
-                                            Orientation="Vertical">
-                                            <ToggleButton
-                                                Padding="{DynamicResource WolvenKitWelcomeTogglePadding}"
-                                                Style="{StaticResource ToggleButtonCustom}"
-                                                IsChecked="{Binding IsPinned,
-                                                                    Mode=TwoWay}"
-                                                ToolTip="Pin project">
-                                                <ToggleButton.Resources>
-                                                    <Style TargetType="{x:Type iconPacks:PackIconCodicons}">
-                                                        <Setter Property="Kind" Value="StarEmpty" />
+                            <StackPanel
+                                Grid.Column="1"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center"
+                                Orientation="Vertical">
+                                <ToggleButton
+                                    Padding="{DynamicResource WolvenKitWelcomeTogglePadding}"
+                                    Style="{StaticResource ToggleButtonCustom}"
+                                    IsChecked="{Binding IsPinned,
+                                                        Mode=TwoWay}"
+                                    ToolTip="Pin project">
+                                    <ToggleButton.Resources>
+                                        <Style TargetType="{x:Type iconPacks:PackIconCodicons}">
+                                            <Setter Property="Kind" Value="StarEmpty" />
 
-                                                        <Style.Triggers>
-                                                            <DataTrigger
-                                                                Binding="{Binding IsChecked,
-                                                                                  RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                                                Value="True">
-                                                                <Setter Property="Kind" Value="StarFull" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </ToggleButton.Resources>
+                                            <Style.Triggers>
+                                                <DataTrigger
+                                                    Binding="{Binding IsChecked,
+                                                                      RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                    Value="True">
+                                                    <Setter Property="Kind" Value="StarFull" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ToggleButton.Resources>
 
-                                                <iconPacks:PackIconCodicons Width="{DynamicResource WolvenKitIconTiny}" />
-                                            </ToggleButton>
+                                    <iconPacks:PackIconCodicons Width="{DynamicResource WolvenKitIconTiny}" />
+                                </ToggleButton>
 
-                                            <Button
-                                                Padding="{DynamicResource WolvenKitWelcomeTogglePadding}"
-                                                Style="{StaticResource ButtonCustom}"
-                                                Command="{Binding ElementName=topGrid,
-                                                                  Path=DataContext.OpenInExplorerCommand}"
-                                                CommandParameter="{Binding ProjectPath}"
-                                                ToolTip="Find in Explorer">
-                                                <Button.Resources>
-                                                    <Style TargetType="{x:Type iconPacks:PackIconCodicons}">
-                                                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                                <Button
+                                    Padding="{DynamicResource WolvenKitWelcomeTogglePadding}"
+                                    Style="{StaticResource ButtonCustom}"
+                                    Command="{Binding ElementName=topGrid,
+                                                      Path=DataContext.OpenInExplorerCommand}"
+                                    CommandParameter="{Binding ProjectPath}"
+                                    ToolTip="Find in Explorer">
+                                    <Button.Resources>
+                                        <Style TargetType="{x:Type iconPacks:PackIconCodicons}">
+                                            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
 
-                                                        <Style.Triggers>
-                                                            <DataTrigger
-                                                                Binding="{Binding IsMouseOver,
-                                                                                  RelativeSource={RelativeSource AncestorType=Button}}"
-                                                                Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource WolvenKitGrayCC}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Resources>
+                                            <Style.Triggers>
+                                                <DataTrigger
+                                                    Binding="{Binding IsMouseOver,
+                                                                      RelativeSource={RelativeSource AncestorType=Button}}"
+                                                    Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WolvenKitGrayCC}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Resources>
 
-                                                <iconPacks:PackIconCodicons
-                                                    Kind="FolderOpened"
-                                                    Width="{DynamicResource WolvenKitIconTiny}" />
-                                            </Button>
+                                    <iconPacks:PackIconCodicons
+                                        Kind="FolderOpened"
+                                        Width="{DynamicResource WolvenKitIconTiny}" />
+                                </Button>
 
-                                            <Button
-                                                x:Name="RUIDeleteProjectButton"
-                                                Padding="{DynamicResource WolvenKitWelcomeTogglePadding}"
-                                                Style="{StaticResource ButtonCustom}"
-                                                Command="{Binding ElementName=topGrid,
-                                                                  Path=DataContext.DeleteProjectCommand}"
-                                                CommandParameter="{Binding ProjectPath}"
-                                                ToolTip="Remove from Recents">
-                                                <Button.Resources>
-                                                    <Style TargetType="{x:Type iconPacks:PackIconCodicons}">
-                                                        <Setter Property="Foreground" Value="{DynamicResource WolvenKitRed}" />
+                                <Button
+                                    x:Name="RUIDeleteProjectButton"
+                                    Padding="{DynamicResource WolvenKitWelcomeTogglePadding}"
+                                    Style="{StaticResource ButtonCustom}"
+                                    Command="{Binding ElementName=topGrid,
+                                                      Path=DataContext.DeleteProjectCommand}"
+                                    CommandParameter="{Binding ProjectPath}"
+                                    ToolTip="Remove from Recents">
+                                    <Button.Resources>
+                                        <Style TargetType="{x:Type iconPacks:PackIconCodicons}">
+                                            <Setter Property="Foreground" Value="{DynamicResource WolvenKitRed}" />
 
-                                                        <Style.Triggers>
-                                                            <DataTrigger
-                                                                Binding="{Binding IsMouseOver,
-                                                                                  RelativeSource={RelativeSource AncestorType=Button}}"
-                                                                Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource WolvenKitRedShadow}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Resources>
+                                            <Style.Triggers>
+                                                <DataTrigger
+                                                    Binding="{Binding IsMouseOver,
+                                                                      RelativeSource={RelativeSource AncestorType=Button}}"
+                                                    Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WolvenKitRedShadow}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Resources>
 
-                                                <iconPacks:PackIconCodicons
-                                                    Kind="ChromeClose"
-                                                    Width="{DynamicResource WolvenKitIconTiny}" />
-                                            </Button>
-                                        </StackPanel>
-                                    </Grid>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                        <Setter Property="Width" Value="Auto" />
-                    </Style>
+                                    <iconPacks:PackIconCodicons
+                                        Kind="ChromeClose"
+                                        Width="{DynamicResource WolvenKitIconTiny}" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
 
                     <Style
                         x:Key="ProjectsResponsiveStyle"
@@ -499,24 +490,13 @@
                             </Border>
 
                             <!-- Cards -->
-                            <syncfusion:CardView
+                            <ItemsControl
                                 Name="PinnedCardView"
                                 Grid.Row="1"
                                 Margin="0,12,0,0"
-                                HorizontalAlignment="Left"
-                                Background="Transparent"
-                                CanSort="False"
-                                ItemContainerStyle="{StaticResource CardViewItemStyle}"
-                                ItemsSource="{Binding FancyPinnedProjects}"
-                                Orientation="Horizontal"
-                                ShowHeader="False">
-                                <syncfusion:CardView.Resources>
-                                    <!-- gets rid of margin around items -->
-                                    <Style TargetType="{x:Type ItemsPresenter}">
-                                        <Setter Property="Margin" Value="-10" />
-                                    </Style>
-                                </syncfusion:CardView.Resources>
-                            </syncfusion:CardView>
+                                ItemsPanel="{StaticResource ProjectPanel}"
+                                ItemTemplate="{StaticResource ProjectCard}"
+                                ItemsSource="{Binding FancyPinnedProjects}" />
                         </Grid>
 
                         <!-- Recent Projects -->
@@ -611,24 +591,13 @@
                             </Border>
 
                             <!-- Cards -->
-                            <syncfusion:CardView
+                            <ItemsControl
                                 Name="RecentCardView"
                                 Grid.Row="1"
                                 Margin="0,12,0,0"
-                                HorizontalAlignment="Left"
-                                Background="Transparent"
-                                CanSort="False"
-                                ItemContainerStyle="{StaticResource CardViewItemStyle}"
-                                ItemsSource="{Binding FancyProjects}"
-                                Orientation="Horizontal"
-                                ShowHeader="False">
-                                <syncfusion:CardView.Resources>
-                                    <!-- gets rid of margin around items -->
-                                    <Style TargetType="{x:Type ItemsPresenter}">
-                                        <Setter Property="Margin" Value="-10" />
-                                    </Style>
-                                </syncfusion:CardView.Resources>
-                            </syncfusion:CardView>
+                                ItemsPanel="{StaticResource ProjectPanel}"
+                                ItemTemplate="{StaticResource ProjectCard}"
+                                ItemsSource="{Binding FancyProjects}" />
                         </Grid>
                     </Grid>
                 </ScrollViewer>
@@ -667,7 +636,7 @@
                                         <TextBlock
                                             Width="{DynamicResource WolvenKitWelcomeButtonWidth}"
                                             HorizontalAlignment="Center"
-                                            Foreground="Gray"
+                                            Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                             FontSize="{DynamicResource WolvenKitFontSubTitle}"
                                             Text="Get started with WolvenKit by creating a new mod project"
                                             TextWrapping="Wrap" />
@@ -703,7 +672,7 @@
                                         <TextBlock
                                             Width="{DynamicResource WolvenKitWelcomeButtonWidth}"
                                             HorizontalAlignment="Center"
-                                            Foreground="Gray"
+                                            Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                             FontSize="{DynamicResource WolvenKitFontSubTitle}"
                                             Text="Open an existing .modproj file"
                                             TextWrapping="Wrap" />
@@ -739,7 +708,7 @@
                                         <TextBlock
                                             Width="{DynamicResource WolvenKitWelcomeButtonWidth}"
                                             HorizontalAlignment="Center"
-                                            Foreground="Gray"
+                                            Foreground="{DynamicResource ForegroundColor_Grey_Dark}"
                                             FontSize="{DynamicResource WolvenKitFontSubTitle}"
                                             Text="Access the WolvenKit Editor"
                                             TextWrapping="Wrap" />
