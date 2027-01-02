@@ -533,6 +533,61 @@ public class ThemeServiceTests
     #region import / export
 
     [Fact]
+    public void Editor_PreservesUnknownAndExplicitEqualValues_UntilReset()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("BorderAlt", Colors.Black);
+        f.SaveNew("Parent", null, ("BorderAlt", "#123456"));
+        var child = f.SaveNew("Child", "Parent", ("BorderAlt", "#123456"), ("FutureBrush", "#112233"));
+        var editor = new ThemeEditorViewModel(f.Service, child);
+        var border = editor.Entries.Single(e => e.Key == "BorderAlt");
+        Assert.True(border.IsOverridden);
+        Assert.Equal(Hex("#123456"), f.Service.ResolveOverrides(editor.BuildDefinition())["BorderAlt"]);
+        Assert.Contains("BorderAlt", editor.BuildDefinition().Colors.Keys);
+        border.ResetCommand.Execute(null);
+        var result = editor.BuildDefinition();
+        Assert.DoesNotContain("BorderAlt", result.Colors.Keys);
+        Assert.Equal("#112233", result.Colors["FutureBrush"]);
+    }
+
+    [Fact]
+    public void Accent_ChildAliasWinsOverParent_DedicatedFieldWinsWithinChild()
+    {
+        using var f = new Fixture();
+        var child = new ThemeDto
+        {
+            Name = "Child", BasedOn = NightCity,
+            Colors = { ["WolvenKitAccent"] = "#112233", ["WolvenKitAccentForeground"] = "#ABCDEF" }
+        };
+        Assert.Equal(Hex("#112233"), f.Service.ResolveAccent(child));
+        child.Accent = "#334455";
+        var map = f.Service.ResolveEffectiveColors(child);
+        Assert.Equal(Hex("#334455"), map["WolvenKitAccent"]);
+        Assert.Equal(Hex("#ABCDEF"), map["WolvenKitAccentForeground"]);
+        var saved = new ThemeEditorViewModel(f.Service, child).BuildDefinition();
+        Assert.DoesNotContain("WolvenKitAccent", saved.Colors.Keys);
+        Assert.Equal(Hex("#334455"), f.Service.ResolveAccent(saved));
+        Assert.Equal(Hex("#ABCDEF"), f.Service.ResolveAccentForeground(saved));
+    }
+
+    [Fact]
+    public void Export_PreservesInheritedControlContrastAndNeutralMapping()
+    {
+        using var f = new Fixture();
+        f.Service.Save(new ThemeDto { Name = "Parent", BasedOn = "High Contrast", DeriveNeutralColors = false });
+        var child = f.SaveNew("Child", "Parent");
+        var path = Path.Combine(f.Directory, "flat.json");
+        f.Service.Export(child, path, flatten: true);
+        var flat = new ThemeRepository(new Mock<ILoggerService>().Object, f.Directory).Read(path);
+        Assert.Null(flat.BasedOn);
+        Assert.False(flat.DeriveNeutralColors);
+        Assert.Equal(f.Service.ResolveEffectiveColors(child).OrderBy(p => p.Key),
+            f.Service.ResolveEffectiveColors(flat).OrderBy(p => p.Key));
+        f.Service.Delete(f.Get("Parent"));
+        Assert.False(f.Get("Child").DeriveNeutralColors);
+    }
+
+    [Fact]
     public void Export_Flattened_ContainsInheritedColors_AndNoBase()
     {
         using var f = new Fixture();

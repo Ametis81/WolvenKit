@@ -81,6 +81,10 @@ def group_of(key: str) -> str:
 
 
 def display_name(key: str) -> str:
+    if key == "WolvenKitGridLine":
+        return "Grid Lines"
+    if key == "WolvenKitActionText":
+        return "Action Button Text"
     name = key
     if name.startswith("WolvenKit"):
         name = name[len("WolvenKit"):]
@@ -117,7 +121,8 @@ def main() -> int:
 
     for key, color in BRUSH_RE.findall(text):
         ref = REF_RE.fullmatch(color.strip())
-        if ref:
+        # Action text follows yellow through ThemeService.s_derivedColors and can be overridden.
+        if ref and key != "WolvenKitActionText":
             derived.setdefault(ref.group(1), []).append(key)
             continue
         if DYNAMIC_REF_RE.fullmatch(color.strip()):

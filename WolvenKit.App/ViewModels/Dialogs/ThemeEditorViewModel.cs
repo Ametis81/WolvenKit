@@ -70,7 +70,10 @@ public partial class ThemeColorEntryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Hex))]
     private Color _color;
 
-    public bool IsOverridden => Color != InheritedColor;
+    // An explicit value equal to the parent must survive a later change of parent.
+    internal bool HasStoredValue { get; set; }
+
+    public bool IsOverridden => HasStoredValue || Color != InheritedColor;
 
     public string Hex
     {
@@ -89,7 +92,17 @@ public partial class ThemeColorEntryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Reset() => Color = InheritedColor;
+    internal void Reset()
+    {
+        var notify = HasStoredValue && Color == InheritedColor;
+        HasStoredValue = false;
+        Color = InheritedColor;
+        if (notify)
+        {
+            OnPropertyChanged(nameof(IsOverridden));
+            OnPropertyChanged(nameof(Color));
+        }
+    }
 }
 
 /// <summary>
@@ -142,6 +155,9 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     /// <summary>Not editable in the UI yet; kept so saving doesn't drop it.</summary>
     private readonly bool? _deriveNeutralColors;
+    private readonly Dictionary<string, string> _unlistedColors = new(StringComparer.Ordinal);
+    private bool _storedAccent;
+    private bool _storedAccentForeground;
     private Color _inheritedAccentForeground;
 
     public ThemeEditorViewModel(IThemeService themeService, ThemeDto source)
@@ -160,6 +176,13 @@ public partial class ThemeEditorViewModel : ObservableObject
         }
         else
         {
+            foreach (var (key, value) in source.Colors)
+            {
+                if (key is not ("WolvenKitAccent" or "WolvenKitAccentForeground"))
+                {
+                    _unlistedColors[key] = value;
+                }
+            }
             _storedName = source.Name;
             Name = source.Name;
             BasedOn = source.BasedOn ?? IThemeService.DefaultThemeName;
@@ -170,8 +193,10 @@ public partial class ThemeEditorViewModel : ObservableObject
         var baseTheme = GetBaseTheme();
         _inheritedAccent = baseTheme is null ? IThemeService.DefaultAccent : themeService.ResolveAccent(baseTheme);
 
-        var ownAccent = source.IsBuiltIn ? null : ThemeService.TryParseColor(source.Accent);
-        var ownAccentForeground = source.IsBuiltIn ? null : ThemeService.TryParseColor(source.AccentForeground);
+        var ownAccent = source.IsBuiltIn ? null : ThemeService.OwnAccent(source);
+        var ownAccentForeground = source.IsBuiltIn ? null : ThemeService.OwnAccentForeground(source);
+        _storedAccent = ownAccent.HasValue;
+        _storedAccentForeground = ownAccentForeground.HasValue;
         Accent = ownAccent ?? _inheritedAccent;
         _inheritedAccentForeground = InheritedAccentForegroundFor(baseTheme, Accent);
         AccentForeground = ownAccentForeground ?? _inheritedAccentForeground;
@@ -182,7 +207,9 @@ public partial class ThemeEditorViewModel : ObservableObject
         foreach (var entry in themeService.Catalog.Entries
                      .OrderBy(e => basicOrder.TryGetValue(e.Key, out var b) ? b.Index : int.MaxValue))
         {
-            if (themeService.GetDefaultColor(entry.Key) is not { } defaultColor)
+            // The dedicated accent pickers own both legacy aliases.
+            if (entry.Key is "WolvenKitAccent" or "WolvenKitAccentForeground" ||
+                themeService.GetDefaultColor(entry.Key) is not { } defaultColor)
             {
                 continue; // resource does not exist in this build
             }
@@ -192,6 +219,8 @@ public partial class ThemeEditorViewModel : ObservableObject
 
             var vm = new ThemeColorEntryViewModel(entry, inherited, own ?? inherited,
                 basicOrder.TryGetValue(entry.Key, out var basic) ? basic.Name : null);
+            vm.HasStoredValue = own.HasValue;
+            _unlistedColors.Remove(entry.Key);
             vm.PropertyChanged += OnEntryChanged;
             Entries.Add(vm);
         }
@@ -259,9 +288,9 @@ public partial class ThemeEditorViewModel : ObservableObject
     [ObservableProperty]
     private bool _isDirty;
 
-    public bool IsAccentOverridden => Accent != _inheritedAccent;
+    public bool IsAccentOverridden => _storedAccent || Accent != _inheritedAccent;
 
-    public bool IsAccentForegroundOverridden => AccentForeground != _inheritedAccentForeground;
+    public bool IsAccentForegroundOverridden => _storedAccentForeground || AccentForeground != _inheritedAccentForeground;
 
     public int OverriddenCount => Entries.Count(e => e.IsOverridden);
 
@@ -375,8 +404,7 @@ public partial class ThemeEditorViewModel : ObservableObject
         Accent = IsAccentOverridden ? ThemeService.ToHex(Accent) : null,
         AccentForeground = IsAccentForegroundOverridden ? ThemeService.ToHex(AccentForeground) : null,
         DeriveNeutralColors = _deriveNeutralColors,
-        Colors = Entries.Where(e => e.IsOverridden)
-            .ToDictionary(e => e.Key, e => ThemeService.ToHex(e.Color), StringComparer.Ordinal)
+        Colors = BuildOverrides()
     };
 
     /// <summary>Saves the theme and returns the stored definition.</summary>
@@ -400,17 +428,37 @@ public partial class ThemeEditorViewModel : ObservableObject
     {
         foreach (var entry in Entries)
         {
-            entry.Color = entry.InheritedColor;
+            entry.Reset();
         }
-        Accent = _inheritedAccent;
-        AccentForeground = _inheritedAccentForeground;
+        ResetAccent();
+        ResetAccentForeground();
     }
 
     [RelayCommand]
-    private void ResetAccent() => Accent = _inheritedAccent;
+    private void ResetAccent()
+    {
+        _storedAccent = false;
+        if (Accent == _inheritedAccent)
+        {
+            OnPropertyChanged(nameof(IsAccentOverridden));
+            RaisePaletteChanged();
+            return;
+        }
+        Accent = _inheritedAccent;
+    }
 
     [RelayCommand]
-    private void ResetAccentForeground() => AccentForeground = _inheritedAccentForeground;
+    private void ResetAccentForeground()
+    {
+        _storedAccentForeground = false;
+        if (AccentForeground == _inheritedAccentForeground)
+        {
+            OnPropertyChanged(nameof(IsAccentForegroundOverridden));
+            RaisePaletteChanged();
+            return;
+        }
+        AccentForeground = _inheritedAccentForeground;
+    }
 
     partial void OnBasedOnChanged(string value)
     {
@@ -509,6 +557,16 @@ public partial class ThemeEditorViewModel : ObservableObject
     partial void OnAuthorChanged(string? value) => MarkDirty();
 
     partial void OnDescriptionChanged(string? value) => MarkDirty();
+
+    private Dictionary<string, string> BuildOverrides()
+    {
+        var colors = new Dictionary<string, string>(_unlistedColors, StringComparer.Ordinal);
+        foreach (var entry in Entries.Where(e => e.IsOverridden))
+        {
+            colors[entry.Key] = ThemeService.ToHex(entry.Color);
+        }
+        return colors;
+    }
 
     private void MarkDirty()
     {

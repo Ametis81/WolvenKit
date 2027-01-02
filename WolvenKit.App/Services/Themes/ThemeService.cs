@@ -400,6 +400,11 @@ public sealed partial class ThemeService : IThemeService
         {
             foreach (var (key, value) in t.Colors)
             {
+                // Accent aliases are resolved per inheritance level by ResolveAccent/Foreground.
+                if (key is "WolvenKitAccent" or "WolvenKitAccentForeground")
+                {
+                    continue;
+                }
                 if (TryParseColor(value) is { } color)
                 {
                     result[key] = IsOpaqueSurface(key) ? FlattenOnBlack(color) : color;
@@ -433,17 +438,27 @@ public sealed partial class ThemeService : IThemeService
                 (byte)Math.Round(color.G * color.A / 255.0),
                 (byte)Math.Round(color.B * color.A / 255.0));
 
-    public Color? ResolveColor(ThemeDto theme, string key) =>
-        ResolveOverrides(theme).TryGetValue(key, out var color) ? color : GetDefaultColor(key);
+    public Color? ResolveColor(ThemeDto theme, string key) => key switch
+    {
+        "WolvenKitAccent" => ResolveAccent(theme),
+        "WolvenKitAccentForeground" => ResolveReadableAccentForeground(theme) ?? GetDefaultColor(key),
+        _ => ResolveOverrides(theme).TryGetValue(key, out var color) ? color : GetDefaultColor(key)
+    };
 
     public IReadOnlyDictionary<string, Color> ResolveEffectiveColors(ThemeDto theme) => BuildColorMap(theme);
 
+    internal static Color? OwnAccent(ThemeDto theme) =>
+        TryParseColor(theme.Accent) ?? TryParseColor(theme.Colors.GetValueOrDefault("WolvenKitAccent"));
+
+    internal static Color? OwnAccentForeground(ThemeDto theme) =>
+        TryParseColor(theme.AccentForeground) ?? TryParseColor(theme.Colors.GetValueOrDefault("WolvenKitAccentForeground"));
+
     public Color ResolveAccent(ThemeDto theme) =>
-        GetChain(theme).Select(t => TryParseColor(t.Accent)).LastOrDefault(c => c is not null)
+        GetChain(theme).Select(OwnAccent).LastOrDefault(c => c is not null)
         ?? IThemeService.DefaultAccent;
 
     public Color? ResolveAccentForeground(ThemeDto theme) =>
-        GetChain(theme).Select(t => TryParseColor(t.AccentForeground)).LastOrDefault(c => c is not null);
+        GetChain(theme).Select(OwnAccentForeground).LastOrDefault(c => c is not null);
 
     public Color? ResolveReadableAccentForeground(ThemeDto theme)
     {
@@ -740,6 +755,7 @@ public sealed partial class ThemeService : IThemeService
             var flattened = Flatten(child);
             child.BasedOn = stored.BasedOn;
             child.Colors = flattened.Colors;
+            child.DeriveNeutralColors = flattened.DeriveNeutralColors;
             child.Accent = flattened.Accent;
             child.AccentForeground = flattened.AccentForeground;
             if (child.FilePath is not null)
@@ -817,11 +833,30 @@ public sealed partial class ThemeService : IThemeService
     {
         var flat = theme.Clone();
         flat.BasedOn = null;
+        var chain = GetChain(theme);
+        if (chain.Any(t => t.DeriveNeutralColors == false))
+        {
+            flat.DeriveNeutralColors = false;
+        }
         flat.Colors = ResolveOverrides(theme).ToDictionary(kv => kv.Key, kv => ToHex(kv.Value), StringComparer.Ordinal);
 
         var accent = ResolveAccent(theme);
-        flat.Accent = accent == IThemeService.DefaultAccent ? null : ToHex(accent);
+        flat.Accent = chain.Any(t => OwnAccent(t) is not null) ? ToHex(accent) : null;
         flat.AccentForeground = ResolveAccentForeground(theme) is { } fg ? ToHex(fg) : null;
+        // High Contrast has special control defaults tied to its built-in identity.
+        // Store only differences so all other derived colors keep following the palette.
+        flat.IsBuiltIn = false;
+        if (chain.Any(t => t.IsBuiltIn && t.Name == "High Contrast"))
+        {
+            var ordinary = BuildColorMap(flat);
+            foreach (var (key, value) in BuildColorMap(theme))
+            {
+                if (!ordinary.TryGetValue(key, out var other) || other != value)
+                {
+                    flat.Colors[key] = ToHex(value);
+                }
+            }
+        }
         return flat;
     }
 
