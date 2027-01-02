@@ -184,13 +184,20 @@ internal static class LiveGridParts
         return false;
     }
 
+    // Syncfusion's selection trigger holds the skin brush from template creation.
+    // Observe keyboard and mouse selection without subscribing to recycled rows.
+    private static readonly DependencyProperty LabelSelectedProperty = DependencyProperty.RegisterAttached(
+        "LabelSelected", typeof(bool), typeof(LiveGridParts),
+        new PropertyMetadata(false, (target, _) => UpdateLabel((Border)target)));
+
     private static void OnLabelHover(object sender, System.Windows.Input.MouseEventArgs args) =>
         UpdateLabel((Border)sender);
 
     private static void UpdateLabel(Border label)
     {
-        // Release the local value on exit so the selected/disabled template takes over.
-        if (label.IsMouseOver && label.IsEnabled && label.TemplatedParent is PropertyViewItem { IsSelected: false })
+        if (label.IsEnabled && (bool)label.GetValue(LabelSelectedProperty))
+            label.SetResourceReference(Border.BackgroundProperty, "WolvenKitListSelection");
+        else if (label.IsEnabled && label.IsMouseOver)
             label.SetResourceReference(Border.BackgroundProperty, "ContentBackgroundAlt4");
         else
             label.ClearValue(Border.BackgroundProperty);
@@ -221,6 +228,13 @@ internal static class LiveGridParts
             }
             if (propertyRow.Template?.FindName("Border", propertyRow) is Border label)
             {
+                label.SetBinding(LabelSelectedProperty, new System.Windows.Data.Binding(nameof(PropertyViewItem.IsSelected))
+                {
+                    Source = propertyRow,
+                    Mode = System.Windows.Data.BindingMode.OneWay
+                });
+                if (HasParent<PropertiesView>(propertyRow))
+                    label.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "ContentForeground");
                 label.MouseEnter -= OnLabelHover;
                 label.MouseLeave -= OnLabelHover;
                 label.MouseEnter += OnLabelHover;

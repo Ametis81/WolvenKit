@@ -296,8 +296,8 @@
 
                         <Style TargetType="TextBox">
                             <Setter Property="Margin" Value="{DynamicResource WolvenKitMarginTinyLeft}" />
-                            <!--  file information values: theme field colors  -->
-                            <Setter Property="Background" Value="{DynamicResource BackgroundColor_Control}" />
+                            <!--  Read-only values share the table surface  -->
+                            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
                             <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
                             <Setter Property="CaretBrush" Value="{DynamicResource ContentForeground}" />
                         </Style>
@@ -310,7 +310,7 @@
                         LineColor="{DynamicResource BorderAlt}"
                         ViewBackgroundColor="{DynamicResource ContentBackground}"
                         EditableBackground="{DynamicResource ContentBackgroundAlt2}"
-                        ReadOnlyBackground="{DynamicResource ContentBackgroundAlt3}"
+                        ReadOnlyBackground="{DynamicResource ContentBackgroundAlt}"
                         Foreground="{DynamicResource ContentForeground}"
                         CategoryForeground="{DynamicResource ContentForeground}"
                         BorderThickness="0"
@@ -399,7 +399,7 @@
                         LineColor="{DynamicResource BorderAlt}"
                         ViewBackgroundColor="{DynamicResource ContentBackground}"
                         EditableBackground="{DynamicResource ContentBackgroundAlt2}"
-                        ReadOnlyBackground="{DynamicResource ContentBackgroundAlt3}"
+                        ReadOnlyBackground="{DynamicResource ContentBackgroundAlt}"
                         Foreground="{DynamicResource ContentForeground}"
                         CategoryForeground="{DynamicResource ContentForeground}"
                         BorderThickness="0"
