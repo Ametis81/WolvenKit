@@ -281,6 +281,30 @@ public class ThemeServiceTests
     }
 
     [Fact]
+    public void PreviewAndRevert_NotifyViewsWithoutChangingTheActiveTheme()
+    {
+        using var f = new Fixture();
+        var original = f.Service.Current;
+        var setting = f.ActiveTheme;
+        var listener = new Listener();
+        f.Service.Register(listener);
+        var activeChanges = 0;
+        f.Service.CurrentThemeChanged += (_, _) => activeChanges++;
+
+        f.Service.ApplyResources(f.Get(NightCity));
+        Assert.Equal(1, listener.Calls);
+        Assert.Equal(original.Name, f.Service.Current.Name);
+        Assert.Equal(setting, f.ActiveTheme);
+        f.Service.ApplyResources(f.Service.Current);
+        Assert.Equal(2, listener.Calls);
+        Assert.Equal(0, activeChanges);
+
+        f.Service.SetActive(NightCity);
+        Assert.Equal(3, listener.Calls);
+        Assert.Equal(1, activeChanges);
+    }
+
+    [Fact]
     public void RegisteredListeners_AreNotified_EvenIfOneThrows()
     {
         using var f = new Fixture();

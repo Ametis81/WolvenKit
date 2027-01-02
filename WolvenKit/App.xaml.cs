@@ -397,10 +397,7 @@ namespace WolvenKit
                 _loggerService.Error($"Could not update Syncfusion colors for {theme.Name}: {ex.Message}");
                 _loggerService.Debug(ex.ToString());
             }
-        }
 
-        private void OnThemeChanged()
-        {
             try
             {
                 // ThemeService has already patched the palette. Reinstalling MaterialDark
@@ -408,7 +405,6 @@ namespace WolvenKit
                 WolvenKit.App.ViewModels.GraphEditor.Nodes.GraphNodeStyling.ClearBrushCache();
                 Container.GetRequiredService<WolvenKit.Helpers.AdonisThemeBridge>().Apply();
                 QueuePropertyGridRefresh();
-                _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {s_themeSwitchWatch.ElapsedMilliseconds} ms.");
             }
             catch (Exception ex)
             {
@@ -419,14 +415,16 @@ namespace WolvenKit
                     "Theme",
                     WMessageBoxButtons.Ok);
             }
-            finally
+        }
+
+        private void OnThemeChanged()
+        {
+            if (Locator.Current.GetService<IProgressService<double>>() is { } progress)
             {
-                if (Locator.Current.GetService<IProgressService<double>>() is { } progress)
-                {
-                    progress.IsIndeterminate = false;
-                    progress.Status = EStatus.Ready;
-                }
+                progress.IsIndeterminate = false;
+                progress.Status = EStatus.Ready;
             }
+            _loggerService.Info($"Theme \"{_themeService.Current.Name}\" applied in {s_themeSwitchWatch.ElapsedMilliseconds} ms.");
         }
 
         private bool _gridRefreshQueued;

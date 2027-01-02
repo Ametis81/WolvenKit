@@ -365,7 +365,6 @@ public sealed partial class ThemeService : IThemeService
         ApplyResources(Current);
         _loggerService.Debug($"Themes: resources of \"{Current.Name}\" written in {watch.ElapsedMilliseconds} ms.");
         CurrentThemeChanged?.Invoke(this, EventArgs.Empty);
-        NotifyListeners(); // already on the UI thread here
     }
 
     #endregion
@@ -553,6 +552,15 @@ public sealed partial class ThemeService : IThemeService
 
     public void ApplyResources(ThemeDto theme)
     {
+        WriteResources(theme);
+        if (_isInitialized)
+        {
+            NotifyListeners();
+        }
+    }
+
+    private void WriteResources(ThemeDto theme)
+    {
         var app = Application.Current;
         if (app is null)
         {
@@ -578,10 +586,11 @@ public sealed partial class ThemeService : IThemeService
         ResourcesApplied?.Invoke(theme);
     }
 
+    // A newly loaded dictionary must use the visible draft during live preview.
     public int Refresh()
     {
         var found = ScanAll();
-        PatchSources(Current);
+        PatchSources(_patchedTheme ?? Current);
         EnsureResourcesOnTop();
         return found;
     }
@@ -591,7 +600,7 @@ public sealed partial class ThemeService : IThemeService
         var found = ScanDictionary(dictionary, null, null, false);
         if (found > 0)
         {
-            PatchSources(Current);
+            PatchSources(_patchedTheme ?? Current);
         }
         return found;
     }
