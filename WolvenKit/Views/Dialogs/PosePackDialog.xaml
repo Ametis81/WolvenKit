@@ -16,11 +16,6 @@
             <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
             <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
         </Style>
-        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
-            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
-        </Style>
         <Style TargetType="ScrollBar" BasedOn="{StaticResource WolvenKitScrollBar}">
             <Setter Property="Foreground" Value="{DynamicResource ContentBackgroundAlt5}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
@@ -30,6 +25,111 @@
             <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
             <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+        </Style>
+        <Style x:Key="PoseInput" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                CornerRadius="4" BorderThickness="1">
+                            <ScrollViewer x:Name="PART_ContentHost" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt3}" />
+                    <Setter Property="Opacity" Value="0.75" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
+            <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+            <Setter Property="ItemContainerStyle" Value="{DynamicResource PhotoModeChoice}" />
+            <Setter Property="MinHeight" Value="23" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Border x:Name="Frame" CornerRadius="3" BorderThickness="1"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" />
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent">
+                                            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0"
+                                                  Stroke="{DynamicResource ContentForeground}" Data="M0,0 L4,4 8,0" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="Selection" IsHitTestVisible="False"
+                                              Margin="6,2,23,2" VerticalAlignment="Center"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
+                            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="5,1,22,1"
+                                     Foreground="{TemplateBinding Foreground}" CaretBrush="{TemplateBinding Foreground}"
+                                     Background="Transparent" BorderThickness="0" IsReadOnly="{TemplateBinding IsReadOnly}">
+                                <TextBox.Template>
+                                    <ControlTemplate TargetType="TextBox">
+                                        <Border Background="Transparent">
+                                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </TextBox.Template>
+                            </TextBox>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                                   IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="2"
+                                        Background="{DynamicResource ContentBackgroundAlt2}"
+                                        BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1">
+                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEditable" Value="True">
+                                <Setter TargetName="Selection" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Frame" Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
     <DockPanel Margin="18">
@@ -87,15 +187,15 @@
             <DockPanel IsEnabled="{Binding IsChecked, ElementName=Localize}">
                 <Label Content="Category key" />
                 <Grid Width="320" ToolTip="Clear to use the generated key. Match secondaryKey when updating an existing category.">
-                    <TextBox x:Name="CategoryKey" TextChanged="PathChanged" />
+                    <TextBox x:Name="CategoryKey" Style="{StaticResource PoseInput}" TextChanged="PathChanged" />
                     <TextBlock x:Name="SuggestedKey" Margin="6,0" VerticalAlignment="Center"
-                               Opacity="0.75" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
+                               Foreground="{DynamicResource ContentForeground}" Opacity="0.75" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
                 </Grid>
                 <Label Content="Localization path" />
                 <Grid ToolTip="Enter a path relative to the archive folder. Clear it to use the suggested path.">
-                    <TextBox x:Name="LocPath" TextChanged="PathChanged" />
+                    <TextBox x:Name="LocPath" Style="{StaticResource PoseInput}" TextChanged="PathChanged" />
                     <TextBlock x:Name="SuggestedPath" Margin="6,0" VerticalAlignment="Center"
-                               Opacity="0.75" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
+                               Foreground="{DynamicResource ContentForeground}" Opacity="0.75" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
                 </Grid>
             </DockPanel>
             <TextBlock Margin="0,8" TextWrapping="Wrap" Opacity="0.85"
@@ -152,7 +252,49 @@
                 </DockPanel>
             </StackPanel>
             <DataGrid x:Name="Rows" ItemsSource="{Binding Clips}" AutoGenerateColumns="False" CanUserAddRows="False"
+                      Background="{DynamicResource ContentBackground}" Foreground="{DynamicResource ContentForeground}"
+                      BorderBrush="{DynamicResource BorderAlt}" HorizontalGridLinesBrush="{DynamicResource BorderAlt}"
                       CanUserDeleteRows="False" HeadersVisibility="Column" RowHeight="30" GridLinesVisibility="Horizontal">
+                <DataGrid.ColumnHeaderStyle>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="{DynamicResource ContentBackgroundAlt2}" />
+                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderAlt}" />
+                        <Setter Property="BorderThickness" Value="0,0,1,1" />
+                        <Setter Property="Padding" Value="4,2" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource WolvenKitPanelCardHover}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.ColumnHeaderStyle>
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
+                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource WolvenKitPanelCardHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource WolvenKitListSelection}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.CellStyle>
+                    <Style TargetType="DataGridCell">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Foreground" Value="{DynamicResource ContentForeground}" />
+                        <Setter Property="BorderBrush" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource WolvenKitAccent}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.CellStyle>
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Use" Width="46">
                         <DataGridTemplateColumn.CellTemplate>
@@ -196,8 +338,8 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Length (s)" Binding="{Binding Duration, StringFormat=0.###}" IsReadOnly="True" Width="85" />
-                    <DataGridTextColumn Header="Display name" Binding="{Binding Label}" Width="2*" />
-                    <DataGridTextColumn Header="Time (s)" Binding="{Binding Time}" Width="75" />
+                    <DataGridTextColumn Header="Display name" EditingElementStyle="{StaticResource PoseInput}" Binding="{Binding Label}" Width="2*" />
+                    <DataGridTextColumn Header="Time (s)" EditingElementStyle="{StaticResource PoseInput}" Binding="{Binding Time}" Width="75" />
                     <DataGridTemplateColumn Header="Prop / config" Width="3*" MinWidth="180">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -216,8 +358,6 @@
                                           ToolTip="Only applies to Items.* records. POSE_* configurations control their own attachments."
                                           IsEnabled="{Binding IsCustomItem}"
                                           SelectedItem="{Binding Hand, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                          Background="{DynamicResource RegionBrush}"
-                                          Foreground="{DynamicResource PrimaryTextBrush}"
                                           ItemContainerStyle="{DynamicResource PhotoModeChoice}"
                                           Padding="5,0" VerticalContentAlignment="Center" />
                             </DataTemplate>
