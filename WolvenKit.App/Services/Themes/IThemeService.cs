@@ -117,6 +117,9 @@ public interface IThemeService
     /// </summary>
     IReadOnlyDictionary<string, Color> ResolveEffectiveColors(ThemeDto theme);
 
+    /// <summary>Effective colors and their origins for the editor, including mapped neutral shades.</summary>
+    IReadOnlyDictionary<string, (Color Color, string Source)> ResolveEditorColors(ThemeDto theme);
+
     Color ResolveAccent(ThemeDto theme);
 
     /// <summary>Text color on the accent set by the theme or a theme it is based on; null if none sets one.</summary>

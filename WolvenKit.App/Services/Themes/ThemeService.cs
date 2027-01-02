@@ -493,10 +493,11 @@ public sealed partial class ThemeService : IThemeService
 
         // includes derived, linked (HandyControl) and accent-derived keys
         var overrides = BuildColorMap(theme);
+        var neutral = complete ? BuildNeutralMapper(theme) : null;
         IEnumerable<KeyValuePair<string, Color>> palette = complete
             ? Catalog.Entries
                 .Where(e => _defaults.ContainsKey(e.Key))
-                .Select(e => new KeyValuePair<string, Color>(e.Key, overrides.TryGetValue(e.Key, out var c) ? c : _defaults[e.Key].Color))
+                .Select(e => new KeyValuePair<string, Color>(e.Key, overrides.TryGetValue(e.Key, out var c) ? c : neutral?.Invoke(_defaults[e.Key].Color) ?? _defaults[e.Key].Color))
             : overrides;
 
         foreach (var (key, color) in palette)
@@ -527,20 +528,14 @@ public sealed partial class ThemeService : IThemeService
             }
         }
 
-        // Graph nodes have dark bodies and translucent header tints even in light themes.
-        // Scope the contrasting colors to the canvas, leaving its property tree and menus alone.
-        Color Read(string key, Color fallback) =>
-            overrides.TryGetValue(key, out var value) ? value : GetDefaultColor(key) ?? fallback;
-        var surface = Read("ContentBackground", Colors.Black);
-        var light = ContrastRatio(Colors.Black, surface) > ContrastRatio(Colors.White, surface);
-        dictionary["GraphCanvasBackground"] = CreateFrozenBrush(light ? Color.FromRgb(26, 26, 26) : surface);
-        dictionary["GraphNodeText"] = CreateFrozenBrush(light ? Colors.White : Read("ContentForeground", Colors.White));
-        dictionary["GraphNodeDetail"] = CreateFrozenBrush(light ? Colors.LightGray : Read("WolvenKitGray99", Colors.LightGray));
-        dictionary["GraphSocketDetail"] = CreateFrozenBrush(light ? Colors.Silver : Read("WolvenKitGray77", Colors.Silver));
-        dictionary["GraphNodeId"] = CreateFrozenBrush(light ? Colors.LightGray : Read("WolvenKitGray88", Colors.LightGray));
-        dictionary["GraphHighlight"] = CreateFrozenBrush(light ? Color.FromRgb(255, 218, 64) : Read("WolvenKitYellowColor", Colors.Yellow));
-        dictionary["GraphSelection"] = CreateFrozenBrush(light ? Colors.SpringGreen : Read("WolvenKitGreenColor", Colors.Lime));
-        dictionary["GraphWire"] = CreateFrozenBrush(light ? Colors.DarkGray : Read("WolvenKitGray7F", Colors.Gray));
+        dictionary["GraphCanvasBackground"] = CreateFrozenBrush(overrides["WolvenKitGraphCanvasBackground"]);
+        dictionary["GraphNodeText"] = CreateFrozenBrush(overrides["WolvenKitGraphNodeText"]);
+        dictionary["GraphNodeDetail"] = CreateFrozenBrush(overrides["WolvenKitGraphNodeDetail"]);
+        dictionary["GraphSocketDetail"] = CreateFrozenBrush(overrides["WolvenKitGraphSocketDetail"]);
+        dictionary["GraphNodeId"] = CreateFrozenBrush(overrides["WolvenKitGraphNodeId"]);
+        dictionary["GraphHighlight"] = CreateFrozenBrush(overrides["WolvenKitGraphHighlight"]);
+        dictionary["GraphSelection"] = CreateFrozenBrush(overrides["WolvenKitGraphSelection"]);
+        dictionary["GraphWire"] = CreateFrozenBrush(overrides["WolvenKitGraphWire"]);
 
         return dictionary;
     }

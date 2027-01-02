@@ -941,6 +941,62 @@
       ]
     },
     {
+      "key": "WolvenKitGraphCanvasBackground",
+      "group": "Graph",
+      "displayName": "Graph Canvas Background",
+      "kind": "Brush",
+      "description": "Graph canvas behind the grid"
+    },
+    {
+      "key": "WolvenKitGraphNodeText",
+      "group": "Graph",
+      "displayName": "Graph Node Text",
+      "kind": "Brush",
+      "description": "Node titles, values and socket labels"
+    },
+    {
+      "key": "WolvenKitGraphNodeDetail",
+      "group": "Graph",
+      "displayName": "Graph Node Detail",
+      "kind": "Brush",
+      "description": "Field names inside nodes"
+    },
+    {
+      "key": "WolvenKitGraphSocketDetail",
+      "group": "Graph",
+      "displayName": "Graph Socket Detail",
+      "kind": "Brush",
+      "description": "Socket indices"
+    },
+    {
+      "key": "WolvenKitGraphNodeId",
+      "group": "Graph",
+      "displayName": "Graph Node Id",
+      "kind": "Brush",
+      "description": "Identifiers above nodes"
+    },
+    {
+      "key": "WolvenKitGraphHighlight",
+      "group": "Graph",
+      "displayName": "Graph Highlight",
+      "kind": "Brush",
+      "description": "Hovered nodes and connections"
+    },
+    {
+      "key": "WolvenKitGraphSelection",
+      "group": "Graph",
+      "displayName": "Graph Selection",
+      "kind": "Brush",
+      "description": "Selected connections"
+    },
+    {
+      "key": "WolvenKitGraphWire",
+      "group": "Graph",
+      "displayName": "Graph Wire",
+      "kind": "Brush",
+      "description": "Connections between nodes"
+    },
+    {
       "key": "WolvenKitGraphAxisColor",
       "group": "Graph",
       "displayName": "Graph Axis",

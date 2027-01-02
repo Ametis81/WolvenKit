@@ -378,15 +378,49 @@ public sealed partial class ThemeService
     }
 
     /// <summary>Resource key → target color for a theme (derived brushes follow their color key).</summary>
-    internal Dictionary<string, Color> BuildColorMap(ThemeDto theme)
+    public IReadOnlyDictionary<string, (Color Color, string Source)> ResolveEditorColors(ThemeDto theme)
+    {
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+        var map = BuildColorMap(theme, sources);
+        var neutral = BuildNeutralMapper(theme);
+        var result = new Dictionary<string, (Color, string)>(StringComparer.Ordinal);
+        foreach (var (key, resource) in _defaults)
+        {
+            if (map.TryGetValue(key, out var color))
+                result[key] = (color, sources.GetValueOrDefault(key, "Derived · WolvenKitAccent"));
+            else
+            {
+                var mapped = neutral?.Invoke(resource.Color) ?? resource.Color;
+                result[key] = (mapped, mapped == resource.Color ? "Default" : "Derived · neutral palette");
+            }
+        }
+
+        result["WolvenKitAccent"] = (ResolveAccent(theme), "Default");
+        result["WolvenKitAccentForeground"] = (ResolveReadableAccentForeground(theme) ?? Colors.White, "Derived · WolvenKitAccent");
+        foreach (var level in GetChain(theme))
+        {
+            var origin = ReferenceEquals(level, theme) ? "Explicit" : $"Inherited · {level.Name}";
+            foreach (var (key, hex) in level.Colors)
+                if (key is not ("WolvenKitAccent" or "WolvenKitAccentForeground") &&
+                    TryParseColor(hex) is not null && map.TryGetValue(key, out var value))
+                    result[key] = (value, origin);
+            if (OwnAccent(level) is { } accent)
+                result["WolvenKitAccent"] = (accent, origin);
+            if (OwnAccentForeground(level) is { } foreground)
+                result["WolvenKitAccentForeground"] = (foreground, origin);
+        }
+        return result;
+    }
+
+    internal Dictionary<string, Color> BuildColorMap(ThemeDto theme, Dictionary<string, string>? sources = null)
     {
         var overrides = ResolveOverrides(theme);
         var map = new Dictionary<string, Color>(overrides, StringComparer.Ordinal);
 
         // variants (dark / translucent / duplicate keys) follow their main color unless the theme sets them
         var accent = ResolveAccent(theme);
-        AddControlColors(map, accent, GetChain(theme).Any(t => t.IsBuiltIn && t.Name == "High Contrast"));
-        AddDerivedColors(map);
+        AddControlColors(map, accent, GetChain(theme).Any(t => t.IsBuiltIn && t.Name == "High Contrast"), sources);
+        AddDerivedColors(map, sources);
 
         foreach (var (key, color) in map.ToList())
         {
@@ -401,7 +435,8 @@ public sealed partial class ThemeService
         {
             if (map.TryGetValue(source, out var color))
             {
-                map.TryAdd(target, color);
+                if (map.TryAdd(target, color))
+                    sources?.TryAdd(target, $"Derived · {source}");
             }
         }
 
@@ -410,7 +445,8 @@ public sealed partial class ThemeService
         {
             if (map.TryGetValue(source, out var color))
             {
-                map.TryAdd(stem + "Color", color);
+                if (map.TryAdd(stem + "Color", color))
+                    sources?.TryAdd(stem + "Color", $"Derived · {source}");
                 map.TryAdd(stem + "Brush", color);
             }
         }
@@ -454,6 +490,7 @@ public sealed partial class ThemeService
                     readable = Colors.Black;
                 }
                 map[target] = readable;
+                sources?.TryAdd(target, $"Derived · {surface} + ContentForeground");
                 foreach (var derived in Catalog.Find(target)?.DerivedBrushes ?? [])
                 {
                     map.TryAdd(derived, readable);
@@ -461,10 +498,31 @@ public sealed partial class ThemeService
             }
         }
 
+        // Graph nodes have dark bodies and translucent header tints even in light themes.
+        // Scope the contrasting colors to the canvas, leaving its property tree and menus alone.
+        Color Read(string key, Color fallback) =>
+            map.TryGetValue(key, out var value) ? value : GetDefaultColor(key) ?? fallback;
+        var graphSurface = Read("ContentBackground", Colors.Black);
+        var light = ContrastRatio(Colors.Black, graphSurface) > ContrastRatio(Colors.White, graphSurface);
+        Add("WolvenKitGraphCanvasBackground", light ? Color.FromRgb(26, 26, 26) : graphSurface, "ContentBackground");
+        Add("WolvenKitGraphNodeText", light ? Colors.White : Read("ContentForeground", Colors.White), "ContentForeground");
+        Add("WolvenKitGraphNodeDetail", light ? Colors.LightGray : Read("WolvenKitGray99", Colors.LightGray), "WolvenKitGray99");
+        Add("WolvenKitGraphSocketDetail", light ? Colors.Silver : Read("WolvenKitGray77", Colors.Silver), "WolvenKitGray77");
+        Add("WolvenKitGraphNodeId", light ? Colors.LightGray : Read("WolvenKitGray88", Colors.LightGray), "WolvenKitGray88");
+        Add("WolvenKitGraphHighlight", light ? Color.FromRgb(255, 218, 64) : Read("WolvenKitYellowColor", Colors.Yellow), "WolvenKitYellowColor");
+        Add("WolvenKitGraphSelection", light ? Colors.SpringGreen : Read("WolvenKitGreenColor", Colors.Lime), "WolvenKitGreenColor");
+        Add("WolvenKitGraphWire", light ? Colors.DarkGray : Read("WolvenKitGray7F", Colors.Gray), "WolvenKitGray7F");
+
+        void Add(string key, Color color, string source)
+        {
+            if (map.TryAdd(key, color))
+                sources?.TryAdd(key, light ? "Derived · light theme graph palette" : $"Derived · {source}");
+        }
+
         return map;
     }
 
-    private void AddControlColors(Dictionary<string, Color> map, Color accent, bool highContrast)
+    private void AddControlColors(Dictionary<string, Color> map, Color accent, bool highContrast, Dictionary<string, string>? sources)
     {
         Color Read(string key, Color fallback) =>
             map.TryGetValue(key, out var value) ? value : GetDefaultColor(key) ?? fallback;
@@ -514,14 +572,20 @@ public sealed partial class ThemeService
         }
 
         var hover = Tone(map.GetValueOrDefault("WolvenKitAccent", accent), edge, 3.5);
-        map.TryAdd("WolvenKitCheckBoxBorder", highContrast ? ink : Tinted(0.6, 4.2));
-        map.TryAdd("WolvenKitCheckBoxHoverBorder", hover);
-        map.TryAdd("WolvenKitScrollThumb", highContrast ? ink : Tinted(0.85, 3.2));
-        map.TryAdd("WolvenKitScrollThumbHover", hover);
-        map.TryAdd("WolvenKitPlaceholderForeground", Tone(surface, ink, highContrast ? 7 : 5.5));
-        map.TryAdd("WolvenKitDisabledForeground", Tone(surface, ink, highContrast ? 5 : 3.2));
-        map.TryAdd("WolvenKitControlBorder", highContrast ? Read("BorderAlt", ink) : Tinted(1, 2.2));
-        map.TryAdd("WolvenKitControlHoverBorder", hover);
+        Control("WolvenKitCheckBoxBorder", highContrast ? ink : Tinted(0.6, 4.2), highContrast ? "ContentForeground" : "BorderAlt + ContentBackground + ContentForeground");
+        Control("WolvenKitCheckBoxHoverBorder", hover, "WolvenKitAccent + ContentBackground");
+        Control("WolvenKitScrollThumb", highContrast ? ink : Tinted(0.85, 3.2), highContrast ? "ContentForeground" : "BorderAlt + ContentBackground + ContentForeground");
+        Control("WolvenKitScrollThumbHover", hover, "WolvenKitAccent + ContentBackground");
+        Control("WolvenKitPlaceholderForeground", Tone(surface, ink, highContrast ? 7 : 5.5), "ContentBackground + ContentForeground");
+        Control("WolvenKitDisabledForeground", Tone(surface, ink, highContrast ? 5 : 3.2), "ContentBackground + ContentForeground");
+        Control("WolvenKitControlBorder", highContrast ? Read("BorderAlt", ink) : Tinted(1, 2.2), highContrast ? "BorderAlt" : "BorderAlt + ContentBackground + ContentForeground");
+        Control("WolvenKitControlHoverBorder", hover, "WolvenKitAccent + ContentBackground");
+
+        void Control(string key, Color color, string source)
+        {
+            if (map.TryAdd(key, color))
+                sources?.TryAdd(key, $"Derived · {source}");
+        }
     }
 
     /// <summary>Main color key → keys derived from it (dark, translucent and duplicate variants).</summary>
@@ -580,13 +644,14 @@ public sealed partial class ThemeService
         ?? s_surfaceLinks.FirstOrDefault(d => d.Target == key).Source;
 
     /// <summary>Adds the derived variants of every main color the map contains (explicit values win).</summary>
-    private static void AddDerivedColors(Dictionary<string, Color> map)
+    private static void AddDerivedColors(Dictionary<string, Color> map, Dictionary<string, string>? sources)
     {
         foreach (var (target, source, derive) in s_derivedColors)
         {
             if (map.TryGetValue(source, out var color))
             {
-                map.TryAdd(target, derive(color));
+                if (map.TryAdd(target, derive(color)))
+                    sources?.TryAdd(target, $"Derived · {source}");
             }
         }
     }
@@ -626,7 +691,7 @@ public sealed partial class ThemeService
         var anchors = new SortedList<double, (Color From, Color To)>();
         foreach (var (key, to) in ResolveOverrides(theme))
         {
-            if (s_notNeutralAnchors.Contains(key) || !_defaults.TryGetValue(key, out var resource))
+            if (s_graphPalette.Contains(key) || s_notNeutralAnchors.Contains(key) || !_defaults.TryGetValue(key, out var resource))
             {
                 continue;
             }
@@ -682,6 +747,18 @@ public sealed partial class ThemeService
     /// Syncfusion controls (filter, expander and dropdown arrows, menu check marks) would stay white on a light
     /// background.
     /// </summary>
+    private static readonly HashSet<string> s_graphPalette =
+    [
+        "WolvenKitGraphCanvasBackground",
+        "WolvenKitGraphNodeText",
+        "WolvenKitGraphNodeDetail",
+        "WolvenKitGraphSocketDetail",
+        "WolvenKitGraphNodeId",
+        "WolvenKitGraphHighlight",
+        "WolvenKitGraphSelection",
+        "WolvenKitGraphWire",
+    ];
+
     private static readonly HashSet<string> s_notNeutralAnchors =
     [
         "WolvenKitAccentForeground",
@@ -1166,7 +1243,7 @@ public sealed partial class ThemeService
         var byDefault = new Dictionary<Color, Color>();
         foreach (var (key, color) in map)
         {
-            if (_defaults.TryGetValue(key, out var defaultResource))
+            if (!s_graphPalette.Contains(key) && _defaults.TryGetValue(key, out var defaultResource))
             {
                 byDefault.TryAdd(defaultResource.Color, color);
             }

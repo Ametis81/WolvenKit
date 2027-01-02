@@ -557,6 +557,45 @@ public class ThemeServiceTests
     #region import / export
 
     [Fact]
+    public void Editor_TracksSourcesAndCanPinAndReleaseADerivedColor()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.Black);
+        f.Service.SetDefaultColor("WolvenKitGraphCanvasBackground", Colors.Black);
+        f.Service.SetDefaultColor("WolvenKitRedColor", Colors.Red);
+        f.SaveNew("Parent", null, ("ContentBackground", "#101010"));
+        f.SaveNew("Other", null, ("ContentBackground", "#303030"));
+        var editor = new ThemeEditorViewModel(f.Service, f.SaveNew("Child", "Parent"));
+        var canvas = editor.Entries.Single(e => e.Key == "WolvenKitGraphCanvasBackground");
+        Assert.Equal("Default", editor.Entries.Single(e => e.Key == "WolvenKitRedColor").Origin);
+        Assert.Equal("Inherited · Parent", editor.Entries.Single(e => e.Key == "ContentBackground").Origin);
+        Assert.Equal("Derived · ContentBackground", canvas.Origin);
+        Assert.Equal("#101010", canvas.EffectiveHex);
+        canvas.ToggleModeCommand.Execute(null);
+        editor.BasedOn = "Other";
+        Assert.Equal("Explicit", canvas.Origin);
+        Assert.Equal("#101010", editor.BuildDefinition().Colors[canvas.Key]);
+        var resources = f.Service.CreateResourceDictionary(editor.BuildDefinition());
+        Assert.Equal(canvas.Color, Assert.IsType<SolidColorBrush>(resources["GraphCanvasBackground"]).Color);
+        canvas.ToggleModeCommand.Execute(null);
+        Assert.Equal("Derived · ContentBackground", canvas.Origin);
+        Assert.Equal("#303030", canvas.EffectiveHex);
+        Assert.Empty(editor.BuildDefinition().Colors);
+    }
+
+    [Fact]
+    public void Editor_ShowsRenderedHexWhilePreservingStoredAlpha()
+    {
+        using var f = new Fixture();
+        f.Service.SetDefaultColor("ContentBackground", Colors.Black);
+        var draft = f.SaveNew("Draft", null, ("ContentBackground", "#80FFFFFF"));
+        var editor = new ThemeEditorViewModel(f.Service, draft);
+        var row = editor.Entries.Single(e => e.Key == "ContentBackground");
+        Assert.Equal("#808080", row.EffectiveHex);
+        Assert.Equal("#80FFFFFF", editor.BuildDefinition().Colors[row.Key]);
+    }
+
+    [Fact]
     public void Editor_PreservesUnknownAndExplicitEqualValues_UntilReset()
     {
         using var f = new Fixture();

@@ -91,6 +91,35 @@ public partial class ThemeColorEntryViewModel : ObservableObject
         }
     }
 
+    [ObservableProperty]
+    private string _origin = "Default";
+
+    [ObservableProperty]
+    private string _effectiveHex = "";
+
+    [NotifyPropertyChangedFor(nameof(ModeAction))]
+    [NotifyPropertyChangedFor(nameof(ModeHint))]
+    [ObservableProperty]
+    private bool _manual;
+
+    public string ModeAction => Manual ? "Auto" : "Pin";
+    public string ModeHint => Manual ? "Remove the override and follow the base theme or calculation"
+        : "Store this value even if its source changes";
+
+    [RelayCommand]
+    private void ToggleMode()
+    {
+        if (IsOverridden)
+        {
+            Reset();
+            return;
+        }
+
+        HasStoredValue = true;
+        OnPropertyChanged(nameof(IsOverridden));
+        OnPropertyChanged(nameof(Color));
+    }
+
     [RelayCommand]
     internal void Reset()
     {
@@ -292,7 +321,39 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     public bool IsAccentForegroundOverridden => _storedAccentForeground || AccentForeground != _inheritedAccentForeground;
 
-    public int OverriddenCount => Entries.Count(e => e.IsOverridden);
+    public int OverriddenCount => Entries.Count(e => e.IsOverridden)
+        + (IsAccentOverridden ? 1 : 0) + (IsAccentForegroundOverridden ? 1 : 0);
+
+    public string AccentAction => IsAccentOverridden ? "Auto" : "Pin";
+    public string AccentForegroundAction => IsAccentForegroundOverridden ? "Auto" : "Pin";
+
+    [RelayCommand]
+    private void ToggleAccent()
+    {
+        if (IsAccentOverridden)
+        {
+            ResetAccent();
+            return;
+        }
+        _storedAccent = true;
+        OnPropertyChanged(nameof(IsAccentOverridden));
+        RefreshInheritedColors();
+        RaisePaletteChanged();
+    }
+
+    [RelayCommand]
+    private void ToggleAccentForeground()
+    {
+        if (IsAccentForegroundOverridden)
+        {
+            ResetAccentForeground();
+            return;
+        }
+        _storedAccentForeground = true;
+        OnPropertyChanged(nameof(IsAccentForegroundOverridden));
+        RefreshInheritedColors();
+        RaisePaletteChanged();
+    }
 
     /// <summary>Text/background pairs that are hard to read (WCAG contrast ratio), or null.</summary>
     [ObservableProperty]
@@ -399,6 +460,7 @@ public partial class ThemeEditorViewModel : ObservableObject
                || entry.Key.Contains(filter, StringComparison.OrdinalIgnoreCase)
                || entry.Group.Contains(filter, StringComparison.OrdinalIgnoreCase)
                || entry.Description.Contains(filter, StringComparison.OrdinalIgnoreCase)
+               || entry.Origin.Contains(filter, StringComparison.OrdinalIgnoreCase)
                || entry.Hex.Contains(filter, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -449,6 +511,7 @@ public partial class ThemeEditorViewModel : ObservableObject
         if (Accent == _inheritedAccent)
         {
             OnPropertyChanged(nameof(IsAccentOverridden));
+            RefreshInheritedColors();
             RaisePaletteChanged();
             return;
         }
@@ -462,6 +525,7 @@ public partial class ThemeEditorViewModel : ObservableObject
         if (AccentForeground == _inheritedAccentForeground)
         {
             OnPropertyChanged(nameof(IsAccentForegroundOverridden));
+            RefreshInheritedColors();
             RaisePaletteChanged();
             return;
         }
@@ -499,15 +563,21 @@ public partial class ThemeEditorViewModel : ObservableObject
 
     private bool _isRefreshing;
 
-    /// <summary>
-    /// Updates what each color gets when this theme does not set it: the base theme's value, or the value derived
-    /// from another color of this theme (e.g. a dark variant follows its main color). Colors the theme sets stay.
-    /// </summary>
+    [ObservableProperty]
+    private string _accentInfo = "";
+
+    [ObservableProperty]
+    private string _accentForegroundInfo = "";
+
     private void RefreshInheritedColors()
     {
         var baseTheme = GetBaseTheme();
         var baseColors = baseTheme is null ? null : _themeService.ResolveEffectiveColors(baseTheme);
-        var currentColors = _themeService.ResolveEffectiveColors(BuildDefinition());
+        var currentColors = _themeService.ResolveEditorColors(BuildDefinition());
+        OnPropertyChanged(nameof(AccentAction));
+        OnPropertyChanged(nameof(AccentForegroundAction));
+        AccentInfo = $"{ThemeService.ToHex(Accent)} · {currentColors["WolvenKitAccent"].Source}";
+        AccentForegroundInfo = $"{ThemeService.ToHex(AccentForeground)} · {currentColors["WolvenKitAccentForeground"].Source}";
 
         _isRefreshing = true;
         try
@@ -515,13 +585,19 @@ public partial class ThemeEditorViewModel : ObservableObject
             foreach (var entry in Entries)
             {
                 var fallback = _themeService.GetDefaultColor(entry.Key) ?? entry.InheritedColor;
+                var resolved = currentColors[entry.Key];
+                entry.Origin = resolved.Source;
+                entry.EffectiveHex = ThemeService.ToHex(resolved.Color);
+                // Keep an edited value pinned even when a new base happens to match it.
+                entry.HasStoredValue = entry.IsOverridden;
+                entry.Manual = entry.IsOverridden;
                 if (entry.IsOverridden)
                 {
                     entry.InheritedColor = baseColors is not null && baseColors.TryGetValue(entry.Key, out var b) ? b : fallback;
                 }
                 else
                 {
-                    var effective = currentColors.TryGetValue(entry.Key, out var c) ? c : fallback;
+                    var effective = resolved.Color;
                     entry.InheritedColor = effective;
                     entry.Color = effective;
                 }
@@ -558,7 +634,12 @@ public partial class ThemeEditorViewModel : ObservableObject
     private Color InheritedAccentForegroundFor(ThemeDto? baseTheme, Color accent) =>
         (baseTheme is null ? null : _themeService.ResolveAccentForeground(baseTheme)) ?? ThemeService.ReadableTextOn(accent);
 
-    partial void OnAccentForegroundChanged(Color value) => RaisePaletteChanged();
+    partial void OnAccentForegroundChanged(Color value)
+    {
+        if (!_isInitializing)
+            RefreshInheritedColors();
+        RaisePaletteChanged();
+    }
 
     partial void OnNameChanged(string value) => MarkDirty();
 

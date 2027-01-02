@@ -125,9 +125,9 @@
                     Style="{StaticResource WKButtonStyle}"
                     Margin="4,0,24,0"
                     Padding="6,0"
-                    Command="{Binding ResetAccentCommand}"
-                    Content="Reset"
-                    ToolTip="Use the value of the base theme" />
+                    Command="{Binding ToggleAccentCommand}"
+                    Content="{Binding AccentAction}"
+                    ToolTip="Pin keeps this value. Auto removes the override." />
 
                 <TextBlock Style="{StaticResource LabelText}" Text="Text on accent" />
                 <Ellipse Style="{StaticResource OverriddenDot}" Visibility="{Binding IsAccentForegroundOverridden, Converter={StaticResource BoolToVisibility}}" />
@@ -139,9 +139,9 @@
                     Style="{StaticResource WKButtonStyle}"
                     Margin="4,0,24,0"
                     Padding="6,0"
-                    Command="{Binding ResetAccentForegroundCommand}"
-                    Content="Reset"
-                    ToolTip="Use the value of the base theme" />
+                    Command="{Binding ToggleAccentForegroundCommand}"
+                    Content="{Binding AccentForegroundAction}"
+                    ToolTip="Pin keeps this value. Auto removes the override." />
 
                 <CheckBox
                     Style="{StaticResource WolvenKitLiveCheckBox}"
@@ -167,6 +167,10 @@
                 <Run Text=" " />
                 <Run Foreground="{DynamicResource WolvenKitYellow}" Text="{Binding OverriddenCount, Mode=OneWay, StringFormat='{}{0} color(s) changed.'}" />
             </TextBlock>
+            <WrapPanel Margin="0,3,0,0" TextElement.Foreground="{DynamicResource ContentForeground}">
+                <TextBlock Margin="0,0,16,0"><Run Text="Accent  " /><Run Text="{Binding AccentInfo, Mode=OneWay}" /></TextBlock>
+                <TextBlock><Run Text="Text on accent  " /><Run Text="{Binding AccentForegroundInfo, Mode=OneWay}" /></TextBlock>
+            </WrapPanel>
             <!-- shown only when some text/background pair is hard to read -->
             <TextBlock
                 Margin="0,4,0,0"
@@ -273,6 +277,9 @@
                                     VerticalAlignment="Center"
                                     ToolTip="{Binding ToolTip}">
                                     <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Origin}">
+                                        <Run Text="{Binding EffectiveHex, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Origin, Mode=OneWay}" />
+                                    </TextBlock>
                                     <!--  Where the color is used  -->
                                     <TextBlock
                                         FontSize="11"
@@ -299,10 +306,10 @@
                                     Grid.Column="4"
                                     Margin="4,0,0,0"
                                     Padding="6,0"
-                                    Command="{Binding ResetCommand}"
-                                    Content="↺"
-                                    IsEnabled="{Binding IsOverridden}"
-                                    ToolTip="Reset to the base theme" />
+                                    Width="48"
+                                    Command="{Binding ToggleModeCommand}"
+                                    Content="{Binding ModeAction}"
+                                    ToolTip="{Binding ModeHint}" />
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -456,22 +463,30 @@
                                     <TextBlock Foreground="{DynamicResource ForegroundColor_Red}" Text="Error: file not found" />
 
                                     <!-- Graph nodes -->
-                                    <Border Margin="0,12,0,0" Background="{DynamicResource ContentBackgroundAlt3}" CornerRadius="{DynamicResource WolvenKitSmallRadius}">
+                                    <Border Margin="0,12,0,0" Background="{DynamicResource GraphCanvasBackground}" CornerRadius="{DynamicResource WolvenKitSmallRadius}">
                                         <StackPanel Margin="8" Orientation="Horizontal">
-                                            <Border Width="110" BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
+                                            <Border Width="100" BorderBrush="{DynamicResource GraphHighlight}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
                                                 <StackPanel>
                                                     <Border Padding="6,3" Background="{DynamicResource QuestStartNodeHeader}">
-                                                        <TextBlock Foreground="{DynamicResource ForegroundColor}" Text="Start" />
+                                                        <TextBlock Foreground="{DynamicResource GraphNodeText}"><Run Text="[1] " Foreground="{DynamicResource GraphNodeId}" /><Run Text="Start" /></TextBlock>
                                                     </Border>
-                                                    <Border Height="34" Background="{DynamicResource QuestStartNodeContent}" />
+                                                    <Border Height="34" Background="{DynamicResource QuestStartNodeContent}">
+                                                        <TextBlock Margin="6,0" VerticalAlignment="Center" Foreground="{DynamicResource GraphNodeDetail}" Text="Output" />
+                                                    </Border>
                                                 </StackPanel>
                                             </Border>
-                                            <Border Width="110" Margin="10,0,0,0" BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
+                                            <StackPanel VerticalAlignment="Center" Width="44">
+                                                <Border Height="2" Background="{DynamicResource GraphWire}" ToolTip="Connection" />
+                                                <Border Height="2" Margin="0,8,0,0" Background="{DynamicResource GraphSelection}" ToolTip="Selected connection" />
+                                            </StackPanel>
+                                            <Border Width="100" BorderBrush="{DynamicResource BorderAlt}" BorderThickness="1" CornerRadius="{DynamicResource WolvenKitTinyRadius}">
                                                 <StackPanel>
                                                     <Border Padding="6,3" Background="{DynamicResource QuestEndNodeHeader}">
-                                                        <TextBlock Foreground="{DynamicResource ForegroundColor}" Text="End" />
+                                                        <TextBlock Foreground="{DynamicResource GraphNodeText}"><Run Text="[2] " Foreground="{DynamicResource GraphNodeId}" /><Run Text="End" /></TextBlock>
                                                     </Border>
-                                                    <Border Height="34" Background="{DynamicResource QuestEndNodeContent}" />
+                                                    <Border Height="34" Background="{DynamicResource QuestEndNodeContent}">
+                                                        <TextBlock Margin="6,0" VerticalAlignment="Center" Foreground="{DynamicResource GraphSocketDetail}" Text="Input (0)" />
+                                                    </Border>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>

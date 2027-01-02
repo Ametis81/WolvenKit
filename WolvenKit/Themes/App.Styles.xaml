@@ -324,6 +324,14 @@
     <SolidColorBrush x:Key="WolvenKitGraphAxis" Color="{StaticResource WolvenKitGraphAxisColor}" />
     <SolidColorBrush x:Key="WolvenKitGraphLabel" Color="{StaticResource WolvenKitGraphLabelColor}" />
     <SolidColorBrush x:Key="WolvenKitGraphCurve" Color="{StaticResource WolvenKitGraphCurveColor}" />
+    <SolidColorBrush x:Key="WolvenKitGraphCanvasBackground" Color="#1A1A1A" />
+    <SolidColorBrush x:Key="WolvenKitGraphNodeText" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="WolvenKitGraphNodeDetail" Color="#D3D3D3" />
+    <SolidColorBrush x:Key="WolvenKitGraphSocketDetail" Color="#C0C0C0" />
+    <SolidColorBrush x:Key="WolvenKitGraphNodeId" Color="#D3D3D3" />
+    <SolidColorBrush x:Key="WolvenKitGraphHighlight" Color="#FFDA40" />
+    <SolidColorBrush x:Key="WolvenKitGraphSelection" Color="#00FF7F" />
+    <SolidColorBrush x:Key="WolvenKitGraphWire" Color="#A9A9A9" />
     <SolidColorBrush x:Key="WolvenKitFolder" Color="{StaticResource WolvenKitFolderColor}" />
     <SolidColorBrush x:Key="WolvenKitToggleOff" Color="{StaticResource WolvenKitToggleOffColor}" />
     <!--  menu / list separators; follow BorderAlt unless a theme sets them  -->
