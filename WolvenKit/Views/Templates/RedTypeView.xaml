@@ -855,7 +855,8 @@
                         <GridSplitter
                             Grid.Column="2"
                             HorizontalAlignment="Stretch"
-                            Background="{DynamicResource BorderAlt}" />
+                            Template="{StaticResource WolvenKitPropertyDivider}"
+                            BorderBrush="{DynamicResource BorderAlt}" />
 
                         <ContentControl
                             Grid.Column="3"
